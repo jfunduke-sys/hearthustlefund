@@ -46,11 +46,11 @@ export default function HomePage() {
                 100% back to your program.
               </p>
               <p
-                className="mt-3 text-[13px] font-medium leading-relaxed tracking-[0.04em] text-white/92 sm:text-[15px]"
+                className="mt-4 text-base font-semibold leading-snug tracking-[0.03em] text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.65)] sm:text-lg"
                 aria-label="Compliance and privacy"
               >
                 Designed to be FERPA and COPPA compliant
-                <span className="mx-2 text-white/50" aria-hidden>
+                <span className="mx-2.5 text-white/70" aria-hidden>
                   ·
                 </span>
                 We never sell data

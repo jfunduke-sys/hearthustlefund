@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Heart &amp; Hustle Fundraising — Postcard (print)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --navy: #1a1a2e;
+        --red: #c0392b;
+        --band: #2f4f73;
+        --white: #ffffff;
+        --muted: #4a5568;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      @page {
+        size: 10in 4.25in;
+        margin: 0;
+      }
+
+      body {
+        font-family: Inter, system-ui, sans-serif;
+        background: #e8e8e8;
+        padding: 0.5in;
+      }
+
+      .postcard {
+        width: 10in;
+        height: 4.25in;
+        background: var(--white);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+      }
+
+      .top {
+        flex: 1 1 auto;
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        min-height: 0;
+      }
+
+      .copy {
+        padding: 0.28in 0.32in 0.2in 0.36in;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 0.1in;
+      }
+
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 0.14in;
+      }
+
+      .brand-row img {
+        width: 0.72in;
+        height: auto;
+      }
+
+      .brand-name {
+        line-height: 1.05;
+      }
+
+      .brand-name .hh {
+        font-size: 0.34in;
+        font-weight: 800;
+        letter-spacing: 0.01em;
+        color: var(--red);
+      }
+
+      .brand-name .fund {
+        font-size: 0.17in;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: var(--navy);
+      }
+
+      .tagline {
+        font-size: 0.155in;
+        font-weight: 600;
+        color: var(--navy);
+        margin-top: 0.06in;
+      }
+
+      .tagline strong {
+        color: var(--red);
+        font-weight: 800;
+      }
+
+      .lede {
+        font-size: 0.115in;
+        line-height: 1.45;
+        color: #2d3748;
+        max-width: 4.1in;
+        margin-top: 0.04in;
+      }
+
+      .photo {
+        position: relative;
+        min-height: 0;
+      }
+
+      .photo img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center 35%;
+      }
+
+      .band {
+        background: var(--band);
+        color: var(--white);
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        padding: 0.14in 0.2in;
+        gap: 0.12in;
+        border-top: 3px solid #243f5c;
+      }
+
+      .feature {
+        text-align: center;
+        padding: 0 0.06in;
+      }
+
+      .icon {
+        width: 0.46in;
+        height: 0.46in;
+        margin: 0 auto 0.06in;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .icon svg {
+        width: 0.42in;
+        height: 0.42in;
+      }
+
+      .pct-badge {
+        width: 0.5in;
+        height: 0.5in;
+        border-radius: 999px;
+        background: var(--red);
+        color: var(--white);
+        font-size: 0.17in;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 0.06in;
+        line-height: 1;
+      }
+
+      .feature h3 {
+        font-size: 0.078in;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        line-height: 1.25;
+        margin-bottom: 0.04in;
+      }
+
+      .feature p {
+        font-size: 0.068in;
+        line-height: 1.35;
+        opacity: 0.95;
+      }
+
+      .footer {
+        display: grid;
+        grid-template-columns: 1.35fr 0.65fr;
+        gap: 0.2in;
+        padding: 0.1in 0.32in 0.12in;
+        align-items: end;
+      }
+
+      .fine {
+        font-size: 0.062in;
+        line-height: 1.4;
+        color: var(--muted);
+      }
+
+      .fine .star {
+        color: var(--red);
+        font-weight: 700;
+      }
+
+      .fine strong {
+        color: var(--red);
+        font-weight: 700;
+      }
+
+      .cta {
+        text-align: right;
+      }
+
+      .cta .globe {
+        font-size: 0.1in;
+        color: var(--navy);
+        margin-bottom: 0.02in;
+      }
+
+      .cta .prompt {
+        font-size: 0.075in;
+        font-weight: 700;
+        color: var(--navy);
+        line-height: 1.3;
+      }
+
+      .cta .url {
+        font-size: 0.13in;
+        font-weight: 800;
+        color: var(--red);
+        letter-spacing: 0.01em;
+      }
+
+      @media print {
+        body {
+          background: white;
+          padding: 0;
+        }
+
+        .postcard {
+          box-shadow: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <article class="postcard" aria-label="Heart and Hustle Fundraising postcard">
+      <div class="top">
+        <div class="copy">
+          <div class="brand-row">
+            <img src="assets/logo.png" alt="" width="72" height="72" />
+            <div class="brand-name">
+              <div class="hh">HEART &amp; HUSTLE</div>
+              <div class="fund">FUNDRAISING</div>
+            </div>
+          </div>
+          <p class="tagline">
+            Built by <strong>Heart.</strong> Powered by <strong>Hustle.</strong>
+          </p>
+          <p class="lede">
+            Safe fundraising for youth organizations, nonprofit groups, and school
+            teams, clubs, and activities.
+          </p>
+        </div>
+        <div class="photo">
+          <img
+            src="assets/postcard-teens.jpg"
+            alt="High school–age students together outdoors"
+          />
+        </div>
+      </div>
+
+      <section class="band" aria-label="Key benefits">
+        <div class="feature">
+          <div class="pct-badge" aria-hidden="true">100%</div>
+          <h3>100% OF DONATIONS GO TO YOUR PROGRAM*</h3>
+          <p>
+            Every stated gift counts toward your goal—more of what you raise
+            stays with your team or club.
+          </p>
+        </div>
+        <div class="feature">
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="24" cy="24" r="22" stroke="white" stroke-width="2" />
+              <rect x="14" y="22" width="20" height="14" rx="2" fill="white" />
+              <path
+                d="M18 22v-4a6 6 0 0 1 12 0v4"
+                stroke="white"
+                stroke-width="2.5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+          <h3>ZERO DATA SELLING</h3>
+          <p>Donor and participant information stays in your campaign.</p>
+        </div>
+        <div class="feature">
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="24" cy="24" r="22" stroke="white" stroke-width="2" />
+              <text
+                x="24"
+                y="29"
+                text-anchor="middle"
+                fill="white"
+                font-size="18"
+                font-weight="700"
+                font-family="Inter, sans-serif"
+              >
+                $
+              </text>
+            </svg>
+          </div>
+          <h3>QUICK PAYOUTS</h3>
+          <p>Funds typically reach your program within 2–3 business days.</p>
+        </div>
+        <div class="feature">
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="24" cy="24" r="22" stroke="white" stroke-width="2" />
+              <circle cx="17" cy="20" r="4" fill="white" />
+              <circle cx="31" cy="20" r="4" fill="white" />
+              <path
+                d="M12 34c2-5 8-7 12-7s10 2 12 7"
+                stroke="white"
+                stroke-width="2.5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+          <h3>LOCALLY BUILT, COMMUNITY DRIVEN</h3>
+          <p>
+            Proudly built and operated in Illinois. We&apos;re in your community,
+            too.
+          </p>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <p class="fine">
+          <span class="star">*</span> Stated donations are allocated to your
+          program. Payment processing is separate at checkout—not taken from the
+          gift. <strong>No data selling. Transparent fundraising.</strong>
+        </p>
+        <div class="cta">
+          <div class="globe" aria-hidden="true">🌐</div>
+          <p class="prompt">Learn more or get started today!</p>
+          <p class="url">www.hearthustlefund.com</p>
+        </div>
+      </footer>
+    </article>
+  </body>
+</html>
