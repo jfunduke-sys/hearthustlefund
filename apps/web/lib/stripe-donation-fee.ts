@@ -10,19 +10,28 @@ export function isStripePaymentIntentId(id: string): boolean {
  */
 export async function fetchStripeFeeCentsForPaymentIntent(
   stripe: Stripe,
-  paymentIntentId: string
+  paymentIntentId: string,
+  attempts = 3
 ): Promise<number | null> {
   if (!isStripePaymentIntentId(paymentIntentId)) return null;
-  try {
-    const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
-      expand: ["latest_charge.balance_transaction"],
-    });
-    const charge = pi.latest_charge;
-    if (!charge || typeof charge === "string") return null;
-    const bt = charge.balance_transaction;
-    if (!bt || typeof bt === "string") return null;
-    return typeof bt.fee === "number" ? bt.fee : null;
-  } catch {
-    return null;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
+        expand: ["latest_charge.balance_transaction"],
+      });
+      const charge = pi.latest_charge;
+      if (!charge || typeof charge === "string") return null;
+      const bt = charge.balance_transaction;
+      if (bt && typeof bt !== "string") {
+        return typeof bt.fee === "number" ? bt.fee : null;
+      }
+    } catch {
+      return null;
+    }
+    // The balance transaction can lag the charge by a moment right after payment.
+    if (attempt < attempts) {
+      await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+    }
   }
+  return null;
 }

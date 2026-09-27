@@ -150,6 +150,10 @@ export async function recordDonationFromCheckoutSession(
   const { error: insErr } = await admin.from("donations").insert(insertRow);
 
   if (insErr) {
+    // Concurrent delivery of the same payment already inserted the row.
+    if (insErr.code === "23505") {
+      return { inserted: false, skipped: false };
+    }
     return { inserted: false, skipped: false, error: insErr.message };
   }
 

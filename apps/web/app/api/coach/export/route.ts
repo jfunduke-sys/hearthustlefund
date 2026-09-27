@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest) {
 
   const { data: fr } = await supabase
     .from("fundraisers")
-    .select("id, coach_id, team_name")
+    .select("id, coach_id, team_name, uses_campaign_groups")
     .eq("id", fundraiserId)
     .single();
 
@@ -46,6 +47,30 @@ export async function GET(request: NextRequest) {
     (athletes ?? []).map((a) => [a.id as string, a.full_name as string])
   );
 
+  const includeGroups = fr.uses_campaign_groups === true;
+  const groupByAthlete = new Map<string, string>();
+  if (includeGroups) {
+    // Group tables' RLS can't be read with the user session; ownership was checked above.
+    const admin = createAdminClient();
+    const { data: groups } = await admin
+      .from("fundraiser_groups")
+      .select("id, name")
+      .eq("fundraiser_id", fundraiserId);
+    const groupName = new Map(
+      (groups ?? []).map((g) => [g.id as string, g.name as string])
+    );
+    if (groupName.size > 0) {
+      const { data: members } = await admin
+        .from("fundraiser_group_members")
+        .select("athlete_id, group_id")
+        .in("group_id", Array.from(groupName.keys()));
+      for (const m of members ?? []) {
+        const name = groupName.get(m.group_id as string);
+        if (name) groupByAthlete.set(m.athlete_id as string, name);
+      }
+    }
+  }
+
   const rows = donations ?? [];
   const header = [
     "date",
@@ -54,6 +79,7 @@ export async function GET(request: NextRequest) {
     "donor_email",
     "anonymous",
     "athlete_name",
+    ...(includeGroups ? ["group"] : []),
   ];
   const lines = [header.join(",")];
   for (const d of rows as {
@@ -75,6 +101,9 @@ export async function GET(request: NextRequest) {
         escapeCsv(email),
         d.anonymous ? "yes" : "no",
         escapeCsv(athleteName),
+        ...(includeGroups
+          ? [escapeCsv(groupByAthlete.get(d.athlete_id) ?? "")]
+          : []),
       ].join(",")
     );
   }
