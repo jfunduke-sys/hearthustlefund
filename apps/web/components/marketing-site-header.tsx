@@ -66,6 +66,18 @@ export function MarketingSiteHeader({
         Organizer login
       </Link>
       <Link
+        href="/request-payments"
+        onClick={close}
+        className={cn(
+          "inline-flex items-center justify-center border px-4 py-2 text-[13px] font-medium tracking-[0.04em]",
+          overlay
+            ? "border-white/55 text-white hover:border-white hover:bg-white/10"
+            : "border-hh-dark/25 text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
+        )}
+      >
+        Collect Fees and Payments
+      </Link>
+      <Link
         href="/request-fundraiser"
         onClick={close}
         className="inline-flex items-center justify-center bg-hh-primary px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
@@ -128,6 +140,13 @@ export function MarketingSiteHeader({
                 className="text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:text-hh-primary"
               >
                 Organizer login
+              </Link>
+              <Link
+                href="/request-payments"
+                onClick={close}
+                className="inline-flex items-center justify-center border border-hh-dark/25 px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
+              >
+                Collect Fees and Payments
               </Link>
               <Link
                 href="/request-fundraiser"
