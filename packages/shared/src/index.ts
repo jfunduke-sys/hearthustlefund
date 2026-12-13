@@ -12,3 +12,5 @@ export * from "./sms-reminder-consent";
 export * from "./organization-agreement";
 export * from "./fee-model";
 export * from "./fee-model-split-legacy";
+export * from "./program-payment";
+export * from "./payment-account";

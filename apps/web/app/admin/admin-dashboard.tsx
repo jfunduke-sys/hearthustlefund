@@ -15,6 +15,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SuperadminTabs } from "./superadmin-tabs";
+import type { PaymentRequestRow } from "./payment-requests-admin";
 
 type Props = {
   requests: SchoolRequest[];
@@ -24,6 +25,7 @@ type Props = {
   donations: Donation[];
   athletes: Athlete[];
   contacts: AthleteContact[];
+  paymentRequests?: PaymentRequestRow[];
   summary: {
     openRequests: number;
     activeFundraisers: number;
@@ -41,6 +43,7 @@ export default function AdminDashboard({
   donations,
   athletes,
   contacts,
+  paymentRequests = [],
   summary,
 }: Props) {
   const router = useRouter();
@@ -151,6 +154,7 @@ export default function AdminDashboard({
           donations={donations}
           athletes={athletes}
           contacts={contacts}
+          paymentRequests={paymentRequests}
         />
       </main>
     </div>

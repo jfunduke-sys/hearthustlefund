@@ -1,0 +1,141 @@
+"use server";
+
+import { headers } from "next/headers";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION } from "@/lib/payment-collection-agreement-document";
+
+export type PaymentRequestInput = {
+  organization_name: string;
+  school_district: string;
+  school_street: string;
+  school_city: string;
+  school_state: string;
+  school_zip: string;
+  program_name: string;
+  admin_first_name: string;
+  admin_last_name: string;
+  admin_email: string;
+  admin_phone: string;
+  notes: string | null;
+  signer_name: string;
+  signer_title: string;
+  sales_tax_org_acknowledged: boolean;
+};
+
+function clean(v: unknown): string {
+  return String(v ?? "").trim();
+}
+
+function validate(input: PaymentRequestInput): string | null {
+  if (!clean(input.organization_name)) return "Organization name is required.";
+  if (!clean(input.school_district))
+    return "School district or organization is required.";
+  if (!clean(input.school_street)) return "Street address is required.";
+  if (!clean(input.school_city)) return "City is required.";
+  if (!clean(input.school_state)) return "State is required.";
+  if (clean(input.school_zip).replace(/\D/g, "").length < 5)
+    return "ZIP code must include at least 5 digits.";
+  if (!clean(input.admin_first_name)) return "First name is required.";
+  if (!clean(input.admin_last_name)) return "Last name is required.";
+  if (!clean(input.admin_email)) return "Email is required.";
+  if (clean(input.admin_phone).replace(/\D/g, "").length < 10)
+    return "Phone number must include at least 10 digits.";
+  if (!input.sales_tax_org_acknowledged) {
+    return "Confirm that your organization—not Heart & Hustle—is responsible for any sales tax.";
+  }
+  if (!clean(input.signer_name))
+    return "Type your full legal name to sign the Payment Collection Services Agreement.";
+  if (!clean(input.signer_title))
+    return "Enter your title/role (e.g. Athletic Director, Treasurer).";
+  return null;
+}
+
+export async function submitPaymentCollectionRequest(
+  input: PaymentRequestInput
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const validationError = validate(input);
+  if (validationError) return { ok: false, error: validationError };
+
+  const admin = createAdminClient();
+  const now = new Date().toISOString();
+  const h = headers();
+  const ip =
+    h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    h.get("x-real-ip")?.trim() ||
+    null;
+  const userAgent = h.get("user-agent")?.slice(0, 500) ?? null;
+
+  const orgName = clean(input.organization_name);
+  const district = clean(input.school_district);
+
+  const { data: agreement, error: agErr } = await admin
+    .from("payment_agreements")
+    .insert({
+      organization_name: district || orgName,
+      school_name: orgName,
+      school_state: clean(input.school_state) || null,
+      agreement_version: PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION,
+      signer_name: clean(input.signer_name),
+      signer_title: clean(input.signer_title) || null,
+      signer_email: clean(input.admin_email) || null,
+      signed_at: now,
+      signed_ip: ip,
+      signed_user_agent: userAgent,
+    })
+    .select("id")
+    .single();
+  if (agErr || !agreement?.id) {
+    return {
+      ok: false,
+      error: agErr?.message || "Could not create the signed agreement.",
+    };
+  }
+
+  const street = clean(input.school_street);
+  const city = clean(input.school_city);
+  const state = clean(input.school_state);
+  const zip = clean(input.school_zip);
+  const adminFull = [clean(input.admin_first_name), clean(input.admin_last_name)]
+    .filter(Boolean)
+    .join(" ");
+
+  const { data: requestRow, error: insertError } = await admin
+    .from("payment_requests")
+    .insert({
+      organization_name: orgName,
+      school_district: district,
+      school_street: street,
+      school_city: city,
+      school_state: state,
+      school_zip: zip,
+      school_address: `${street}, ${city}, ${state} ${zip}`,
+      program_name: clean(input.program_name) || null,
+      admin_name: adminFull,
+      admin_first_name: clean(input.admin_first_name),
+      admin_last_name: clean(input.admin_last_name),
+      admin_email: clean(input.admin_email),
+      admin_phone: clean(input.admin_phone),
+      notes: input.notes?.trim() || null,
+      status: "pending",
+      payment_agreement_id: agreement.id,
+      signer_name: clean(input.signer_name),
+      signer_title: clean(input.signer_title) || null,
+      sales_tax_org_acknowledged: true,
+    })
+    .select("id")
+    .single();
+
+  if (insertError) {
+    await admin.from("payment_agreements").delete().eq("id", agreement.id);
+    return { ok: false, error: insertError.message };
+  }
+
+  if (requestRow?.id) {
+    await admin
+      .from("payment_agreements")
+      .update({ payment_request_id: requestRow.id })
+      .eq("id", agreement.id);
+  }
+
+  return { ok: true };
+}

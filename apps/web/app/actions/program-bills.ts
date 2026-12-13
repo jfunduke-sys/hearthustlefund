@@ -1,0 +1,164 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { MIN_DONATION_DOLLARS } from "@/lib/brand";
+import type { ProgramBillKind } from "@heart-and-hustle/shared";
+import { getPaymentMembership } from "@/app/actions/payment-accounts";
+
+async function requireUser() {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+  return user;
+}
+
+async function assertPaymentMember(paymentAccountId: string, userId: string) {
+  const membership = await getPaymentMembership(userId, paymentAccountId);
+  if (!membership) {
+    throw new Error("You do not have access to this payment account.");
+  }
+  const admin = createAdminClient();
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select("id, status")
+    .eq("id", paymentAccountId)
+    .maybeSingle();
+  if (!account || account.status === "cancelled") {
+    throw new Error("This payment account is not active.");
+  }
+  return admin;
+}
+
+function revalidatePayments() {
+  revalidatePath("/org/payments");
+  revalidatePath("/coach/payments");
+  revalidatePath("/organizer");
+}
+
+export async function createProgramBill(input: {
+  paymentAccountId: string;
+  paymentCampaignId: string;
+  kind: ProgramBillKind;
+  title: string;
+  description?: string;
+  payerName?: string;
+  payerEmail?: string;
+  payerPhone?: string;
+  dueDate?: string | null;
+  notes?: string;
+  salesTaxOrgAcknowledged: boolean;
+  lines: { description: string; quantity: number; unitAmount: number }[];
+}) {
+  const user = await requireUser();
+  if (!input.salesTaxOrgAcknowledged) {
+    throw new Error(
+      "Confirm that your organization—not Heart & Hustle—is responsible for any sales tax."
+    );
+  }
+  const title = input.title.trim();
+  if (title.length < 1) throw new Error("Enter a title.");
+  if (!["payment_request", "invoice", "team_dues"].includes(input.kind)) {
+    throw new Error("Invalid type.");
+  }
+  const lines = input.lines
+    .map((l) => ({
+      description: l.description.trim(),
+      quantity: Number(l.quantity) || 0,
+      unitAmount: Number(l.unitAmount) || 0,
+    }))
+    .filter((l) => l.description.length > 0);
+  if (lines.length < 1) throw new Error("Add at least one amount line.");
+  const total = lines.reduce((s, l) => s + l.quantity * l.unitAmount, 0);
+  if (total < MIN_DONATION_DOLLARS) {
+    throw new Error(`Amount must be at least $${MIN_DONATION_DOLLARS}.`);
+  }
+
+  const admin = await assertPaymentMember(input.paymentAccountId, user.id);
+  const { data: campaign } = await admin
+    .from("payment_campaigns")
+    .select("id, status, payment_account_id")
+    .eq("id", input.paymentCampaignId)
+    .eq("payment_account_id", input.paymentAccountId)
+    .maybeSingle();
+  if (!campaign) throw new Error("Campaign not found.");
+  if (campaign.status !== "open") {
+    throw new Error("This campaign is closed. Reopen it or create a new one.");
+  }
+
+  const { data: bill, error } = await admin
+    .from("program_bills")
+    .insert({
+      payment_account_id: input.paymentAccountId,
+      payment_campaign_id: input.paymentCampaignId,
+      fundraiser_id: null,
+      coach_id: user.id,
+      athlete_id: null,
+      kind: input.kind,
+      status: "open",
+      title,
+      description: input.description?.trim() || null,
+      payer_name: input.payerName?.trim() || null,
+      payer_email: input.payerEmail?.trim() || null,
+      payer_phone: input.payerPhone?.trim() || null,
+      due_date: input.dueDate || null,
+      notes: input.notes?.trim() || null,
+      sales_tax_org_acknowledged: true,
+    })
+    .select("id, unique_link_token")
+    .single();
+  if (error || !bill) throw new Error(error?.message ?? "Could not create.");
+
+  const { error: lineErr } = await admin.from("program_bill_lines").insert(
+    lines.map((l, i) => ({
+      bill_id: bill.id,
+      description: l.description,
+      quantity: l.quantity,
+      unit_amount: l.unitAmount,
+      sort_order: i,
+    }))
+  );
+  if (lineErr) {
+    await admin.from("program_bills").delete().eq("id", bill.id);
+    throw new Error(lineErr.message);
+  }
+
+  revalidatePayments();
+  return { id: bill.id as string, token: bill.unique_link_token as string };
+}
+
+export async function cancelProgramBill(input: {
+  paymentAccountId: string;
+  billId: string;
+}) {
+  const user = await requireUser();
+  const admin = await assertPaymentMember(input.paymentAccountId, user.id);
+  const { error } = await admin
+    .from("program_bills")
+    .update({ status: "cancelled", cancelled_at: new Date().toISOString() })
+    .eq("id", input.billId)
+    .eq("payment_account_id", input.paymentAccountId)
+    .in("status", ["draft", "open", "viewed", "overdue", "partially_paid"]);
+  if (error) throw new Error(error.message);
+  revalidatePayments();
+}
+
+export async function markProgramBillViewed(billId: string) {
+  const admin = createAdminClient();
+  const { data: bill } = await admin
+    .from("program_bills")
+    .select("id, status")
+    .eq("id", billId)
+    .maybeSingle();
+  if (!bill) return;
+  if (bill.status === "open") {
+    await admin
+      .from("program_bills")
+      .update({ status: "viewed", viewed_at: new Date().toISOString() })
+      .eq("id", billId)
+      .eq("status", "open");
+  }
+}

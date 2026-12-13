@@ -19,6 +19,9 @@ export async function recordDonationFromCheckoutSession(
   stripe?: Stripe
 ): Promise<{ inserted: boolean; skipped: boolean; error?: string }> {
   const md = session.metadata ?? {};
+  if (md.hh_product === "program_payment") {
+    return { inserted: false, skipped: true };
+  }
   const athleteId = md.athlete_id;
   const fundraiserId = md.fundraiser_id;
   const amountCents = session.amount_total ?? Number(md.amount_cents);

@@ -413,6 +413,13 @@ More tips will show inside the app once you're in. Thanks!`;
               className="border-white/20 bg-white/10 text-white hover:bg-white/20"
               asChild
             >
+              <Link href="/organizer">Organizer home</Link>
+            </Button>
+            <Button
+              variant="secondary"
+              className="border-white/20 bg-white/10 text-white hover:bg-white/20"
+              asChild
+            >
               <Link href="/coach/new-fundraiser">New fundraiser</Link>
             </Button>
             <Button

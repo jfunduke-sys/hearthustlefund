@@ -51,6 +51,10 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { FundraisingServicesAgreementAdminPanel } from "@/components/fundraising-services-agreement-admin-panel";
+import {
+  PaymentRequestsAdmin,
+  type PaymentRequestRow,
+} from "./payment-requests-admin";
 
 function requestBadge(status: string) {
   switch (status) {
@@ -99,6 +103,7 @@ type Props = {
   donations: Donation[];
   athletes: Athlete[];
   contacts: AthleteContact[];
+  paymentRequests?: PaymentRequestRow[];
 };
 
 type CodeModalPayload = {
@@ -183,6 +188,7 @@ export function SuperadminTabs({
   donations,
   athletes,
   contacts,
+  paymentRequests = [],
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -322,6 +328,7 @@ export function SuperadminTabs({
         <TabsList className="flex h-auto min-h-10 flex-wrap gap-1 print:hidden">
           <TabsTrigger value="program-agreement">Program agreement</TabsTrigger>
           <TabsTrigger value="open-requests">Open requests</TabsTrigger>
+          <TabsTrigger value="payment-requests">Payment collection</TabsTrigger>
           <TabsTrigger value="approved">Approved fundraisers</TabsTrigger>
           <TabsTrigger value="campaign-support">Campaign support</TabsTrigger>
           <TabsTrigger value="active">Active fundraisers</TabsTrigger>
@@ -330,6 +337,10 @@ export function SuperadminTabs({
 
         <TabsContent value="program-agreement" className="mt-6">
           <FundraisingServicesAgreementAdminPanel />
+        </TabsContent>
+
+        <TabsContent value="payment-requests" className="mt-6">
+          <PaymentRequestsAdmin requests={paymentRequests} />
         </TabsContent>
 
         <TabsContent value="open-requests" className="mt-6">

@@ -28,7 +28,7 @@ type ActivationStep = "enter-code" | "password";
 export default function CoachLoginInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/coach/dashboard";
+  const next = searchParams.get("next") || "/organizer";
 
   const [loading, setLoading] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);

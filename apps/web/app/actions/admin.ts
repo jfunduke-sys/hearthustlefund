@@ -116,6 +116,67 @@ export async function generateStandaloneCode(assignedEmail: string) {
   return { code };
 }
 
+async function uniquePaymentAccountCode(
+  admin: ReturnType<typeof createAdminClient>
+) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const code = `PP-${randomCodeSegment(4)}-${randomCodeSegment(4)}`;
+    const { data } = await admin
+      .from("payment_account_codes")
+      .select("id")
+      .eq("code", code)
+      .maybeSingle();
+    if (!data) return code;
+  }
+  throw new Error("Could not generate a unique payment-collection code");
+}
+
+export async function approvePaymentRequest(requestId: string) {
+  const user = await assertSuperAdmin();
+  const admin = createAdminClient();
+  const { data: req, error: reqErr } = await admin
+    .from("payment_requests")
+    .select("*")
+    .eq("id", requestId)
+    .single();
+  if (reqErr || !req) throw new Error(reqErr?.message || "Request not found");
+
+  const email = req.admin_email?.trim().toLowerCase();
+  if (!email) {
+    throw new Error("Payment request has no contact email.");
+  }
+
+  const code = await uniquePaymentAccountCode(admin);
+  const { error: codeErr } = await admin.from("payment_account_codes").insert({
+    code,
+    created_by: user.id,
+    assigned_to_email: email,
+    payment_request_id: req.id,
+    used: false,
+  });
+  if (codeErr) throw new Error(codeErr.message);
+
+  const { error: upErr } = await admin
+    .from("payment_requests")
+    .update({ status: "approved" })
+    .eq("id", requestId);
+  if (upErr) throw new Error(upErr.message);
+
+  revalidatePath("/admin");
+  return { code, email };
+}
+
+export async function rejectPaymentRequest(requestId: string, notes: string) {
+  await assertSuperAdmin();
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("payment_requests")
+    .update({ status: "rejected", notes: notes.trim() || null })
+    .eq("id", requestId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin");
+}
+
 export async function setFundraiserStatus(
   fundraiserId: string,
   status: "active" | "completed" | "cancelled"

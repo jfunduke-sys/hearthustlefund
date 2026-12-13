@@ -1,0 +1,194 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+async function requireUser() {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+  return user;
+}
+
+export async function getPaymentMembership(userId: string, accountId: string) {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("payment_account_members")
+    .select("role")
+    .eq("payment_account_id", accountId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  return data as { role: "owner" | "co_organizer" } | null;
+}
+
+function normalizePaymentCode(raw: string) {
+  return raw.trim().toUpperCase().replace(/\s+/g, "");
+}
+
+export async function activatePaymentAccount(input: {
+  code: string;
+  programName?: string;
+}) {
+  const user = await requireUser();
+  const email = user.email?.toLowerCase().trim();
+  if (!email) throw new Error("Your account has no email.");
+  const code = normalizePaymentCode(input.code);
+  if (!code) throw new Error("Enter your payment-collection setup code.");
+
+  const admin = createAdminClient();
+  const { data: row } = await admin
+    .from("payment_account_codes")
+    .select("*")
+    .eq("code", code)
+    .maybeSingle();
+  if (!row) throw new Error("That code was not found.");
+  if (row.used) throw new Error("That code was already used.");
+  const assigned = String(row.assigned_to_email || "").toLowerCase().trim();
+  if (assigned !== email) {
+    throw new Error(
+      "This code is assigned to a different email. Sign in with that address."
+    );
+  }
+
+  const { data: existing } = await admin
+    .from("payment_accounts")
+    .select("id")
+    .eq("code_used", code)
+    .maybeSingle();
+  if (existing) return { accountId: existing.id as string };
+
+  let organization_name = "Organization";
+  let program_name = input.programName?.trim() || "Payments";
+  let school_state: string | null = null;
+  let payment_request_id: string | null = row.payment_request_id;
+  let payment_agreement_id: string | null = null;
+
+  if (row.payment_request_id) {
+    const { data: req } = await admin
+      .from("payment_requests")
+      .select(
+        "organization_name, program_name, school_state, payment_agreement_id"
+      )
+      .eq("id", row.payment_request_id)
+      .maybeSingle();
+    if (req) {
+      organization_name = req.organization_name;
+      program_name = req.program_name || program_name;
+      school_state = req.school_state;
+      payment_agreement_id = req.payment_agreement_id;
+    }
+  }
+
+  const { data: account, error } = await admin
+    .from("payment_accounts")
+    .insert({
+      owner_id: user.id,
+      code_used: code,
+      organization_name,
+      program_name,
+      school_state,
+      status: "active",
+      payment_request_id,
+      payment_agreement_id,
+    })
+    .select("id")
+    .single();
+  if (error || !account) throw new Error(error?.message ?? "Could not activate.");
+
+  const { error: memErr } = await admin.from("payment_account_members").insert({
+    payment_account_id: account.id,
+    user_id: user.id,
+    email,
+    role: "owner",
+  });
+  if (memErr) throw new Error(memErr.message);
+
+  await admin
+    .from("payment_account_codes")
+    .update({
+      used: true,
+      used_at: new Date().toISOString(),
+      used_by: user.id,
+    })
+    .eq("id", row.id);
+
+  revalidatePath("/organizer");
+  revalidatePath("/org/payments");
+  return { accountId: account.id as string };
+}
+
+export async function invitePaymentCoOrganizer(input: {
+  paymentAccountId: string;
+  email: string;
+}) {
+  const user = await requireUser();
+  const membership = await getPaymentMembership(user.id, input.paymentAccountId);
+  if (membership?.role !== "owner") {
+    throw new Error("Only the account admin can invite co-organizers.");
+  }
+  const email = input.email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("Enter a valid email.");
+  }
+  const admin = createAdminClient();
+  const { data: invite, error } = await admin
+    .from("payment_account_invites")
+    .insert({
+      payment_account_id: input.paymentAccountId,
+      email,
+      role: "co_organizer",
+      invited_by: user.id,
+    })
+    .select("token")
+    .single();
+  if (error || !invite) throw new Error(error?.message ?? "Could not invite.");
+  revalidatePath("/org/payments");
+  return { token: invite.token as string };
+}
+
+export async function acceptPaymentInvite(token: string) {
+  const user = await requireUser();
+  const email = user.email?.toLowerCase().trim();
+  if (!email) throw new Error("Your account has no email.");
+  const admin = createAdminClient();
+  const { data: invite } = await admin
+    .from("payment_account_invites")
+    .select("*")
+    .eq("token", token)
+    .maybeSingle();
+  if (!invite) throw new Error("Invite not found.");
+  if (invite.accepted_at) throw new Error("This invite was already used.");
+  if (new Date(invite.expires_at).getTime() < Date.now()) {
+    throw new Error("This invite has expired.");
+  }
+  if (String(invite.email).toLowerCase().trim() !== email) {
+    throw new Error("Sign in with the email this invite was sent to.");
+  }
+
+  const { data: existing } = await admin
+    .from("payment_account_members")
+    .select("id")
+    .eq("payment_account_id", invite.payment_account_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (!existing) {
+    const { error } = await admin.from("payment_account_members").insert({
+      payment_account_id: invite.payment_account_id,
+      user_id: user.id,
+      email,
+      role: "co_organizer",
+    });
+    if (error) throw new Error(error.message);
+  }
+  await admin
+    .from("payment_account_invites")
+    .update({ accepted_at: new Date().toISOString() })
+    .eq("id", invite.id);
+
+  revalidatePath("/organizer");
+  revalidatePath("/org/payments");
+  return { accountId: invite.payment_account_id as string };
+}

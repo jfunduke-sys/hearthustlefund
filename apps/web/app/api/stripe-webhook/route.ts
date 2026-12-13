@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
+import { HH_PRODUCT_PROGRAM_PAYMENT } from "@heart-and-hustle/shared";
 import { recordDonationFromCheckoutSession } from "@/lib/record-donation-from-checkout";
+import { recordProgramPaymentFromCheckoutSession } from "@/lib/record-program-payment-from-checkout";
 
 export const dynamic = "force-dynamic";
 
@@ -27,10 +29,32 @@ export async function POST(request: Request) {
 
   if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session;
-    const result = await recordDonationFromCheckoutSession(session, stripe);
+    const product = session.metadata?.hh_product;
+    const result =
+      product === HH_PRODUCT_PROGRAM_PAYMENT
+        ? await recordProgramPaymentFromCheckoutSession(session, stripe)
+        : await recordDonationFromCheckoutSession(session, stripe);
     if (result.error) {
-      console.error("donation insert", result.error);
+      console.error("checkout insert", result.error);
       return NextResponse.json({ error: result.error }, { status: 500 });
+    }
+  }
+
+  if (event.type === "account.updated") {
+    const acct = event.data.object as Stripe.Account;
+    const paymentAccountId = acct.metadata?.payment_account_id;
+    if (paymentAccountId) {
+      const { createAdminClient } = await import("@/lib/supabase/admin");
+      const admin = createAdminClient();
+      await admin
+        .from("payment_accounts")
+        .update({
+          stripe_connect_details_submitted: Boolean(acct.details_submitted),
+          stripe_connect_charges_enabled: Boolean(acct.charges_enabled),
+          stripe_connect_payouts_enabled: Boolean(acct.payouts_enabled),
+        })
+        .eq("id", paymentAccountId)
+        .eq("stripe_connect_account_id", acct.id);
     }
   }
 

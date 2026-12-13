@@ -233,6 +233,13 @@ export default function RequestFundraiserPage() {
 
         <div className="px-4 py-8 sm:px-8 sm:py-12 lg:col-span-7 lg:px-14 lg:py-14">
           <div className="mx-auto max-w-xl">
+            <p className="mb-6 text-sm text-slate-600">
+              Collecting invoices or dues instead of donations?{" "}
+              <Link href="/start" className="text-hh-primary underline">
+                Choose payment collection
+              </Link>
+              .
+            </p>
             {done ? (
               <div
                 className="border border-emerald-800/20 bg-emerald-50/80 p-4 text-sm text-emerald-900 sm:p-5"

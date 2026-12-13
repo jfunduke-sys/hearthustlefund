@@ -1,0 +1,604 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import {
+  PAYMENT_ACCOUNT_ROLE_LABEL,
+  PROGRAM_BILL_KIND_LABEL,
+  SALES_TAX_ORG_RESPONSIBILITY,
+  formatProgramBillStatus,
+  programPaymentCardFeeDescription,
+  type PaymentAccountMemberRole,
+  type PaymentCampaignStatus,
+  type ProgramBillKind,
+  type ProgramBillStatus,
+} from "@heart-and-hustle/shared";
+import { cancelProgramBill, createProgramBill } from "@/app/actions/program-bills";
+import { invitePaymentCoOrganizer } from "@/app/actions/payment-accounts";
+import {
+  closePaymentCampaign,
+  createPaymentCampaign,
+  reopenPaymentCampaign,
+  requestCampaignPayout,
+  startPaymentAccountConnectOnboarding,
+  refreshPaymentAccountConnectStatus,
+} from "@/app/actions/payment-campaigns";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+
+type CampaignRow = {
+  id: string;
+  title: string;
+  description: string | null;
+  status: PaymentCampaignStatus;
+  campaignTotal: number;
+  netBalance: number;
+  lastPayoutAmount: number | null;
+  lastPayoutAt: string | null;
+  closedAt: string | null;
+};
+
+type BillRow = {
+  id: string;
+  payment_campaign_id: string | null;
+  kind: ProgramBillKind;
+  status: ProgramBillStatus;
+  title: string;
+  payer_name: string | null;
+  unique_link_token: string;
+  due: number;
+  paid: number;
+};
+
+export default function OrgPaymentsClient({
+  paymentAccountId,
+  schoolName,
+  teamName,
+  appBase,
+  brand,
+  role,
+  members,
+  campaigns,
+  bills,
+  connect,
+}: {
+  paymentAccountId: string;
+  schoolName: string;
+  teamName: string;
+  appBase: string;
+  brand: string;
+  role: PaymentAccountMemberRole;
+  members: { email: string | null; role: PaymentAccountMemberRole }[];
+  campaigns: CampaignRow[];
+  bills: BillRow[];
+  connect: {
+    accountId: string | null;
+    payoutsEnabled: boolean;
+    detailsSubmitted: boolean;
+  };
+}) {
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    campaigns.find((c) => c.status === "open")?.id ?? campaigns[0]?.id ?? null
+  );
+  const [newTitle, setNewTitle] = useState("");
+  const [newDesc, setNewDesc] = useState("");
+  const [taxOk, setTaxOk] = useState(false);
+  const [kind, setKind] = useState<ProgramBillKind>("payment_request");
+  const [billTitle, setBillTitle] = useState("");
+  const [payerName, setPayerName] = useState("");
+  const [amount, setAmount] = useState("50");
+  const [inviteEmail, setInviteEmail] = useState("");
+
+  const selected = useMemo(
+    () => campaigns.find((c) => c.id === selectedId) ?? null,
+    [campaigns, selectedId]
+  );
+  const campaignBills = useMemo(
+    () => bills.filter((b) => b.payment_campaign_id === selectedId),
+    [bills, selectedId]
+  );
+
+  function payUrl(token: string) {
+    return `${appBase}/pay/${encodeURIComponent(token)}`;
+  }
+
+  function run(fn: () => Promise<string>) {
+    setErr(null);
+    setMsg(null);
+    start(async () => {
+      try {
+        setMsg(await fn());
+      } catch (e) {
+        setErr(e instanceof Error ? e.message : "Something went wrong.");
+      }
+    });
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="bg-hh-dark text-white">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
+              Payment collection
+            </p>
+            <h1 className="text-2xl font-extrabold">
+              {teamName} · {schoolName}
+            </h1>
+            <p className="mt-1 text-xs text-white/70">
+              Not fundraising. {brand} does not collect sales tax. Card fee:{" "}
+              {programPaymentCardFeeDescription()}.
+            </p>
+          </div>
+          <Link
+            href="/organizer"
+            className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
+          >
+            ← Organizer home
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl space-y-8 px-4 py-8">
+        {role === "owner" ? (
+          <section className="rounded-xl border bg-white p-5">
+            <h2 className="font-semibold text-hh-dark">Stripe Connect payouts</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Payouts send only that campaign&apos;s current net balance to your
+              connected Stripe account — not other campaigns, and not fundraising
+              donations.
+            </p>
+            {connect.payoutsEnabled ? (
+              <p className="mt-2 text-sm text-emerald-700">
+                Connected and ready for campaign payouts.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-amber-800">
+                {connect.accountId
+                  ? "Finish Stripe onboarding to enable payouts."
+                  : "Connect Stripe before using Payout on a campaign."}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                disabled={pending}
+                onClick={() =>
+                  run(async () => {
+                    const res =
+                      await startPaymentAccountConnectOnboarding(
+                        paymentAccountId
+                      );
+                    window.location.assign(res.url);
+                    return "Redirecting to Stripe…";
+                  })
+                }
+              >
+                {connect.accountId ? "Continue Stripe setup" : "Connect Stripe"}
+              </Button>
+              {connect.accountId ? (
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() =>
+                    run(async () => {
+                      const res =
+                        await refreshPaymentAccountConnectStatus(
+                          paymentAccountId
+                        );
+                      return res.ok && res.payoutsEnabled
+                        ? "Stripe payouts enabled."
+                        : "Stripe status refreshed. Finish onboarding if payouts are still off.";
+                    })
+                  }
+                >
+                  Refresh status
+                </Button>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
+        <section className="rounded-xl border bg-white p-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-hh-dark">Payment campaigns</h2>
+              <p className="text-sm text-slate-600">
+                No end date required. Create one per purpose (field trip, dues,
+                banquet).
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]">
+            <div>
+              <Label>New campaign name</Label>
+              <Input
+                className="mt-1"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="Spring field trip"
+              />
+            </div>
+            <Button
+              className="sm:mt-6"
+              disabled={pending}
+              onClick={() =>
+                run(async () => {
+                  const res = await createPaymentCampaign({
+                    paymentAccountId,
+                    title: newTitle,
+                    description: newDesc,
+                  });
+                  setSelectedId(res.id);
+                  setNewTitle("");
+                  setNewDesc("");
+                  return "Campaign created.";
+                })
+              }
+            >
+              Create campaign
+            </Button>
+          </div>
+          <div className="mt-2">
+            <Label>Description (optional)</Label>
+            <Input
+              className="mt-1"
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+            />
+          </div>
+
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-2 py-2">Campaign</th>
+                  <th className="px-2 py-2">Status</th>
+                  <th className="px-2 py-2">Campaign total</th>
+                  <th className="px-2 py-2">Current net</th>
+                  <th className="px-2 py-2">Last payout</th>
+                  <th className="px-2 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {campaigns.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-2 py-6 text-slate-500">
+                      No campaigns yet. Create one above.
+                    </td>
+                  </tr>
+                ) : (
+                  campaigns.map((c) => (
+                    <tr
+                      key={c.id}
+                      className={`border-t ${
+                        selectedId === c.id ? "bg-slate-50" : ""
+                      }`}
+                    >
+                      <td className="px-2 py-2">
+                        <button
+                          type="button"
+                          className="text-left font-medium text-hh-primary underline"
+                          onClick={() => setSelectedId(c.id)}
+                        >
+                          {c.title}
+                        </button>
+                      </td>
+                      <td className="px-2 py-2 capitalize">{c.status}</td>
+                      <td className="px-2 py-2 tabular-nums">
+                        ${c.campaignTotal.toFixed(2)}
+                      </td>
+                      <td className="px-2 py-2 tabular-nums">
+                        {c.status === "closed" && c.netBalance <= 0
+                          ? "—"
+                          : `$${c.netBalance.toFixed(2)}`}
+                      </td>
+                      <td className="px-2 py-2 tabular-nums text-xs">
+                        {c.lastPayoutAmount != null
+                          ? `$${c.lastPayoutAmount.toFixed(2)}`
+                          : "—"}
+                      </td>
+                      <td className="px-2 py-2">
+                        <div className="flex flex-wrap gap-2">
+                          {role === "owner" && c.netBalance > 0 ? (
+                            <button
+                              type="button"
+                              className="text-hh-primary underline"
+                              disabled={pending}
+                              onClick={() =>
+                                run(async () => {
+                                  const res = await requestCampaignPayout({
+                                    paymentAccountId,
+                                    campaignId: c.id,
+                                  });
+                                  return `Paid out $${res.amount.toFixed(2)} for “${c.title}” (campaign total $${res.campaignTotal.toFixed(2)}).`;
+                                })
+                              }
+                            >
+                              Payout
+                            </button>
+                          ) : null}
+                          {role === "owner" && c.status === "open" ? (
+                            <button
+                              type="button"
+                              className="text-slate-600 underline"
+                              disabled={pending}
+                              onClick={() =>
+                                run(async () => {
+                                  await closePaymentCampaign({
+                                    paymentAccountId,
+                                    campaignId: c.id,
+                                  });
+                                  return "Campaign closed.";
+                                })
+                              }
+                            >
+                              Close
+                            </button>
+                          ) : null}
+                          {role === "owner" && c.status === "closed" ? (
+                            <button
+                              type="button"
+                              className="text-slate-600 underline"
+                              disabled={pending}
+                              onClick={() =>
+                                run(async () => {
+                                  await reopenPaymentCampaign({
+                                    paymentAccountId,
+                                    campaignId: c.id,
+                                  });
+                                  return "Campaign reopened.";
+                                })
+                              }
+                            >
+                              Reopen
+                            </button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {selected ? (
+          <section className="rounded-xl border bg-white p-5">
+            <h2 className="font-semibold text-hh-dark">{selected.title}</h2>
+            <p className="text-sm text-slate-600">
+              Campaign total ${selected.campaignTotal.toFixed(2)} · Current net $
+              {selected.netBalance.toFixed(2)}
+              {selected.status === "closed" ? " · Closed" : ""}
+            </p>
+
+            {selected.status === "open" ? (
+              <div className="mt-4 space-y-3 border-t pt-4">
+                <h3 className="text-sm font-semibold">New payment link</h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label>Type</Label>
+                    <select
+                      className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                      value={kind}
+                      onChange={(e) =>
+                        setKind(e.target.value as ProgramBillKind)
+                      }
+                    >
+                      <option value="payment_request">Payment request</option>
+                      <option value="invoice">Invoice</option>
+                      <option value="team_dues">Team dues</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label>Title</Label>
+                    <Input
+                      className="mt-1"
+                      value={billTitle}
+                      onChange={(e) => setBillTitle(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Payer name (optional)</Label>
+                    <Input
+                      className="mt-1"
+                      value={payerName}
+                      onChange={(e) => setPayerName(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Amount (USD)</Label>
+                    <Input
+                      className="mt-1"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    checked={taxOk}
+                    onCheckedChange={(v) => setTaxOk(v === true)}
+                  />
+                  <span>{SALES_TAX_ORG_RESPONSIBILITY}</span>
+                </label>
+                <Button
+                  className="bg-hh-primary text-white"
+                  disabled={pending}
+                  onClick={() =>
+                    run(async () => {
+                      const res = await createProgramBill({
+                        paymentAccountId,
+                        paymentCampaignId: selected.id,
+                        kind,
+                        title: billTitle,
+                        payerName,
+                        salesTaxOrgAcknowledged: taxOk,
+                        lines: [
+                          {
+                            description: billTitle.trim() || "Payment",
+                            quantity: 1,
+                            unitAmount: Number(amount),
+                          },
+                        ],
+                      });
+                      const url = payUrl(res.token);
+                      await navigator.clipboard
+                        .writeText(url)
+                        .catch(() => undefined);
+                      return `Link copied: ${url}`;
+                    })
+                  }
+                >
+                  Create and copy pay link
+                </Button>
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-slate-600">
+                Closed campaigns cannot add new payment links. Reopen to collect
+                more, or create a new campaign.
+              </p>
+            )}
+
+            <div className="mt-6 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-2 py-2">Bill</th>
+                    <th className="px-2 py-2">Type</th>
+                    <th className="px-2 py-2">Status</th>
+                    <th className="px-2 py-2">Due / paid</th>
+                    <th className="px-2 py-2">Link</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {campaignBills.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-2 py-4 text-slate-500">
+                        No payment links in this campaign yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    campaignBills.map((b) => (
+                      <tr key={b.id} className="border-t">
+                        <td className="px-2 py-2">
+                          <p className="font-medium">{b.title}</p>
+                          <p className="text-xs text-slate-500">
+                            {b.payer_name ?? "—"}
+                          </p>
+                        </td>
+                        <td className="px-2 py-2">
+                          {PROGRAM_BILL_KIND_LABEL[b.kind]}
+                        </td>
+                        <td className="px-2 py-2 capitalize">
+                          {formatProgramBillStatus(b.status)}
+                        </td>
+                        <td className="px-2 py-2 tabular-nums">
+                          ${b.due.toFixed(2)} / ${b.paid.toFixed(2)}
+                        </td>
+                        <td className="px-2 py-2">
+                          <div className="flex flex-wrap gap-2">
+                            <a
+                              className="text-hh-primary underline"
+                              href={payUrl(b.unique_link_token)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Open
+                            </a>
+                            <a
+                              className="text-hh-primary underline"
+                              href={`/pay/${encodeURIComponent(b.unique_link_token)}/print`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Flyer / QR
+                            </a>
+                            {b.status !== "cancelled" && b.status !== "paid" ? (
+                              <button
+                                type="button"
+                                className="text-red-600 underline"
+                                disabled={pending}
+                                onClick={() =>
+                                  run(async () => {
+                                    await cancelProgramBill({
+                                      paymentAccountId,
+                                      billId: b.id,
+                                    });
+                                    return "Cancelled.";
+                                  })
+                                }
+                              >
+                                Cancel
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
+
+        {role === "owner" ? (
+          <section className="rounded-xl border bg-white p-5">
+            <h2 className="font-semibold text-hh-dark">Co-organizers</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Invite teachers or coaches. They can create campaigns and payment
+              links. Only the account admin can connect Stripe, payout, or close
+              campaigns.
+            </p>
+            <ul className="mt-3 text-sm">
+              {members.map((m, i) => (
+                <li key={i}>
+                  {m.email ?? "Member"} · {PAYMENT_ACCOUNT_ROLE_LABEL[m.role]}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 flex flex-wrap items-end gap-2">
+              <div className="grow">
+                <Label>Email</Label>
+                <Input
+                  className="mt-1"
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                />
+              </div>
+              <Button
+                variant="secondary"
+                disabled={pending}
+                onClick={() =>
+                  run(async () => {
+                    const res = await invitePaymentCoOrganizer({
+                      paymentAccountId,
+                      email: inviteEmail,
+                    });
+                    const url = `${appBase}/org/join/${encodeURIComponent(res.token)}`;
+                    await navigator.clipboard
+                      .writeText(url)
+                      .catch(() => undefined);
+                    return `Invite link copied: ${url}`;
+                  })
+                }
+              >
+                Copy invite link
+              </Button>
+            </div>
+          </section>
+        ) : null}
+
+        {err ? <p className="text-sm text-red-600">{err}</p> : null}
+        {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
+      </main>
+    </div>
+  );
+}

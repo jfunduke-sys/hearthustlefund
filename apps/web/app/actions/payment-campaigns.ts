@@ -1,0 +1,350 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import Stripe from "stripe";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { MIN_DONATION_DOLLARS } from "@/lib/brand";
+import { computePaymentCampaignBalance } from "@heart-and-hustle/shared";
+import { getPaymentMembership } from "@/app/actions/payment-accounts";
+
+async function requireUser() {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+  return user;
+}
+
+function revalidate() {
+  revalidatePath("/org/payments");
+  revalidatePath("/organizer");
+}
+
+async function assertMember(paymentAccountId: string, userId: string) {
+  const membership = await getPaymentMembership(userId, paymentAccountId);
+  if (!membership) throw new Error("You do not have access to this payment account.");
+  return membership;
+}
+
+export async function createPaymentCampaign(input: {
+  paymentAccountId: string;
+  title: string;
+  description?: string;
+}) {
+  const user = await requireUser();
+  await assertMember(input.paymentAccountId, user.id);
+  const title = input.title.trim();
+  if (title.length < 1) throw new Error("Enter a campaign name.");
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("payment_campaigns")
+    .insert({
+      payment_account_id: input.paymentAccountId,
+      title,
+      description: input.description?.trim() || null,
+      status: "open",
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(error?.message ?? "Could not create campaign.");
+  revalidate();
+  return { id: data.id as string };
+}
+
+export async function closePaymentCampaign(input: {
+  paymentAccountId: string;
+  campaignId: string;
+}) {
+  const user = await requireUser();
+  const membership = await assertMember(input.paymentAccountId, user.id);
+  if (membership.role !== "owner") {
+    throw new Error("Only the account admin can close a payment campaign.");
+  }
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("payment_campaigns")
+    .update({
+      status: "closed",
+      closed_at: new Date().toISOString(),
+      closed_by: user.id,
+    })
+    .eq("id", input.campaignId)
+    .eq("payment_account_id", input.paymentAccountId)
+    .eq("status", "open");
+  if (error) throw new Error(error.message);
+  revalidate();
+}
+
+export async function reopenPaymentCampaign(input: {
+  paymentAccountId: string;
+  campaignId: string;
+}) {
+  const user = await requireUser();
+  const membership = await assertMember(input.paymentAccountId, user.id);
+  if (membership.role !== "owner") {
+    throw new Error("Only the account admin can reopen a payment campaign.");
+  }
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("payment_campaigns")
+    .update({
+      status: "open",
+      closed_at: null,
+      closed_by: null,
+    })
+    .eq("id", input.campaignId)
+    .eq("payment_account_id", input.paymentAccountId)
+    .eq("status", "closed");
+  if (error) throw new Error(error.message);
+  revalidate();
+}
+
+export async function getCampaignBalance(
+  campaignId: string
+): Promise<ReturnType<typeof computePaymentCampaignBalance>> {
+  const admin = createAdminClient();
+  const { data: campaign } = await admin
+    .from("payment_campaigns")
+    .select("id, last_payout_amount, last_payout_at")
+    .eq("id", campaignId)
+    .maybeSingle();
+  if (!campaign) {
+    return computePaymentCampaignBalance({
+      collectedAmounts: [],
+      paidOutAmounts: [],
+    });
+  }
+  const { data: payments } = await admin
+    .from("program_payments")
+    .select("amount")
+    .eq("payment_campaign_id", campaignId);
+  const { data: payouts } = await admin
+    .from("payment_campaign_payouts")
+    .select("amount")
+    .eq("payment_campaign_id", campaignId)
+    .eq("status", "paid");
+  return computePaymentCampaignBalance({
+    collectedAmounts: (payments ?? []).map((p) => Number(p.amount)),
+    paidOutAmounts: (payouts ?? []).map((p) => Number(p.amount)),
+    lastPayoutAmount: campaign.last_payout_amount,
+    lastPayoutAt: campaign.last_payout_at,
+  });
+}
+
+/**
+ * Payout only this campaign's current net balance to the org's Connect account.
+ * Does not touch other campaigns or fundraising donations.
+ */
+export async function requestCampaignPayout(input: {
+  paymentAccountId: string;
+  campaignId: string;
+}) {
+  const user = await requireUser();
+  const membership = await assertMember(input.paymentAccountId, user.id);
+  if (membership.role !== "owner") {
+    throw new Error("Only the account admin can request a campaign payout.");
+  }
+
+  const sk = process.env.STRIPE_SECRET_KEY;
+  if (!sk) throw new Error("Stripe is not configured.");
+
+  const admin = createAdminClient();
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select(
+      "id, organization_name, stripe_connect_account_id, stripe_connect_payouts_enabled, status"
+    )
+    .eq("id", input.paymentAccountId)
+    .maybeSingle();
+  if (!account || account.status !== "active") {
+    throw new Error("Payment account is not active.");
+  }
+  if (!account.stripe_connect_account_id) {
+    throw new Error(
+      "Connect Stripe for this organization before requesting a payout."
+    );
+  }
+  if (!account.stripe_connect_payouts_enabled) {
+    throw new Error(
+      "Stripe Connect onboarding is incomplete. Finish bank setup, then try again."
+    );
+  }
+
+  const { data: campaign } = await admin
+    .from("payment_campaigns")
+    .select("id, title, payment_account_id, status")
+    .eq("id", input.campaignId)
+    .eq("payment_account_id", input.paymentAccountId)
+    .maybeSingle();
+  if (!campaign) throw new Error("Campaign not found.");
+
+  const balance = await getCampaignBalance(input.campaignId);
+  if (balance.netBalance < MIN_DONATION_DOLLARS) {
+    throw new Error(
+      `Nothing to payout (net balance must be at least $${MIN_DONATION_DOLLARS}).`
+    );
+  }
+
+  const amountCents = Math.round(balance.netBalance * 100);
+  const stripe = new Stripe(sk);
+
+  const { data: payoutRow, error: insErr } = await admin
+    .from("payment_campaign_payouts")
+    .insert({
+      payment_campaign_id: input.campaignId,
+      payment_account_id: input.paymentAccountId,
+      amount: balance.netBalance,
+      status: "pending",
+      requested_by: user.id,
+    })
+    .select("id")
+    .single();
+  if (insErr || !payoutRow) {
+    throw new Error(insErr?.message ?? "Could not create payout record.");
+  }
+
+  try {
+    const transfer = await stripe.transfers.create({
+      amount: amountCents,
+      currency: "usd",
+      destination: account.stripe_connect_account_id,
+      description: `H&H payment campaign: ${campaign.title}`,
+      metadata: {
+        hh_product: "program_payment",
+        payment_account_id: input.paymentAccountId,
+        payment_campaign_id: input.campaignId,
+        payment_campaign_payout_id: payoutRow.id,
+      },
+    });
+
+    const now = new Date().toISOString();
+    await admin
+      .from("payment_campaign_payouts")
+      .update({
+        status: "paid",
+        stripe_transfer_id: transfer.id,
+      })
+      .eq("id", payoutRow.id);
+
+    await admin
+      .from("payment_campaigns")
+      .update({
+        last_payout_amount: balance.netBalance,
+        last_payout_at: now,
+      })
+      .eq("id", input.campaignId);
+
+    revalidate();
+    return {
+      amount: balance.netBalance,
+      transferId: transfer.id,
+      campaignTotal: balance.campaignTotal,
+    };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Stripe transfer failed.";
+    await admin
+      .from("payment_campaign_payouts")
+      .update({ status: "failed", failure_message: message })
+      .eq("id", payoutRow.id);
+    throw new Error(message);
+  }
+}
+
+export async function startPaymentAccountConnectOnboarding(
+  paymentAccountId: string
+) {
+  const user = await requireUser();
+  const membership = await assertMember(paymentAccountId, user.id);
+  if (membership.role !== "owner") {
+    throw new Error("Only the account admin can connect Stripe.");
+  }
+  const sk = process.env.STRIPE_SECRET_KEY;
+  if (!sk) throw new Error("Stripe is not configured.");
+  const base =
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+    "http://localhost:3000";
+
+  const admin = createAdminClient();
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select(
+      "id, organization_name, stripe_connect_account_id, school_state"
+    )
+    .eq("id", paymentAccountId)
+    .maybeSingle();
+  if (!account) throw new Error("Payment account not found.");
+
+  const stripe = new Stripe(sk);
+  let connectId = account.stripe_connect_account_id as string | null;
+  if (!connectId) {
+    const created = await stripe.accounts.create({
+      type: "express",
+      country: "US",
+      email: user.email ?? undefined,
+      business_profile: {
+        name: account.organization_name,
+        product_description:
+          "School / organization program payments (not charitable donations)",
+      },
+      capabilities: {
+        transfers: { requested: true },
+      },
+      metadata: {
+        payment_account_id: paymentAccountId,
+        hh_product: "program_payment",
+      },
+    });
+    connectId = created.id;
+    await admin
+      .from("payment_accounts")
+      .update({ stripe_connect_account_id: connectId })
+      .eq("id", paymentAccountId);
+  }
+
+  const link = await stripe.accountLinks.create({
+    account: connectId,
+    refresh_url: `${base}/org/payments?connect=refresh`,
+    return_url: `${base}/org/payments?connect=return`,
+    type: "account_onboarding",
+  });
+
+  revalidate();
+  return { url: link.url };
+}
+
+export async function refreshPaymentAccountConnectStatus(
+  paymentAccountId: string
+) {
+  const user = await requireUser();
+  await assertMember(paymentAccountId, user.id);
+  const sk = process.env.STRIPE_SECRET_KEY;
+  if (!sk) return { ok: false as const };
+
+  const admin = createAdminClient();
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select("stripe_connect_account_id")
+    .eq("id", paymentAccountId)
+    .maybeSingle();
+  if (!account?.stripe_connect_account_id) return { ok: false as const };
+
+  const stripe = new Stripe(sk);
+  const conn = await stripe.accounts.retrieve(account.stripe_connect_account_id);
+  await admin
+    .from("payment_accounts")
+    .update({
+      stripe_connect_details_submitted: Boolean(conn.details_submitted),
+      stripe_connect_charges_enabled: Boolean(conn.charges_enabled),
+      stripe_connect_payouts_enabled: Boolean(conn.payouts_enabled),
+    })
+    .eq("id", paymentAccountId);
+  revalidate();
+  return {
+    ok: true as const,
+    payoutsEnabled: Boolean(conn.payouts_enabled),
+  };
+}

@@ -1,0 +1,140 @@
+import Stripe from "stripe";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { HH_PRODUCT_PROGRAM_PAYMENT } from "@heart-and-hustle/shared";
+import {
+  fetchStripeFeeCentsForPaymentIntent,
+  isStripePaymentIntentId,
+} from "@/lib/stripe-donation-fee";
+
+export async function recordProgramPaymentFromCheckoutSession(
+  session: Stripe.Checkout.Session,
+  stripe?: Stripe
+): Promise<{ inserted: boolean; skipped: boolean; error?: string }> {
+  const md = session.metadata ?? {};
+  if (md.hh_product !== HH_PRODUCT_PROGRAM_PAYMENT) {
+    return { inserted: false, skipped: true };
+  }
+
+  const billId = md.bill_id;
+  const fundraiserId = md.fundraiser_id || null;
+  const paymentAccountId = md.payment_account_id || null;
+  if (!billId || (!fundraiserId && !paymentAccountId)) {
+    return { inserted: false, skipped: true };
+  }
+
+  const paid =
+    session.payment_status === "paid" ||
+    session.payment_status === "no_payment_required";
+  if (!paid) {
+    return { inserted: false, skipped: true };
+  }
+
+  const paymentId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : session.payment_intent?.id ?? session.id;
+
+  const admin = createAdminClient();
+  const { data: existing } = await admin
+    .from("program_payments")
+    .select("id")
+    .eq("stripe_payment_id", paymentId)
+    .maybeSingle();
+  if (existing) {
+    return { inserted: false, skipped: false };
+  }
+
+  const { data: bill } = await admin
+    .from("program_bills")
+    .select("id, status, fundraiser_id, payment_account_id, payment_campaign_id")
+    .eq("id", billId)
+    .maybeSingle();
+  if (!bill) {
+    return { inserted: false, skipped: true, error: "Unknown bill." };
+  }
+  if (paymentAccountId && bill.payment_account_id !== paymentAccountId) {
+    return { inserted: false, skipped: true, error: "Unknown bill." };
+  }
+  if (
+    !paymentAccountId &&
+    fundraiserId &&
+    bill.fundraiser_id !== fundraiserId
+  ) {
+    return { inserted: false, skipped: true, error: "Unknown bill." };
+  }
+  if (bill.status === "cancelled") {
+    return { inserted: false, skipped: true, error: "Bill was cancelled." };
+  }
+
+  const stripeForFees =
+    stripe ??
+    (process.env.STRIPE_SECRET_KEY
+      ? new Stripe(process.env.STRIPE_SECRET_KEY)
+      : null);
+
+  let feeCents: number | null = null;
+  if (stripeForFees && isStripePaymentIntentId(paymentId)) {
+    feeCents = await fetchStripeFeeCentsForPaymentIntent(
+      stripeForFees,
+      paymentId
+    );
+  }
+
+  const orgCents = Number(md.org_allocation_cents || md.amount_cents || 0);
+  const statedCents = Number(md.stated_amount_cents || orgCents);
+  const epfCents = Number(md.electronic_payment_fee_cents || 0);
+  const totalCents = Number(
+    md.total_charged_cents || session.amount_total || orgCents
+  );
+
+  const { error: insErr } = await admin.from("program_payments").insert({
+    bill_id: billId,
+    fundraiser_id: bill.fundraiser_id || fundraiserId || null,
+    payment_account_id: bill.payment_account_id || paymentAccountId || null,
+    payment_campaign_id: bill.payment_campaign_id || md.payment_campaign_id || null,
+    stripe_payment_id: paymentId,
+    stripe_fee_cents: feeCents,
+    amount: orgCents / 100,
+    stated_amount: statedCents / 100,
+    electronic_payment_fee_amount: epfCents / 100,
+    fee_payment_mode: md.fee_payment_mode || null,
+    total_charged_amount: totalCents / 100,
+    checkout_payment_method: md.checkout_payment_method || null,
+    payer_name: (md.payer_name || "").trim() || null,
+    payer_email: (md.payer_email || "").trim() || null,
+    payer_phone: (md.payer_phone || "").trim() || null,
+  });
+
+  if (insErr) {
+    if (insErr.code === "23505") {
+      return { inserted: false, skipped: false };
+    }
+    return { inserted: false, skipped: false, error: insErr.message };
+  }
+
+  const { data: paidRows } = await admin
+    .from("program_payments")
+    .select("amount")
+    .eq("bill_id", billId);
+  const paidTotal = (paidRows ?? []).reduce(
+    (s, r) => s + Number(r.amount),
+    0
+  );
+  const { data: lines } = await admin
+    .from("program_bill_lines")
+    .select("quantity, unit_amount")
+    .eq("bill_id", billId);
+  const due = (lines ?? []).reduce(
+    (s, l) => s + Number(l.quantity) * Number(l.unit_amount),
+    0
+  );
+  const nextStatus =
+    paidTotal + 0.009 >= due ? "paid" : paidTotal > 0 ? "partially_paid" : bill.status;
+
+  await admin
+    .from("program_bills")
+    .update({ status: nextStatus })
+    .eq("id", billId);
+
+  return { inserted: true, skipped: false };
+}

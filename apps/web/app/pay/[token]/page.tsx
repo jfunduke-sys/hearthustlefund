@@ -1,0 +1,96 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { markProgramBillViewed } from "@/app/actions/program-bills";
+import PayForm from "./pay-form";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: { token: string };
+}): Promise<Metadata> {
+  return {
+    title: "Pay",
+    robots: { index: false, follow: false },
+  };
+}
+
+export default async function PayPage({
+  params,
+}: {
+  params: { token: string };
+}) {
+  const admin = createAdminClient();
+  const { data: bill } = await admin
+    .from("program_bills")
+    .select("*")
+    .eq("unique_link_token", params.token)
+    .maybeSingle();
+  if (!bill) notFound();
+
+  await markProgramBillViewed(bill.id);
+
+  let schoolName = "Organization";
+  let teamName = "Program";
+  if (bill.payment_account_id) {
+    const { data: acct } = await admin
+      .from("payment_accounts")
+      .select("organization_name, program_name, status")
+      .eq("id", bill.payment_account_id)
+      .maybeSingle();
+    if (!acct || acct.status === "cancelled") notFound();
+    schoolName = acct.organization_name;
+    teamName = acct.program_name;
+  } else if (bill.fundraiser_id) {
+    const { data: fr } = await admin
+      .from("fundraisers")
+      .select("id, school_name, team_name, status")
+      .eq("id", bill.fundraiser_id)
+      .single();
+    if (!fr) notFound();
+    schoolName = fr.school_name;
+    teamName = fr.team_name;
+  } else {
+    notFound();
+  }
+
+  const { data: lines } = await admin
+    .from("program_bill_lines")
+    .select("description, quantity, unit_amount, sort_order")
+    .eq("bill_id", bill.id)
+    .order("sort_order");
+  const { data: payments } = await admin
+    .from("program_payments")
+    .select("amount")
+    .eq("bill_id", bill.id);
+
+  const stated = (lines ?? []).reduce(
+    (s, l) => s + Number(l.quantity) * Number(l.unit_amount),
+    0
+  );
+  const paid = (payments ?? []).reduce((s, p) => s + Number(p.amount), 0);
+  const base = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "";
+  const pageUrl = base ? `${base}/pay/${encodeURIComponent(params.token)}` : "";
+
+  return (
+    <PayForm
+      bill={{
+        id: bill.id,
+        token: bill.unique_link_token,
+        kind: bill.kind,
+        status: bill.status,
+        title: bill.title,
+        description: bill.description,
+        payerName: bill.payer_name,
+        payerEmail: bill.payer_email,
+        dueDate: bill.due_date,
+      }}
+      schoolName={schoolName}
+      teamName={teamName}
+      lines={lines ?? []}
+      stated={stated}
+      paid={paid}
+      pageUrl={pageUrl}
+    />
+  );
+}

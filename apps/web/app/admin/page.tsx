@@ -25,6 +25,7 @@ export default async function AdminPage() {
     { data: donations },
     { data: athletes },
     { data: contacts },
+    { data: paymentRequests },
     pendingRes,
     activeRes,
     donorsRes,
@@ -35,6 +36,12 @@ export default async function AdminPage() {
     admin.from("donations").select("*").order("created_at", { ascending: false }),
     admin.from("athletes").select("*"),
     admin.from("athlete_contacts").select("*"),
+    admin
+      .from("payment_requests")
+      .select(
+        "id, organization_name, school_district, program_name, admin_name, admin_email, status, created_at"
+      )
+      .order("created_at", { ascending: false }),
     admin
       .from("school_requests")
       .select("*", { count: "exact", head: true })
@@ -61,6 +68,7 @@ export default async function AdminPage() {
       donations={(donations ?? []) as Donation[]}
       athletes={(athletes ?? []) as Athlete[]}
       contacts={(contacts ?? []) as AthleteContact[]}
+      paymentRequests={(paymentRequests ?? []) as import("./payment-requests-admin").PaymentRequestRow[]}
       summary={{
         openRequests: pendingRes.count ?? 0,
         activeFundraisers: activeRes.count ?? 0,

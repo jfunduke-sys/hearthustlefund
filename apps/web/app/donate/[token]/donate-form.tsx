@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { normalizePhoneDigits } from "@/lib/phone";
 import { DonateShareRow } from "./donate-share-row";
+import { CheckoutQrBlock } from "@/components/checkout-qr";
 
 const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
   ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
@@ -387,6 +388,13 @@ export default function DonateForm({
           teamName={fundraiser.team_name}
           schoolName={fundraiser.school_name}
         />
+        {donatePageUrl ? (
+          <CheckoutQrBlock
+            pageUrl={donatePageUrl}
+            title="Scan to open this donation page. The QR uses the public token only — no student contact details."
+            printHref={`/donate/${encodeURIComponent(athlete.unique_link_token)}/print`}
+          />
+        ) : null}
 
         {/* Donation */}
         <section
