@@ -63,7 +63,7 @@ export async function activatePaymentAccount(input: {
   let organization_name = "Organization";
   let program_name = input.programName?.trim() || "Payments";
   let school_state: string | null = null;
-  let payment_request_id: string | null = row.payment_request_id;
+  const payment_request_id: string | null = row.payment_request_id;
   let payment_agreement_id: string | null = null;
 
   if (row.payment_request_id) {

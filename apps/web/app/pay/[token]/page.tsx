@@ -4,11 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { markProgramBillViewed } from "@/app/actions/program-bills";
 import PayForm from "./pay-form";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { token: string };
-}): Promise<Metadata> {
+export async function generateMetadata(): Promise<Metadata> {
   return {
     title: "Pay",
     robots: { index: false, follow: false },
