@@ -7,6 +7,15 @@ import {
 } from "@/app/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export type PaymentRequestRow = {
   id: string;
@@ -19,6 +28,71 @@ export type PaymentRequestRow = {
   created_at: string;
 };
 
+type LaunchPayload = {
+  code: string;
+  email: string;
+  organizationName: string;
+  programName: string | null;
+  adminName: string;
+};
+
+function buildPaymentLaunchEmail(payload: LaunchPayload) {
+  const appName = "Heart & Hustle";
+  const webBase =
+    process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") ||
+    "[your live website URL]";
+  const loginUrl = `${webBase}/coach/login?next=/org/activate`;
+  const activateUrl = `${webBase}/org/activate`;
+  const paymentsUrl = `${webBase}/org/payments`;
+  const programLine = payload.programName?.trim()
+    ? `Program: ${payload.programName.trim()}\n`
+    : "";
+
+  return `Subject: ${appName} — your payment collection account is approved
+
+Hello${payload.adminName ? ` ${payload.adminName.split(" ")[0]}` : ""},
+
+Your payment collection account is approved.
+
+Organization: ${payload.organizationName}
+${programLine}Setup code: ${payload.code}
+(Use with this email only: ${payload.email})
+
+This is for invoices, dues, and payment requests — not charitable fundraising.
+
+What to do next
+
+1) Sign in
+${loginUrl}
+Use the email above. If you are new, create your password from Organizer login.
+
+2) Activate your payment account
+${activateUrl}
+Enter the setup code above. You become the account admin.
+
+3) Connect Stripe (required for payouts)
+Open ${paymentsUrl} → Connect Stripe → finish onboarding → Refresh status.
+
+4) Create a payment campaign
+Example: field trip, team dues, banquet. No end date is required.
+
+5) Create pay links and share QR / flyer
+Parents or payers open the link and pay. Card fee is 3.9% + $0.30 (ACH 1%). This is not a donation.
+
+6) Invite co-organizers (optional)
+From the payments dashboard, invite teachers or coaches by email. They can create campaigns and links. Only the account admin can Connect Stripe, payout, or close campaigns.
+
+7) Payout
+When you are ready, click Payout on a campaign. Only that campaign’s current net balance is transferred to your connected Stripe account — not other campaigns, and not fundraising donations.
+
+Questions? Reply to this email.
+
+Links
+Activate: ${activateUrl}
+Payments dashboard: ${paymentsUrl}
+`;
+}
+
 export function PaymentRequestsAdmin({
   requests,
 }: {
@@ -27,6 +101,7 @@ export function PaymentRequestsAdmin({
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [launch, setLaunch] = useState<LaunchPayload | null>(null);
 
   const open = requests.filter((r) => r.status === "pending");
   const rest = requests.filter((r) => r.status !== "pending");
@@ -47,8 +122,9 @@ export function PaymentRequestsAdmin({
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
         Payment collection requests use the commercial agreement, not the
-        Illinois fundraising FSA. Approving issues a PP- code for the contact
-        email.
+        Illinois fundraising FSA. Approving issues a PP- code. The platform does
+        not send email automatically — copy the launch email and send it to the
+        contact (same workflow as fundraiser approvals).
       </p>
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
       {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
@@ -89,7 +165,14 @@ export function PaymentRequestsAdmin({
                       onClick={() =>
                         run(async () => {
                           const res = await approvePaymentRequest(r.id);
-                          return `Code ${res.code} for ${res.email}. They activate at /org/activate.`;
+                          setLaunch({
+                            code: res.code,
+                            email: res.email,
+                            organizationName: r.organization_name,
+                            programName: r.program_name,
+                            adminName: r.admin_name,
+                          });
+                          return `Approved. Copy the launch email and send it to ${res.email}.`;
                         })
                       }
                     >
@@ -118,6 +201,53 @@ export function PaymentRequestsAdmin({
       {requests.length === 0 ? (
         <p className="text-sm text-slate-500">No payment-collection requests.</p>
       ) : null}
+
+      <Dialog open={!!launch} onOpenChange={() => setLaunch(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Payment collection code generated</DialogTitle>
+            <DialogDescription>
+              Copy the email below and send it to the account contact. It covers
+              activation, Connect, campaigns, co-organizers, and payout.
+            </DialogDescription>
+          </DialogHeader>
+          <p className="rounded-md bg-slate-100 p-4 text-center font-mono text-lg">
+            {launch?.code}
+          </p>
+          <p className="text-xs text-slate-600">
+            Assigned email:{" "}
+            <span className="font-medium text-slate-800">
+              {launch?.email ?? "—"}
+            </span>
+          </p>
+          <Textarea
+            readOnly
+            value={launch ? buildPaymentLaunchEmail(launch) : ""}
+            rows={16}
+            className="text-xs leading-relaxed"
+          />
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() =>
+                launch && void navigator.clipboard.writeText(launch.code)
+              }
+            >
+              Copy code only
+            </Button>
+            <Button
+              onClick={() =>
+                launch &&
+                void navigator.clipboard.writeText(
+                  buildPaymentLaunchEmail(launch)
+                )
+              }
+            >
+              Copy full email
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
