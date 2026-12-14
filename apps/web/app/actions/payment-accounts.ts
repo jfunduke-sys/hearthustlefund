@@ -218,6 +218,71 @@ export async function acceptPaymentInvite(token: string) {
   const email = user.email?.toLowerCase().trim();
   if (!email) throw new Error("Your account has no email.");
   const admin = createAdminClient();
+
+  // Prefer campaign-scoped invites (new model).
+  const { data: campaignInvite } = await admin
+    .from("payment_campaign_invites")
+    .select("*")
+    .eq("token", token)
+    .maybeSingle();
+
+  if (campaignInvite) {
+    if (campaignInvite.accepted_at) {
+      throw new Error("This invite was already used.");
+    }
+    if (new Date(campaignInvite.expires_at).getTime() < Date.now()) {
+      throw new Error("This invite has expired.");
+    }
+    if (String(campaignInvite.email).toLowerCase().trim() !== email) {
+      throw new Error("Sign in with the email this invite was sent to.");
+    }
+
+    const { data: existingAcct } = await admin
+      .from("payment_account_members")
+      .select("id")
+      .eq("payment_account_id", campaignInvite.payment_account_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!existingAcct) {
+      const { error } = await admin.from("payment_account_members").insert({
+        payment_account_id: campaignInvite.payment_account_id,
+        user_id: user.id,
+        email,
+        role: "co_organizer",
+      });
+      if (error) throw new Error(error.message);
+    }
+
+    const { data: existingCamp } = await admin
+      .from("payment_campaign_members")
+      .select("id")
+      .eq("payment_campaign_id", campaignInvite.payment_campaign_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!existingCamp) {
+      const { error } = await admin.from("payment_campaign_members").insert({
+        payment_campaign_id: campaignInvite.payment_campaign_id,
+        payment_account_id: campaignInvite.payment_account_id,
+        user_id: user.id,
+        email,
+      });
+      if (error) throw new Error(error.message);
+    }
+
+    await admin
+      .from("payment_campaign_invites")
+      .update({ accepted_at: new Date().toISOString() })
+      .eq("id", campaignInvite.id);
+
+    revalidatePath("/organizer");
+    revalidatePath("/org/payments");
+    return {
+      accountId: campaignInvite.payment_account_id as string,
+      campaignId: campaignInvite.payment_campaign_id as string,
+    };
+  }
+
+  // Legacy account-wide invites.
   const { data: invite } = await admin
     .from("payment_account_invites")
     .select("*")

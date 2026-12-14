@@ -65,10 +65,7 @@ export default async function OrgPaymentsPage({
     .single();
   if (!account) redirect("/organizer");
 
-  const { data: members } = await admin
-    .from("payment_account_members")
-    .select("email, role")
-    .eq("payment_account_id", account.id);
+  const role = first.role as PaymentAccountMemberRole;
 
   const { data: campaignRows } = await admin
     .from("payment_campaigns")
@@ -78,7 +75,48 @@ export default async function OrgPaymentsPage({
     .eq("payment_account_id", account.id)
     .order("created_at", { ascending: false });
 
-  const campaignIds = (campaignRows ?? []).map((c) => c.id);
+  // Account admin sees every campaign. Co-organizers only see campaigns they were invited to.
+  let visibleCampaignRows = campaignRows ?? [];
+  if (role !== "owner") {
+    const { data: campMemberships } = await admin
+      .from("payment_campaign_members")
+      .select("payment_campaign_id")
+      .eq("payment_account_id", account.id)
+      .eq("user_id", user.id);
+    const allowed = new Set(
+      (campMemberships ?? []).map((m) => m.payment_campaign_id as string)
+    );
+    visibleCampaignRows = visibleCampaignRows.filter((c) => allowed.has(c.id));
+  }
+
+  const campaignIds = visibleCampaignRows.map((c) => c.id);
+
+  const { data: campaignMemberRows } =
+    campaignIds.length > 0
+      ? await admin
+          .from("payment_campaign_members")
+          .select("payment_campaign_id, email")
+          .in("payment_campaign_id", campaignIds)
+      : { data: [] };
+  const { data: pendingInviteRows } =
+    campaignIds.length > 0
+      ? await admin
+          .from("payment_campaign_invites")
+          .select("payment_campaign_id, email")
+          .in("payment_campaign_id", campaignIds)
+          .is("accepted_at", null)
+      : { data: [] };
+
+  const coOrgsByCampaign: Record<string, { email: string | null }[]> = {};
+  for (const m of campaignMemberRows ?? []) {
+    const id = m.payment_campaign_id as string;
+    (coOrgsByCampaign[id] ??= []).push({ email: (m.email as string | null) ?? null });
+  }
+  const pendingByCampaign: Record<string, { email: string }[]> = {};
+  for (const inv of pendingInviteRows ?? []) {
+    const id = inv.payment_campaign_id as string;
+    (pendingByCampaign[id] ??= []).push({ email: inv.email as string });
+  }
   const { data: allPayments } =
     campaignIds.length > 0
       ? await admin
@@ -107,7 +145,7 @@ export default async function OrgPaymentsPage({
     (paidOutBy[id] ??= []).push(Number(p.amount));
   }
 
-  const campaigns = (campaignRows ?? []).map((c) => {
+  const campaigns = visibleCampaignRows.map((c) => {
     const bal = computePaymentCampaignBalance({
       collectedAmounts: collectedBy[c.id] ?? [],
       paidOutAmounts: paidOutBy[c.id] ?? [],
@@ -126,17 +164,26 @@ export default async function OrgPaymentsPage({
       lastPayoutAmount: bal.lastPayoutAmount,
       lastPayoutAt: bal.lastPayoutAt,
       closedAt: c.closed_at as string | null,
+      coOrganizers: coOrgsByCampaign[c.id] ?? [],
+      pendingInvites: pendingByCampaign[c.id] ?? [],
     };
   });
 
-  const { data: bills } = await admin
+  const { data: billRows } = await admin
     .from("program_bills")
     .select(
       "id, payment_campaign_id, kind, status, title, payer_name, unique_link_token, created_at"
     )
     .eq("payment_account_id", account.id)
     .order("created_at", { ascending: false });
-  const billIds = (bills ?? []).map((b) => b.id);
+  const visibleCampaignIdSet = new Set(campaignIds);
+  const bills = (billRows ?? []).filter(
+    (b) =>
+      role === "owner" ||
+      (b.payment_campaign_id &&
+        visibleCampaignIdSet.has(b.payment_campaign_id as string))
+  );
+  const billIds = bills.map((b) => b.id);
   const { data: lines } =
     billIds.length > 0
       ? await admin
@@ -171,13 +218,9 @@ export default async function OrgPaymentsPage({
       teamName={account.program_name}
       appBase={base}
       brand={BRAND.name}
-      role={first.role as PaymentAccountMemberRole}
-      members={(members ?? []).map((m) => ({
-        email: m.email,
-        role: m.role as PaymentAccountMemberRole,
-      }))}
+      role={role}
       campaigns={campaigns}
-      bills={(bills ?? []).map((b) => ({
+      bills={bills.map((b) => ({
         id: b.id,
         payment_campaign_id: b.payment_campaign_id,
         kind: b.kind,

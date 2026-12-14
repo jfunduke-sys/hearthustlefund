@@ -32,10 +32,13 @@ export default function JoinPaymentAccountPage({
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-md space-y-4 rounded-2xl border bg-white p-6 text-center">
-        <h1 className="text-xl font-bold text-hh-dark">Join payment collection</h1>
+        <h1 className="text-xl font-bold text-hh-dark">
+          Join as campaign co-organizer
+        </h1>
         <p className="text-sm text-slate-600">
-          Sign in with the invited email, then accept. You will see invoices and
-          dues for this organization — not fundraising campaigns.
+          Sign in with the invited email, then accept. You will get access to
+          that payment campaign only — not fundraising, and not every campaign
+          on the account.
         </p>
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
         <Button

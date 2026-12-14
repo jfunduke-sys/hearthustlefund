@@ -30,7 +30,28 @@ async function assertPaymentMember(paymentAccountId: string, userId: string) {
   if (!account || account.status === "cancelled") {
     throw new Error("This payment account is not active.");
   }
-  return admin;
+  return { admin, membership };
+}
+
+/** Account admin can act on any campaign; co-organizers only on campaigns they were invited to. */
+async function assertCampaignAccess(
+  admin: ReturnType<typeof createAdminClient>,
+  paymentAccountId: string,
+  campaignId: string,
+  userId: string,
+  role: string
+) {
+  if (role === "owner") return;
+  const { data } = await admin
+    .from("payment_campaign_members")
+    .select("id")
+    .eq("payment_campaign_id", campaignId)
+    .eq("payment_account_id", paymentAccountId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!data) {
+    throw new Error("You do not have access to this campaign.");
+  }
 }
 
 function revalidatePayments() {
@@ -77,7 +98,17 @@ export async function createProgramBill(input: {
     throw new Error(`Amount must be at least $${MIN_DONATION_DOLLARS}.`);
   }
 
-  const admin = await assertPaymentMember(input.paymentAccountId, user.id);
+  const { admin, membership } = await assertPaymentMember(
+    input.paymentAccountId,
+    user.id
+  );
+  await assertCampaignAccess(
+    admin,
+    input.paymentAccountId,
+    input.paymentCampaignId,
+    user.id,
+    membership.role
+  );
   const { syncExpiredPaymentCampaigns } = await import(
     "@/app/actions/payment-campaigns"
   );
@@ -154,7 +185,26 @@ export async function cancelProgramBill(input: {
   billId: string;
 }) {
   const user = await requireUser();
-  const admin = await assertPaymentMember(input.paymentAccountId, user.id);
+  const { admin, membership } = await assertPaymentMember(
+    input.paymentAccountId,
+    user.id
+  );
+  const { data: bill } = await admin
+    .from("program_bills")
+    .select("id, payment_campaign_id")
+    .eq("id", input.billId)
+    .eq("payment_account_id", input.paymentAccountId)
+    .maybeSingle();
+  if (!bill) throw new Error("Bill not found.");
+  if (bill.payment_campaign_id) {
+    await assertCampaignAccess(
+      admin,
+      input.paymentAccountId,
+      bill.payment_campaign_id as string,
+      user.id,
+      membership.role
+    );
+  }
   const { error } = await admin
     .from("program_bills")
     .update({ status: "cancelled", cancelled_at: new Date().toISOString() })

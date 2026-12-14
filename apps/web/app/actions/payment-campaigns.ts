@@ -50,9 +50,14 @@ export async function createPaymentCampaign(input: {
   description?: string;
   startDate?: string | null;
   endDate?: string | null;
+  /** Optional coach/teacher email to invite as co-organizer on this campaign only. */
+  coOrganizerEmail?: string | null;
 }) {
   const user = await requireUser();
-  await assertMember(input.paymentAccountId, user.id);
+  const membership = await assertMember(input.paymentAccountId, user.id);
+  if (membership.role !== "owner") {
+    throw new Error("Only the account admin can create campaigns.");
+  }
   const title = input.title.trim();
   if (title.length < 1) throw new Error("Enter a campaign name.");
 
@@ -60,6 +65,11 @@ export async function createPaymentCampaign(input: {
   const endDate = parseOptionalYmd(input.endDate);
   if (startDate && endDate && endDate < startDate) {
     throw new Error("End date must be on or after the start date.");
+  }
+
+  const coEmail = input.coOrganizerEmail?.trim().toLowerCase() || "";
+  if (coEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(coEmail)) {
+    throw new Error("Enter a valid co-organizer email, or leave it blank.");
   }
 
   const admin = createAdminClient();
@@ -77,8 +87,69 @@ export async function createPaymentCampaign(input: {
     .select("id")
     .single();
   if (error || !data) throw new Error(error?.message ?? "Could not create campaign.");
+
+  let inviteToken: string | null = null;
+  if (coEmail) {
+    const { data: invite, error: invErr } = await admin
+      .from("payment_campaign_invites")
+      .insert({
+        payment_campaign_id: data.id,
+        payment_account_id: input.paymentAccountId,
+        email: coEmail,
+        invited_by: user.id,
+      })
+      .select("token")
+      .single();
+    if (invErr || !invite) {
+      throw new Error(
+        invErr?.message ??
+          "Campaign created, but co-organizer invite failed. Invite them from the campaign."
+      );
+    }
+    inviteToken = invite.token as string;
+  }
+
   revalidate();
-  return { id: data.id as string };
+  return { id: data.id as string, inviteToken };
+}
+
+/** Invite a co-organizer to an existing payment campaign (account admin only). */
+export async function invitePaymentCampaignCoOrganizer(input: {
+  paymentAccountId: string;
+  campaignId: string;
+  email: string;
+}) {
+  const user = await requireUser();
+  const membership = await assertMember(input.paymentAccountId, user.id);
+  if (membership.role !== "owner") {
+    throw new Error("Only the account admin can invite campaign co-organizers.");
+  }
+  const email = input.email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("Enter a valid email.");
+  }
+  const admin = createAdminClient();
+  const { data: campaign } = await admin
+    .from("payment_campaigns")
+    .select("id")
+    .eq("id", input.campaignId)
+    .eq("payment_account_id", input.paymentAccountId)
+    .maybeSingle();
+  if (!campaign) throw new Error("Campaign not found.");
+
+  const { data: invite, error } = await admin
+    .from("payment_campaign_invites")
+    .insert({
+      payment_campaign_id: input.campaignId,
+      payment_account_id: input.paymentAccountId,
+      email,
+      invited_by: user.id,
+    })
+    .select("token")
+    .single();
+  if (error || !invite) throw new Error(error?.message ?? "Could not invite.");
+  revalidate();
+  return { token: invite.token as string };
 }
 
 /** Auto-close open campaigns whose optional end date has passed (Central). */
