@@ -70,7 +70,7 @@ export function PaymentRequestsAdmin({
       <p className="text-sm text-slate-600">
         Payment collection requests use the commercial agreement, not the
         Illinois fundraising FSA. Approving issues a PP- code and emails
-        instructions from support@hearthustlefund.com when Resend is configured.
+        instructions from no-reply@hearthustlefund.com when Resend is configured.
       </p>
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
       {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
@@ -163,7 +163,7 @@ export function PaymentRequestsAdmin({
             <DialogTitle>Payment collection code generated</DialogTitle>
             <DialogDescription>
               {launch?.emailSent
-                ? `Email sent to ${launch.email} from support@hearthustlefund.com. You can still copy the draft below.`
+                ? `Email sent to ${launch.email} from no-reply@hearthustlefund.com. You can still copy the draft below.`
                 : launch?.emailSkipped
                   ? "Automatic email is not configured (RESEND_API_KEY). Copy the draft below and send it yourself."
                   : launch?.emailError

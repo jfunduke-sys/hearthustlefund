@@ -2,7 +2,11 @@ import { Resend } from "resend";
 
 const FROM =
   process.env.TRANSACTIONAL_EMAIL_FROM?.trim() ||
-  "Heart & Hustle <support@hearthustlefund.com>";
+  "Heart & Hustle <no-reply@hearthustlefund.com>";
+
+const REPLY_TO =
+  process.env.TRANSACTIONAL_EMAIL_REPLY_TO?.trim() ||
+  "no-reply@hearthustlefund.com";
 
 export type SendEmailResult =
   | { ok: true; id: string }
@@ -39,7 +43,7 @@ export async function sendTransactionalEmail(input: {
       to: [to],
       subject: input.subject,
       text: input.text,
-      replyTo: input.replyTo?.trim() || "support@hearthustlefund.com",
+      replyTo: input.replyTo?.trim() || REPLY_TO,
     });
     if (error) {
       return { ok: false, error: error.message };

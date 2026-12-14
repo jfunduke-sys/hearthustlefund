@@ -895,7 +895,7 @@ export function SuperadminTabs({
             <DialogTitle>Fundraiser code generated</DialogTitle>
             <DialogDescription>
               {codeModal?.emailSent
-                ? `Email sent to ${codeModal.coachEmail} from support@hearthustlefund.com. You can still copy the draft below.`
+                ? `Email sent to ${codeModal.coachEmail} from no-reply@hearthustlefund.com. You can still copy the draft below.`
                 : codeModal?.emailSkipped
                   ? "Automatic email is not configured (RESEND_API_KEY). Copy the draft below and send it yourself."
                   : codeModal?.emailError

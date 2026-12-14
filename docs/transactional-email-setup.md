@@ -1,30 +1,27 @@
-# Approval emails (Resend + support@hearthustlefund.com)
+# Approval emails (Resend + no-reply@hearthustlefund.com)
 
 Fundraiser and payment-collection approvals send instructions from
-`support@hearthustlefund.com` via **Resend**. Replies go to the same address
-(so they land in your support inbox).
+`no-reply@hearthustlefund.com` via **Resend** (matches your Google Admin
+mailbox / alias).
 
-Sending (app → organizer) and receiving (people → support@) are set up separately.
+Sending (app → organizer) uses Resend. Receiving at `no-reply@` is already
+handled in Google Admin if that address exists.
 
-## 1. Receiving mail at support@ (Gmail / Google)
+## 1. Google Admin (you already have this)
 
-**If Heart & Hustle uses Google Workspace for `hearthustlefund.com`:**
+`no-reply@hearthustlefund.com` in Google Admin is enough for the **from**
+address identity. You do not need to recreate it for Resend.
 
-1. Admin console → **Directory → Users** (or **Groups**).
-2. Create user `support@hearthustlefund.com`, **or** a group with that address
-   and add your personal Workspace user as a member.
-3. Sign in to Gmail as that user/group, or enable “Send mail as” / group routing
-   so you see support mail in the inbox you already use.
+Optional: set a **Reply-To** to a mailbox you actually read (your Workspace
+user, or a `support@` group). Otherwise replies to approval emails may go to
+`no-reply@` and get ignored. In Railway you can set:
 
-**If the domain is only on personal Gmail (no Workspace):**
+`TRANSACTIONAL_EMAIL_REPLY_TO=you@hearthustlefund.com`
 
-1. Prefer Google Workspace for a real `support@` mailbox.
-2. Or use your DNS host to **forward** `support@hearthustlefund.com` → your
-   personal Gmail, then in Gmail: **Settings → Accounts → Send mail as** and
-   add `support@…` (follow Google’s verification). Forwarding alone does not
-   let the *app* send as support@ — that still needs Resend (below).
+## 2. Sending via Resend (required for the app)
 
-## 2. Sending mail as support@ (Resend — required for the app)
+Google Admin does **not** send the approval emails — Resend does, using the
+same domain.
 
 1. Create an account at [resend.com](https://resend.com).
 2. **Domains → Add** `hearthustlefund.com`.
@@ -33,15 +30,15 @@ Sending (app → organizer) and receiving (people → support@) are set up separ
 5. **API Keys → Create** → copy the key.
 6. In Railway (production) set:
    - `RESEND_API_KEY=re_…`
-   - optional: `TRANSACTIONAL_EMAIL_FROM=Heart & Hustle <support@hearthustlefund.com>`
+   - optional: `TRANSACTIONAL_EMAIL_FROM=Heart & Hustle <no-reply@hearthustlefund.com>`
+   - optional: `TRANSACTIONAL_EMAIL_REPLY_TO=…` (monitored inbox)
 7. Redeploy.
 
-Until the domain is verified, Resend will reject `from: support@…`. You can
-test with Resend’s onboarding address only in their sandbox rules; production
-approvals need the verified domain.
+Until the domain is verified, Resend will reject `from: no-reply@…`.
 
 ## 3. What the app does
 
 On **Approve** (fundraiser or payment collection), the server emails the
-organizer with the setup code and steps. The SuperAdmin modal still shows a
-copyable draft if send fails or `RESEND_API_KEY` is missing.
+organizer with the setup code and steps from `no-reply@hearthustlefund.com`.
+The SuperAdmin modal still shows a copyable draft if send fails or
+`RESEND_API_KEY` is missing.
