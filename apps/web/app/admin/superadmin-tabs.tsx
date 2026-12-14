@@ -55,6 +55,7 @@ import {
   PaymentRequestsAdmin,
   type PaymentRequestRow,
 } from "./payment-requests-admin";
+import { formatFundraiserLaunchEmailDraft } from "@/lib/organizer-launch-emails";
 
 function requestBadge(status: string) {
   switch (status) {
@@ -115,69 +116,20 @@ type CodeModalPayload = {
   endDate?: string | null;
   /** From intake: Organizer asked for sub-teams / group managers (optional context). */
   wantsCampaignGroups?: boolean;
+  emailSent?: boolean;
+  emailError?: string | null;
+  emailSkipped?: boolean;
 };
 
 function buildCoachLaunchEmail(payload: CodeModalPayload) {
-  const appName = "Heart & Hustle";
-  const appStoreUrl =
-    process.env.NEXT_PUBLIC_IOS_APP_STORE_URL?.trim() ||
-    "[iPhone App Store link]";
-  const playStoreUrl =
-    process.env.NEXT_PUBLIC_ANDROID_PLAY_STORE_URL?.trim() ||
-    "[Android Google Play link]";
-  const webBase =
-    process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") ||
-    "[your live website URL]";
-  const coachLoginUrl = `${webBase}/coach/login`;
-  const dashboardUrl = `${webBase}/coach/dashboard`;
-  const schoolLine = payload.schoolName?.trim()
-    ? `School: ${payload.schoolName.trim()}\n`
-    : "";
-  const activityLine = payload.activityName?.trim()
-    ? `Program/Activity: ${payload.activityName.trim()}\n`
-    : "";
-  const dateLine =
-    payload.startDate && payload.endDate
-      ? `Fundraiser dates: ${formatDisplayDate(payload.startDate)} to ${formatDisplayDate(payload.endDate)}\n`
-      : "";
-
-  return `Subject: ${appName} — you're approved. Your setup code is inside.
-
-Hello,
-
-Your fundraiser is approved.
-
-${schoolLine}${activityLine}${dateLine}Setup code: ${payload.code}
-(Use with this Organizer email only: ${payload.coachEmail})
-
-What to do next
-
-1) First-time login (desktop)
-${coachLoginUrl}
-→ "Start with my code" → same email as above + code → create your password.
-
-2) Finish campaign setup on desktop
-Confirm details, goals, and dates, then activate so your participant join code is ready. Your dashboard: ${dashboardUrl}
-
-3) Tell participants how to join
-On the dashboard, open "Invite message for participants" → Copy full message → send it (text, email, or team channel). It has app links and the team join code.
-   • Optional: Add yourself as a participant — use the same Organizer email + password in the app if you want your own donation link on the roster. Do not use the team join code for Organizer login.
-
-4) Teams/Groups (optional)
-On Organizer Dashboard → Teams / groups for this campaign, use the toggle to turn this on or leave it off for one combined roster. When it is on: set how many groups you need, name each group, assign every participant to a group, and pick one group manager per group (they must have joined this campaign in the app first). Managers get a Teams tab in the app for their group scoreboard.
-
-5) While the campaign runs
-Desktop dashboard for totals, roster, and exports. Mobile app for what participants use day to day.
-
-After the campaign, our team will reach out about payout steps. You can export donation history from the dashboard anytime.
-
-Links
-Organizer login: ${coachLoginUrl}
-Dashboard: ${dashboardUrl}
-iPhone: ${appStoreUrl}
-Android: ${playStoreUrl}
-
-Reply if you want a quick walkthrough.`;
+  return formatFundraiserLaunchEmailDraft({
+    code: payload.code,
+    coachEmail: payload.coachEmail,
+    schoolName: payload.schoolName,
+    activityName: payload.activityName,
+    startDate: payload.startDate,
+    endDate: payload.endDate,
+  });
 }
 
 export function SuperadminTabs({
@@ -443,6 +395,9 @@ export function SuperadminTabs({
                                   endDate: r.fundraiser_end_date,
                                   wantsCampaignGroups:
                                     r.wants_campaign_groups === true,
+                                  emailSent: res.emailSent,
+                                  emailError: res.emailError,
+                                  emailSkipped: res.emailSkipped,
                                 });
                                 router.refresh();
                               })
@@ -939,9 +894,13 @@ export function SuperadminTabs({
           <DialogHeader>
             <DialogTitle>Fundraiser code generated</DialogTitle>
             <DialogDescription>
-              Copy the email below and send it to the Organizer. It covers first
-              login, campaign setup, inviting participants, optional teams/groups,
-              and day-to-day use.
+              {codeModal?.emailSent
+                ? `Email sent to ${codeModal.coachEmail} from support@hearthustlefund.com. You can still copy the draft below.`
+                : codeModal?.emailSkipped
+                  ? "Automatic email is not configured (RESEND_API_KEY). Copy the draft below and send it yourself."
+                  : codeModal?.emailError
+                    ? `Automatic email failed: ${codeModal.emailError}. Copy the draft below and send it yourself.`
+                    : "Copy the email below and send it to the Organizer if needed."}
             </DialogDescription>
           </DialogHeader>
           <p className="rounded-md bg-slate-100 p-4 text-center font-mono text-lg">

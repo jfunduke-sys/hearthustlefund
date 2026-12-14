@@ -5,6 +5,11 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revokeParticipantAccessForFundraiser } from "@/lib/participant-auth-closeout";
 import { isFeeModel } from "@heart-and-hustle/shared";
+import {
+  buildFundraiserLaunchEmail,
+  buildPaymentLaunchEmail,
+} from "@/lib/organizer-launch-emails";
+import { sendTransactionalEmail } from "@/lib/send-transactional-email";
 
 export async function assertSuperAdmin() {
   const supabase = createClient();
@@ -73,8 +78,27 @@ export async function approveAndGenerateCode(requestId: string) {
     .eq("id", requestId);
   if (upErr) throw new Error(upErr.message);
 
+  const mail = buildFundraiserLaunchEmail({
+    code,
+    coachEmail,
+    schoolName: req.school_name,
+    activityName: req.sport_club_activity,
+    startDate: req.fundraiser_start_date,
+    endDate: req.fundraiser_end_date,
+  });
+  const emailResult = await sendTransactionalEmail({
+    to: coachEmail,
+    subject: mail.subject,
+    text: mail.text,
+  });
+
   revalidatePath("/admin");
-  return { code };
+  return {
+    code,
+    emailSent: emailResult.ok,
+    emailError: emailResult.ok ? null : emailResult.error,
+    emailSkipped: !emailResult.ok && Boolean(emailResult.skipped),
+  };
 }
 
 export async function rejectRequest(requestId: string, notes: string) {
@@ -162,8 +186,27 @@ export async function approvePaymentRequest(requestId: string) {
     .eq("id", requestId);
   if (upErr) throw new Error(upErr.message);
 
+  const mail = buildPaymentLaunchEmail({
+    code,
+    email,
+    organizationName: req.organization_name,
+    programName: req.program_name,
+    adminName: req.admin_name,
+  });
+  const emailResult = await sendTransactionalEmail({
+    to: email,
+    subject: mail.subject,
+    text: mail.text,
+  });
+
   revalidatePath("/admin");
-  return { code, email };
+  return {
+    code,
+    email,
+    emailSent: emailResult.ok,
+    emailError: emailResult.ok ? null : emailResult.error,
+    emailSkipped: !emailResult.ok && Boolean(emailResult.skipped),
+  };
 }
 
 export async function rejectPaymentRequest(requestId: string, notes: string) {

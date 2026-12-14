@@ -5,6 +5,7 @@ import {
   approvePaymentRequest,
   rejectPaymentRequest,
 } from "@/app/actions/admin";
+import { formatPaymentLaunchEmailDraft } from "@/lib/organizer-launch-emails";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,64 +35,10 @@ type LaunchPayload = {
   organizationName: string;
   programName: string | null;
   adminName: string;
+  emailSent?: boolean;
+  emailError?: string | null;
+  emailSkipped?: boolean;
 };
-
-function buildPaymentLaunchEmail(payload: LaunchPayload) {
-  const appName = "Heart & Hustle";
-  const webBase =
-    process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") ||
-    "[your live website URL]";
-  const loginUrl = `${webBase}/coach/login?next=/org/activate`;
-  const activateUrl = `${webBase}/org/activate`;
-  const paymentsUrl = `${webBase}/org/payments`;
-  const programLine = payload.programName?.trim()
-    ? `Program: ${payload.programName.trim()}\n`
-    : "";
-
-  return `Subject: ${appName} — your payment collection account is approved
-
-Hello${payload.adminName ? ` ${payload.adminName.split(" ")[0]}` : ""},
-
-Your payment collection account is approved.
-
-Organization: ${payload.organizationName}
-${programLine}Setup code: ${payload.code}
-(Use with this email only: ${payload.email})
-
-This is for invoices, dues, and payment requests — not charitable fundraising.
-
-What to do next
-
-1) Sign in
-${loginUrl}
-Use the email above. If you are new, create your password from Organizer login.
-
-2) Activate your payment account
-${activateUrl}
-Enter the setup code above. You become the account admin.
-
-3) Connect Stripe (required for payouts)
-Open ${paymentsUrl} → Connect Stripe → finish onboarding → Refresh status.
-
-4) Create a payment campaign
-Example: field trip, team dues, banquet. No end date is required.
-
-5) Create pay links and share QR / flyer
-Parents or payers open the link and pay. Card fee is 3.9% + $0.30 (ACH 1%). This is not a donation.
-
-6) Invite co-organizers (optional)
-From the payments dashboard, invite teachers or coaches by email. They can create campaigns and links. Only the account admin can Connect Stripe, payout, or close campaigns.
-
-7) Payout
-When you are ready, click Payout on a campaign. Only that campaign’s current net balance is transferred to your connected Stripe account — not other campaigns, and not fundraising donations.
-
-Questions? Reply to this email.
-
-Links
-Activate: ${activateUrl}
-Payments dashboard: ${paymentsUrl}
-`;
-}
 
 export function PaymentRequestsAdmin({
   requests,
@@ -122,9 +69,8 @@ export function PaymentRequestsAdmin({
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
         Payment collection requests use the commercial agreement, not the
-        Illinois fundraising FSA. Approving issues a PP- code. The platform does
-        not send email automatically — copy the launch email and send it to the
-        contact (same workflow as fundraiser approvals).
+        Illinois fundraising FSA. Approving issues a PP- code and emails
+        instructions from support@hearthustlefund.com when Resend is configured.
       </p>
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
       {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
@@ -171,8 +117,17 @@ export function PaymentRequestsAdmin({
                             organizationName: r.organization_name,
                             programName: r.program_name,
                             adminName: r.admin_name,
+                            emailSent: res.emailSent,
+                            emailError: res.emailError,
+                            emailSkipped: res.emailSkipped,
                           });
-                          return `Approved. Copy the launch email and send it to ${res.email}.`;
+                          if (res.emailSent) {
+                            return `Approved and emailed ${res.email}.`;
+                          }
+                          if (res.emailSkipped) {
+                            return `Approved. Email not configured — copy the launch email for ${res.email}.`;
+                          }
+                          return `Approved. Email failed (${res.emailError ?? "unknown"}). Copy the launch email for ${res.email}.`;
                         })
                       }
                     >
@@ -207,8 +162,13 @@ export function PaymentRequestsAdmin({
           <DialogHeader>
             <DialogTitle>Payment collection code generated</DialogTitle>
             <DialogDescription>
-              Copy the email below and send it to the account contact. It covers
-              activation, Connect, campaigns, co-organizers, and payout.
+              {launch?.emailSent
+                ? `Email sent to ${launch.email} from support@hearthustlefund.com. You can still copy the draft below.`
+                : launch?.emailSkipped
+                  ? "Automatic email is not configured (RESEND_API_KEY). Copy the draft below and send it yourself."
+                  : launch?.emailError
+                    ? `Automatic email failed: ${launch.emailError}. Copy the draft below and send it yourself.`
+                    : "Copy the email below if you need a backup."}
             </DialogDescription>
           </DialogHeader>
           <p className="rounded-md bg-slate-100 p-4 text-center font-mono text-lg">
@@ -222,7 +182,17 @@ export function PaymentRequestsAdmin({
           </p>
           <Textarea
             readOnly
-            value={launch ? buildPaymentLaunchEmail(launch) : ""}
+            value={
+              launch
+                ? formatPaymentLaunchEmailDraft({
+                    code: launch.code,
+                    email: launch.email,
+                    organizationName: launch.organizationName,
+                    programName: launch.programName,
+                    adminName: launch.adminName,
+                  })
+                : ""
+            }
             rows={16}
             className="text-xs leading-relaxed"
           />
@@ -239,7 +209,13 @@ export function PaymentRequestsAdmin({
               onClick={() =>
                 launch &&
                 void navigator.clipboard.writeText(
-                  buildPaymentLaunchEmail(launch)
+                  formatPaymentLaunchEmailDraft({
+                    code: launch.code,
+                    email: launch.email,
+                    organizationName: launch.organizationName,
+                    programName: launch.programName,
+                    adminName: launch.adminName,
+                  })
                 )
               }
             >
