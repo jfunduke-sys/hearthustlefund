@@ -5,7 +5,8 @@ import Link from "next/link";
 import { submitPaymentCollectionRequest } from "@/app/actions/request-payments";
 import {
   PAYMENT_COLLECTION_AGREEMENT_ESIGN_CONSENT,
-  SALES_TAX_ORG_RESPONSIBILITY,
+  SALES_TAX_ORG_ACKNOWLEDGMENT,
+  SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING,
 } from "@heart-and-hustle/shared";
 import { PaymentCollectionAgreementBody } from "@/lib/payment-collection-agreement-document";
 import { MarketingSiteHeader } from "@/components/marketing-site-header";
@@ -153,13 +154,19 @@ export default function RequestPaymentsPage() {
                 <PaymentCollectionAgreementBody />
               </div>
             </div>
-            <label className="flex items-start gap-2 text-sm">
-              <Checkbox
-                checked={taxOk}
-                onCheckedChange={(v) => setTaxOk(v === true)}
-              />
-              <span>{SALES_TAX_ORG_RESPONSIBILITY}</span>
-            </label>
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-slate-800">
+                {SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING}
+              </p>
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <Checkbox
+                  checked={taxOk}
+                  onCheckedChange={(v) => setTaxOk(v === true)}
+                  className="mt-0.5"
+                />
+                <span>{SALES_TAX_ORG_ACKNOWLEDGMENT}</span>
+              </label>
+            </div>
             <div>
               <Label>Typed legal name (signature)</Label>
               <Input className="mt-1" name="signer_name" required />

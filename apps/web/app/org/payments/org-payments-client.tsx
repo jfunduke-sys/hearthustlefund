@@ -4,7 +4,8 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   PROGRAM_BILL_KIND_LABEL,
-  SALES_TAX_ORG_RESPONSIBILITY,
+  SALES_TAX_ORG_ACKNOWLEDGMENT,
+  SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING,
   formatProgramBillStatus,
   formatShortUsDate,
   programPaymentCardFeeDescription,
@@ -582,16 +583,19 @@ export default function OrgPaymentsClient({
                     </div>
                   </div>
                 </div>
-                <label className="flex items-start gap-2 text-sm">
-                  <Checkbox
-                    checked={taxOk}
-                    onCheckedChange={(v) => setTaxOk(v === true)}
-                  />
-                  <span>
-                    <span className="font-medium text-slate-800">Required. </span>
-                    {SALES_TAX_ORG_RESPONSIBILITY}
-                  </span>
-                </label>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-slate-800">
+                    {SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING}
+                  </p>
+                  <label className="flex items-start gap-2 text-sm text-slate-700">
+                    <Checkbox
+                      checked={taxOk}
+                      onCheckedChange={(v) => setTaxOk(v === true)}
+                      className="mt-0.5"
+                    />
+                    <span>{SALES_TAX_ORG_ACKNOWLEDGMENT}</span>
+                  </label>
+                </div>
                 {err ? (
                   <p className="text-sm text-red-600" role="alert">
                     {err}

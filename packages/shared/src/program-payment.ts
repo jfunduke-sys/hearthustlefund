@@ -28,8 +28,17 @@ export const PROGRAM_BILL_KIND_LABEL: Record<ProgramBillKind, string> = {
   team_dues: "Team dues",
 };
 
+/** Neutral policy text (agreements, payer notices). */
 export const SALES_TAX_ORG_RESPONSIBILITY =
-  "Heart & Hustle does not calculate, collect, or remit sales tax. The organization is solely responsible for determining whether tax applies and for collecting and remitting any tax to the proper authorities.";
+  "Heart & Hustle does not calculate, collect, or remit sales tax on payments collected through the platform. The organization is solely responsible for determining whether sales tax applies and, if required, collecting, reporting, and remitting applicable taxes to the appropriate tax authorities.";
+
+/** Checkbox heading on organizer acknowledgment UI. */
+export const SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING =
+  "Required – Sales Tax Responsibility";
+
+/** Checkbox body: organizer must check before creating pay links / requesting payments. */
+export const SALES_TAX_ORG_ACKNOWLEDGMENT =
+  "I understand and agree that Heart & Hustle does not calculate, collect, or remit sales tax on payments collected through the platform. My organization is solely responsible for determining whether sales tax applies and, if required, collecting, reporting, and remitting applicable taxes to the appropriate tax authorities.";
 
 export type ProgramCheckoutBreakdown = Keep100CheckoutBreakdown;
 
