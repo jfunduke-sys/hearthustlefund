@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   PROGRAM_BILL_KIND_LABEL,
   SALES_TAX_ORG_ACKNOWLEDGMENT,
@@ -47,6 +48,7 @@ type CampaignRow = {
   closedAt: string | null;
   coOrganizers: { email: string | null }[];
   pendingInvites: { email: string }[];
+  latestPayLinkToken: string | null;
 };
 
 type BillRow = {
@@ -68,6 +70,7 @@ export default function OrgPaymentsClient({
   appBase,
   brand,
   role,
+  initialCampaignId,
   campaigns,
   bills,
   connect,
@@ -78,6 +81,7 @@ export default function OrgPaymentsClient({
   appBase: string;
   brand: string;
   role: PaymentAccountMemberRole;
+  initialCampaignId?: string | null;
   campaigns: CampaignRow[];
   bills: BillRow[];
   connect: {
@@ -86,13 +90,16 @@ export default function OrgPaymentsClient({
     detailsSubmitted: boolean;
   };
 }) {
+  const router = useRouter();
   const isAdmin = role === "owner";
   const showPayoutSetup = isAdmin && !connect.payoutsEnabled;
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  /** Closed on load — opens only when the organizer clicks a campaign. */
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** Closed on load unless deep-linked; opens when the organizer clicks a campaign. */
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialCampaignId ?? null
+  );
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newStartDate, setNewStartDate] = useState("");
@@ -138,7 +145,12 @@ export default function OrgPaymentsClient({
       try {
         setMsg(await fn());
       } catch (e) {
-        setErr(e instanceof Error ? e.message : "Something went wrong.");
+        const raw = e instanceof Error ? e.message : "Something went wrong.";
+        setErr(
+          raw.includes("Server Components render") || raw.includes("digest")
+            ? "Something went wrong creating the pay link. Check that Supabase migrations for payment campaigns are applied, then try again."
+            : raw
+        );
       }
     });
   }
@@ -147,6 +159,26 @@ export default function OrgPaymentsClient({
     setErr(null);
     setMsg(null);
     setSelectedId(id);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("c", id);
+      window.history.replaceState({}, "", url.toString());
+    }
+  }
+
+  function closeCampaignDetails() {
+    setSelectedId(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("c");
+      window.history.replaceState({}, "", url.toString());
+    }
+  }
+
+  async function copyPayLink(token: string) {
+    const url = payUrl(token);
+    await navigator.clipboard.writeText(url).catch(() => undefined);
+    return `Pay link copied: ${url}`;
   }
 
   return (
@@ -241,6 +273,7 @@ export default function OrgPaymentsClient({
                   <th className="px-2 py-2">Status</th>
                   <th className="px-2 py-2">Dates</th>
                   <th className="px-2 py-2">Co-organizers</th>
+                  <th className="px-2 py-2">Pay link</th>
                   <th className="px-2 py-2">Campaign total</th>
                   <th className="px-2 py-2">Current net</th>
                   <th className="px-2 py-2">Last payout</th>
@@ -250,7 +283,7 @@ export default function OrgPaymentsClient({
               <tbody>
                 {campaigns.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-2 py-6 text-slate-500">
+                    <td colSpan={9} className="px-2 py-6 text-slate-500">
                       {isAdmin
                         ? "No campaigns yet. Create one below."
                         : "No campaigns have been shared with you yet."}
@@ -296,6 +329,46 @@ export default function OrgPaymentsClient({
                             coLabels.join(", ")
                           ) : (
                             "—"
+                          )}
+                        </td>
+                        <td className="px-2 py-2">
+                          {c.status === "open" ? (
+                            <div className="flex flex-wrap gap-2">
+                              {c.latestPayLinkToken ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="text-hh-primary underline"
+                                    disabled={pending}
+                                    onClick={() =>
+                                      run(() =>
+                                        copyPayLink(c.latestPayLinkToken!)
+                                      )
+                                    }
+                                  >
+                                    Copy
+                                  </button>
+                                  <a
+                                    className="text-hh-primary underline"
+                                    href={payUrl(c.latestPayLinkToken)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    Open
+                                  </a>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="text-hh-primary underline"
+                                  onClick={() => openCampaign(c.id)}
+                                >
+                                  Create
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
                           )}
                         </td>
                         <td className="px-2 py-2 tabular-nums">
@@ -384,7 +457,7 @@ export default function OrgPaymentsClient({
               <Button
                 variant="secondary"
                 disabled={pending}
-                onClick={() => setSelectedId(null)}
+                onClick={() => closeCampaignDetails()}
               >
                 Close details
               </Button>
@@ -601,9 +674,10 @@ export default function OrgPaymentsClient({
                           `Amount must be at least $${MIN_DONATION_DOLLARS}.`
                         );
                       }
+                      const campaignId = selected.id;
                       const res = await createProgramBill({
                         paymentAccountId,
-                        paymentCampaignId: selected.id,
+                        paymentCampaignId: campaignId,
                         kind,
                         title,
                         payerName,
@@ -616,10 +690,12 @@ export default function OrgPaymentsClient({
                           },
                         ],
                       });
+                      openCampaign(campaignId);
                       const url = payUrl(res.token);
                       await navigator.clipboard
                         .writeText(url)
                         .catch(() => undefined);
+                      router.refresh();
                       return `Link copied: ${url}`;
                     })
                   }
@@ -753,6 +829,7 @@ export default function OrgPaymentsClient({
                     setNewStartDate("");
                     setNewEndDate("");
                     setNewCoEmail("");
+                    router.refresh();
                     if (res.inviteToken) {
                       const url = `${appBase}/org/join/${encodeURIComponent(res.inviteToken)}`;
                       await navigator.clipboard

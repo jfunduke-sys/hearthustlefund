@@ -98,86 +98,114 @@ export async function createProgramBill(input: {
     throw new Error(`Amount must be at least $${MIN_DONATION_DOLLARS}.`);
   }
 
-  const { admin, membership } = await assertPaymentMember(
-    input.paymentAccountId,
-    user.id
-  );
-  await assertCampaignAccess(
-    admin,
-    input.paymentAccountId,
-    input.paymentCampaignId,
-    user.id,
-    membership.role
-  );
-  const { syncExpiredPaymentCampaigns } = await import(
-    "@/app/actions/payment-campaigns"
-  );
-  await syncExpiredPaymentCampaigns(input.paymentAccountId);
-
-  const { data: campaign } = await admin
-    .from("payment_campaigns")
-    .select("id, status, payment_account_id, start_date, end_date")
-    .eq("id", input.paymentCampaignId)
-    .eq("payment_account_id", input.paymentAccountId)
-    .maybeSingle();
-  if (!campaign) throw new Error("Campaign not found.");
-  const { paymentCampaignAcceptsNewPayments } = await import(
-    "@heart-and-hustle/shared"
-  );
-  if (
-    !paymentCampaignAcceptsNewPayments({
-      status: campaign.status as string,
-      startDate: campaign.start_date as string | null,
-      endDate: campaign.end_date as string | null,
-    })
-  ) {
-    if (campaign.status !== "open") {
-      throw new Error("This campaign is closed. Reopen it or create a new one.");
-    }
-    throw new Error(
-      "This campaign is outside its start/end dates. Adjust dates or create a new campaign."
+  try {
+    const { admin, membership } = await assertPaymentMember(
+      input.paymentAccountId,
+      user.id
     );
+    await assertCampaignAccess(
+      admin,
+      input.paymentAccountId,
+      input.paymentCampaignId,
+      user.id,
+      membership.role
+    );
+    const { syncExpiredPaymentCampaigns } = await import(
+      "@/app/actions/payment-campaigns"
+    );
+    await syncExpiredPaymentCampaigns(input.paymentAccountId).catch(
+      () => undefined
+    );
+
+    const { data: campaign, error: campErr } = await admin
+      .from("payment_campaigns")
+      .select("id, status, payment_account_id, start_date, end_date")
+      .eq("id", input.paymentCampaignId)
+      .eq("payment_account_id", input.paymentAccountId)
+      .maybeSingle();
+    if (campErr) {
+      throw new Error(
+        campErr.message.includes("start_date") || campErr.message.includes("end_date")
+          ? "Campaign date columns are missing. Run the payment campaign dates migration in Supabase."
+          : campErr.message
+      );
+    }
+    if (!campaign) throw new Error("Campaign not found.");
+    const { paymentCampaignAcceptsNewPayments } = await import(
+      "@heart-and-hustle/shared"
+    );
+    if (
+      !paymentCampaignAcceptsNewPayments({
+        status: campaign.status as string,
+        startDate: campaign.start_date as string | null,
+        endDate: campaign.end_date as string | null,
+      })
+    ) {
+      if (campaign.status !== "open") {
+        throw new Error(
+          "This campaign is closed. Reopen it or create a new one."
+        );
+      }
+      throw new Error(
+        "This campaign is outside its start/end dates. Adjust dates or create a new campaign."
+      );
+    }
+
+    const { data: bill, error } = await admin
+      .from("program_bills")
+      .insert({
+        payment_account_id: input.paymentAccountId,
+        payment_campaign_id: input.paymentCampaignId,
+        fundraiser_id: null,
+        coach_id: user.id,
+        athlete_id: null,
+        kind: input.kind,
+        status: "open",
+        title,
+        description: input.description?.trim() || null,
+        payer_name: input.payerName?.trim() || null,
+        payer_email: input.payerEmail?.trim() || null,
+        payer_phone: input.payerPhone?.trim() || null,
+        due_date: input.dueDate || null,
+        notes: input.notes?.trim() || null,
+        sales_tax_org_acknowledged: true,
+      })
+      .select("id, unique_link_token")
+      .single();
+    if (error || !bill) {
+      throw new Error(
+        error?.message?.includes("payment_campaign_id")
+          ? "Payment campaign column is missing on bills. Run the payment campaigns migration in Supabase."
+          : error?.message ?? "Could not create pay link."
+      );
+    }
+    if (!bill.unique_link_token) {
+      await admin.from("program_bills").delete().eq("id", bill.id);
+      throw new Error("Pay link was created without a token. Try again.");
+    }
+
+    const { error: lineErr } = await admin.from("program_bill_lines").insert(
+      lines.map((l, i) => ({
+        bill_id: bill.id,
+        description: l.description,
+        quantity: l.quantity,
+        unit_amount: l.unitAmount,
+        sort_order: i,
+      }))
+    );
+    if (lineErr) {
+      await admin.from("program_bills").delete().eq("id", bill.id);
+      throw new Error(lineErr.message);
+    }
+
+    // Skip revalidatePath here — refreshing during the action response can
+    // surface opaque "Server Components render" digests in production.
+    // Client calls router.refresh() after a successful create.
+    return { id: bill.id as string, token: bill.unique_link_token as string };
+  } catch (e) {
+    if (e instanceof Error) throw new Error(e.message);
+    throw new Error("Could not create pay link.");
   }
-
-  const { data: bill, error } = await admin
-    .from("program_bills")
-    .insert({
-      payment_account_id: input.paymentAccountId,
-      payment_campaign_id: input.paymentCampaignId,
-      fundraiser_id: null,
-      coach_id: user.id,
-      athlete_id: null,
-      kind: input.kind,
-      status: "open",
-      title,
-      description: input.description?.trim() || null,
-      payer_name: input.payerName?.trim() || null,
-      payer_email: input.payerEmail?.trim() || null,
-      payer_phone: input.payerPhone?.trim() || null,
-      due_date: input.dueDate || null,
-      notes: input.notes?.trim() || null,
-      sales_tax_org_acknowledged: true,
-    })
-    .select("id, unique_link_token")
-    .single();
-  if (error || !bill) throw new Error(error?.message ?? "Could not create.");
-
-  const { error: lineErr } = await admin.from("program_bill_lines").insert(
-    lines.map((l, i) => ({
-      bill_id: bill.id,
-      description: l.description,
-      quantity: l.quantity,
-      unit_amount: l.unitAmount,
-      sort_order: i,
-    }))
-  );
-  if (lineErr) {
-    await admin.from("program_bills").delete().eq("id", bill.id);
-    throw new Error(lineErr.message);
-  }
-
-  revalidatePayments();
-  return { id: bill.id as string, token: bill.unique_link_token as string };
 }
 
 export async function cancelProgramBill(input: {

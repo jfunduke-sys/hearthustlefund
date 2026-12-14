@@ -109,7 +109,7 @@ export async function createPaymentCampaign(input: {
     inviteToken = invite.token as string;
   }
 
-  revalidate();
+  // Client refreshes after create to avoid nested revalidate digests.
   return { id: data.id as string, inviteToken };
 }
 
@@ -219,7 +219,8 @@ export async function syncExpiredPaymentCampaigns(paymentAccountId: string) {
     .in("id", ids)
     .eq("status", "open");
   if (error) throw new Error(error.message);
-  revalidate();
+  // Callers revalidate; avoid nested revalidate during other server actions
+  // (can surface as opaque Server Components digest errors in production).
   return { closed: ids.length };
 }
 

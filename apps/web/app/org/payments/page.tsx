@@ -17,7 +17,7 @@ import {
 export default async function OrgPaymentsPage({
   searchParams,
 }: {
-  searchParams?: { connect?: string };
+  searchParams?: { connect?: string; c?: string };
 }) {
   const supabase = createClient();
   const {
@@ -91,29 +91,32 @@ export default async function OrgPaymentsPage({
 
   const campaignIds = visibleCampaignRows.map((c) => c.id);
 
-  const { data: campaignMemberRows } =
+  const membersRes =
     campaignIds.length > 0
       ? await admin
           .from("payment_campaign_members")
           .select("payment_campaign_id, email")
           .in("payment_campaign_id", campaignIds)
-      : { data: [] };
-  const { data: pendingInviteRows } =
+      : { data: [] as { payment_campaign_id: string; email: string | null }[], error: null };
+  const invitesRes =
     campaignIds.length > 0
       ? await admin
           .from("payment_campaign_invites")
           .select("payment_campaign_id, email")
           .in("payment_campaign_id", campaignIds)
           .is("accepted_at", null)
-      : { data: [] };
+      : { data: [] as { payment_campaign_id: string; email: string }[], error: null };
+  // Missing migration tables should not crash the page after a pay-link create.
+  const campaignMemberRows = membersRes.error ? [] : membersRes.data ?? [];
+  const pendingInviteRows = invitesRes.error ? [] : invitesRes.data ?? [];
 
   const coOrgsByCampaign: Record<string, { email: string | null }[]> = {};
-  for (const m of campaignMemberRows ?? []) {
+  for (const m of campaignMemberRows) {
     const id = m.payment_campaign_id as string;
     (coOrgsByCampaign[id] ??= []).push({ email: (m.email as string | null) ?? null });
   }
   const pendingByCampaign: Record<string, { email: string }[]> = {};
-  for (const inv of pendingInviteRows ?? []) {
+  for (const inv of pendingInviteRows) {
     const id = inv.payment_campaign_id as string;
     (pendingByCampaign[id] ??= []).push({ email: inv.email as string });
   }
@@ -145,6 +148,31 @@ export default async function OrgPaymentsPage({
     (paidOutBy[id] ??= []).push(Number(p.amount));
   }
 
+  const { data: billRows } = await admin
+    .from("program_bills")
+    .select(
+      "id, payment_campaign_id, kind, status, title, payer_name, unique_link_token, created_at"
+    )
+    .eq("payment_account_id", account.id)
+    .order("created_at", { ascending: false });
+  const visibleCampaignIdSet = new Set(campaignIds);
+  const bills = (billRows ?? []).filter(
+    (b) =>
+      role === "owner" ||
+      (b.payment_campaign_id &&
+        visibleCampaignIdSet.has(b.payment_campaign_id as string))
+  );
+
+  const latestPayLinkByCampaign: Record<string, string> = {};
+  for (const b of bills) {
+    const campId = b.payment_campaign_id as string | null;
+    if (!campId || latestPayLinkByCampaign[campId]) continue;
+    if (b.status === "cancelled") continue;
+    if (b.unique_link_token) {
+      latestPayLinkByCampaign[campId] = b.unique_link_token as string;
+    }
+  }
+
   const campaigns = visibleCampaignRows.map((c) => {
     const bal = computePaymentCampaignBalance({
       collectedAmounts: collectedBy[c.id] ?? [],
@@ -166,23 +194,9 @@ export default async function OrgPaymentsPage({
       closedAt: c.closed_at as string | null,
       coOrganizers: coOrgsByCampaign[c.id] ?? [],
       pendingInvites: pendingByCampaign[c.id] ?? [],
+      latestPayLinkToken: latestPayLinkByCampaign[c.id] ?? null,
     };
   });
-
-  const { data: billRows } = await admin
-    .from("program_bills")
-    .select(
-      "id, payment_campaign_id, kind, status, title, payer_name, unique_link_token, created_at"
-    )
-    .eq("payment_account_id", account.id)
-    .order("created_at", { ascending: false });
-  const visibleCampaignIdSet = new Set(campaignIds);
-  const bills = (billRows ?? []).filter(
-    (b) =>
-      role === "owner" ||
-      (b.payment_campaign_id &&
-        visibleCampaignIdSet.has(b.payment_campaign_id as string))
-  );
   const billIds = bills.map((b) => b.id);
   const { data: lines } =
     billIds.length > 0
@@ -219,6 +233,11 @@ export default async function OrgPaymentsPage({
       appBase={base}
       brand={BRAND.name}
       role={role}
+      initialCampaignId={
+        searchParams?.c && campaigns.some((c) => c.id === searchParams.c)
+          ? searchParams.c
+          : null
+      }
       campaigns={campaigns}
       bills={bills.map((b) => ({
         id: b.id,
