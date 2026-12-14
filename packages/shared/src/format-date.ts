@@ -5,6 +5,26 @@ const usDateOnly: Intl.DateTimeFormatOptions = {
 };
 
 /**
+ * Renders `YYYY-MM-DD` (or Date) as `MM-DD-YYYY` for compact US lists.
+ * Uses UTC for date-only strings so the calendar day does not shift.
+ */
+export function formatShortUsDate(
+  input: string | Date | null | undefined
+): string {
+  if (input == null || input === "") return "—";
+  if (typeof input === "string") {
+    const m = input.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[2]}-${m[3]}-${m[1]}`;
+  }
+  const d = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(d.getTime())) return typeof input === "string" ? input : "—";
+  const mo = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const y = d.getUTCFullYear();
+  return `${mo}-${day}-${y}`;
+}
+
+/**
  * Renders as "March 28, 2026". For `YYYY-MM-DD` from Postgres, uses UTC so the
  * calendar day does not shift by timezone.
  */

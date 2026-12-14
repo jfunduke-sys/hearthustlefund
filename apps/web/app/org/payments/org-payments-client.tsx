@@ -7,6 +7,7 @@ import {
   PROGRAM_BILL_KIND_LABEL,
   SALES_TAX_ORG_RESPONSIBILITY,
   formatProgramBillStatus,
+  formatShortUsDate,
   programPaymentCardFeeDescription,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
@@ -14,6 +15,7 @@ import {
   type ProgramBillKind,
   type ProgramBillStatus,
 } from "@heart-and-hustle/shared";
+import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import { cancelProgramBill, createProgramBill } from "@/app/actions/program-bills";
 import { invitePaymentCoOrganizer } from "@/app/actions/payment-accounts";
 import {
@@ -333,7 +335,7 @@ export default function OrgPaymentsClient({
                       <td className="px-2 py-2 capitalize">{c.status}</td>
                       <td className="px-2 py-2 text-xs text-slate-600">
                         {c.startDate || c.endDate
-                          ? `${c.startDate ?? "—"} → ${c.endDate ?? "—"}`
+                          ? `${formatShortUsDate(c.startDate)} → ${formatShortUsDate(c.endDate)}`
                           : "—"}
                       </td>
                       <td className="px-2 py-2 tabular-nums">
@@ -476,25 +478,46 @@ export default function OrgPaymentsClient({
                     checked={taxOk}
                     onCheckedChange={(v) => setTaxOk(v === true)}
                   />
-                  <span>{SALES_TAX_ORG_RESPONSIBILITY}</span>
+                  <span>
+                    <span className="font-medium text-slate-800">Required. </span>
+                    {SALES_TAX_ORG_RESPONSIBILITY}
+                  </span>
                 </label>
                 <Button
                   className="bg-hh-primary text-white"
                   disabled={pending}
                   onClick={() =>
                     run(async () => {
+                      if (!taxOk) {
+                        throw new Error(
+                          "Check the sales tax box before creating a pay link."
+                        );
+                      }
+                      const title = billTitle.trim();
+                      if (!title) {
+                        throw new Error("Enter a title for this payment link.");
+                      }
+                      const unitAmount = Number(amount);
+                      if (!Number.isFinite(unitAmount) || unitAmount <= 0) {
+                        throw new Error("Enter a dollar amount (for example 25).");
+                      }
+                      if (unitAmount < MIN_DONATION_DOLLARS) {
+                        throw new Error(
+                          `Amount must be at least $${MIN_DONATION_DOLLARS}.`
+                        );
+                      }
                       const res = await createProgramBill({
                         paymentAccountId,
                         paymentCampaignId: selected.id,
                         kind,
-                        title: billTitle,
+                        title,
                         payerName,
                         salesTaxOrgAcknowledged: taxOk,
                         lines: [
                           {
-                            description: billTitle.trim() || "Payment",
+                            description: title,
                             quantity: 1,
-                            unitAmount: Number(amount),
+                            unitAmount,
                           },
                         ],
                       });
