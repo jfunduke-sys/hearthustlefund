@@ -134,39 +134,37 @@ export function buildPaymentLaunchEmail(input: PaymentLaunchEmailInput): {
 Your payment collection account is approved.
 
 Organization: ${input.organizationName}
-${programLine}Setup code: ${input.code}
+${programLine}Payment setup code: ${input.code}
 (Use with this email only: ${input.email})
 
 This is for invoices, dues, and payment requests — not charitable fundraising.
+Your code starts with PP- (not HH-). HH- codes are for fundraisers only.
 
 What to do next
 
-1) Sign in
+1) Open Organizer login
 ${loginUrl}
-Use the email above. If you are new, create your password from Organizer login.
+Choose “Start with my code.”
 
-2) Activate your payment account
-${activateUrl}
-Enter the setup code above. You become the account admin.
+2) Enter this email + your PP- code
+Create a password (or sign in if you already have one). That activates payment collection and opens your payments dashboard.
 
-3) Payouts (when you have a balance)
-Open ${paymentsUrl} → Get payout → pick Check (no electronic fee) or Bank transfer.
-Bank transfer needs a one-time Stripe Connect setup on that same page.
+Alternate (if already signed in): ${activateUrl}
 
-4) Create a payment campaign
+3) Create a payment campaign
 Example: field trip, team dues, banquet. No end date is required.
 
-5) Create pay links and share QR / flyer
+4) Create pay links and share QR / flyer
 Parents or payers open the link and pay. Card fee is 3.9% + $0.30 (ACH 1%). This is not a donation.
 
-6) Invite co-organizers (optional)
+5) Invite co-organizers (optional)
 From the payments dashboard, invite teachers or coaches by email. They can create campaigns and links. Only the account admin can set up bank transfer, request payouts, or close campaigns.
 
-7) Payout
-When you are ready, click Payout on a campaign. Only that campaign’s current net balance is transferred to your connected Stripe account — not other campaigns, and not fundraising donations.
+6) Get payout
+When you have a balance: Get payout → Check (no electronic fee) or Bank transfer (fee taken from payout). Bank transfer needs a one-time Stripe Connect setup on that page. Only that campaign’s current net is paid out — not other campaigns, and not fundraising donations.
 
 Links
-Activate: ${activateUrl}
+Organizer login (Start with my code): ${loginUrl}
 Payments dashboard: ${paymentsUrl}
 
 ${supportContactBlock()}

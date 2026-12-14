@@ -2,7 +2,10 @@
 
 import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { normalizeFundraiserSetupCode } from "@heart-and-hustle/shared";
+import {
+  isPaymentSetupCode,
+  normalizeFundraiserSetupCode,
+} from "@heart-and-hustle/shared";
 import {
   COOKIE_NAME,
   signCoachActivationToken,
@@ -19,6 +22,13 @@ export async function verifyAndSetCoachActivationCookie(
   codeRaw: string
 ): Promise<VerifyCoachCodeResult> {
   const email = emailRaw.toLowerCase().trim();
+  if (isPaymentSetupCode(codeRaw)) {
+    return {
+      ok: false,
+      error:
+        "That looks like a payment collection (PP-) code. Use Start with my code with your PP- code — it opens payment collection, not fundraising.",
+    };
+  }
   const code = normalizeFundraiserSetupCode(codeRaw);
   if (!email || !code) {
     return { ok: false, error: "Enter the email and fundraiser code you received." };

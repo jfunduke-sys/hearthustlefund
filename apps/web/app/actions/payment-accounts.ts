@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { normalizePaymentSetupCode } from "@heart-and-hustle/shared";
 
 async function requireUser() {
   const supabase = createClient();
@@ -25,7 +26,70 @@ export async function getPaymentMembership(userId: string, accountId: string) {
 }
 
 function normalizePaymentCode(raw: string) {
-  return raw.trim().toUpperCase().replace(/\s+/g, "");
+  return normalizePaymentSetupCode(raw);
+}
+
+/** Validate PP- code + email before Organizer portal creates/signs in. */
+export async function verifyPaymentSetupCode(
+  emailRaw: string,
+  codeRaw: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const email = emailRaw.toLowerCase().trim();
+  const code = normalizePaymentCode(codeRaw);
+  if (!email || !code) {
+    return {
+      ok: false,
+      error: "Enter the email and PP- payment setup code you received.",
+    };
+  }
+
+  const admin = createAdminClient();
+  const { data: row, error } = await admin
+    .from("payment_account_codes")
+    .select("code, assigned_to_email, used")
+    .eq("code", code)
+    .maybeSingle();
+
+  if (error || !row) {
+    return { ok: false, error: "That payment setup code was not found." };
+  }
+
+  const assigned = String(row.assigned_to_email || "")
+    .toLowerCase()
+    .trim();
+  if (!assigned) {
+    return {
+      ok: false,
+      error:
+        "This code is not assigned to an email. Contact Heart & Hustle support.",
+    };
+  }
+  if (assigned !== email) {
+    return {
+      ok: false,
+      error:
+        "Use the same email Heart & Hustle sent the payment setup code to.",
+    };
+  }
+
+  if (row.used) {
+    const { data: existing } = await admin
+      .from("payment_accounts")
+      .select("id")
+      .eq("code_used", code)
+      .maybeSingle();
+    if (existing) {
+      // Allow re-entry: they'll sign in and we send them to the payments dashboard.
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      error:
+        "This code was already used. Sign in as Returning Organizer, then open Payment collection from Organizer home.",
+    };
+  }
+
+  return { ok: true };
 }
 
 export async function activatePaymentAccount(input: {

@@ -10,6 +10,6 @@
     "build:web": "npm run build -w web",
     "dev:mobile": "npm run start -w mobile",
     "lint:web": "npm run lint -w web",
-    "test": "npx --yes tsx --test packages/shared/src/program-payment.test.ts packages/shared/src/payment-campaign.test.ts"
+    "test": "npx --yes tsx --test packages/shared/src/**/*.test.ts"
   }
 }

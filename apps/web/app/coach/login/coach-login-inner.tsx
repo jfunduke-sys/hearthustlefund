@@ -5,11 +5,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { verifyAndSetCoachActivationCookie } from "@/app/actions/coach-activation";
+import {
+  activatePaymentAccount,
+  verifyPaymentSetupCode,
+} from "@/app/actions/payment-accounts";
 import { BRAND } from "@/lib/brand";
 import {
   CAMPAIGN_SETUP_CODE,
   NEW_PASSWORD_REQUIREMENT_COPY,
+  isPaymentSetupCode,
   normalizeFundraiserSetupCode,
+  normalizePaymentSetupCode,
 } from "@heart-and-hustle/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,22 +30,39 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type ActivationStep = "enter-code" | "password";
+type SetupProduct = "fundraiser" | "payment";
 
 export default function CoachLoginInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = searchParams.get("next") || "/organizer";
+  const prefersPaymentSetup =
+    next.includes("/org/activate") || next.includes("/org/payments");
 
   const [loading, setLoading] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [activationError, setActivationError] = useState<string | null>(null);
   const [activationStep, setActivationStep] =
     useState<ActivationStep>("enter-code");
+  const [setupProduct, setSetupProduct] = useState<SetupProduct>(
+    prefersPaymentSetup ? "payment" : "fundraiser"
+  );
   const [actEmail, setActEmail] = useState("");
   const [actCode, setActCode] = useState("");
   const [actPassword, setActPassword] = useState("");
   const [actPasswordConfirm, setActPasswordConfirm] = useState("");
   const [existingAccountMode, setExistingAccountMode] = useState(false);
+
+  function normalizeSetupCode(raw: string) {
+    return isPaymentSetupCode(raw)
+      ? normalizePaymentSetupCode(raw)
+      : normalizeFundraiserSetupCode(raw);
+  }
+
+  async function finishPaymentActivation(code: string) {
+    await activatePaymentAccount({ code });
+    window.location.assign("/org/payments");
+  }
 
   async function onSignIn(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -64,9 +87,28 @@ export default function CoachLoginInner() {
     e.preventDefault();
     setActivationError(null);
     setLoading(true);
+    const codeNorm = normalizeSetupCode(actCode);
+    setActCode(codeNorm);
+
+    if (isPaymentSetupCode(codeNorm)) {
+      setSetupProduct("payment");
+      const res = await verifyPaymentSetupCode(actEmail, codeNorm);
+      setLoading(false);
+      if (!res.ok) {
+        setActivationError(res.error);
+        return;
+      }
+      setActivationStep("password");
+      setExistingAccountMode(false);
+      setActPassword("");
+      setActPasswordConfirm("");
+      return;
+    }
+
+    setSetupProduct("fundraiser");
     const res = await verifyAndSetCoachActivationCookie(
       actEmail,
-      normalizeFundraiserSetupCode(actCode)
+      normalizeFundraiserSetupCode(codeNorm)
     );
     setLoading(false);
     if (!res.ok) {
@@ -101,6 +143,83 @@ export default function CoachLoginInner() {
     const supabase = createClient();
     const origin =
       typeof window !== "undefined" ? window.location.origin : "";
+    const paymentMode =
+      setupProduct === "payment" || isPaymentSetupCode(actCode);
+    const codeNorm = paymentMode
+      ? normalizePaymentSetupCode(actCode)
+      : normalizeFundraiserSetupCode(actCode);
+
+    if (paymentMode) {
+      try {
+        if (existingAccountMode) {
+          const { error: signErr } = await supabase.auth.signInWithPassword({
+            email: actEmail.trim(),
+            password: actPassword,
+          });
+          if (signErr) {
+            setLoading(false);
+            setActivationError(signErr.message);
+            return;
+          }
+          await finishPaymentActivation(codeNorm);
+          return;
+        }
+
+        const { data, error: signUpErr } = await supabase.auth.signUp({
+          email: actEmail.trim(),
+          password: actPassword,
+          options: {
+            emailRedirectTo: `${origin}/org/payments`,
+          },
+        });
+
+        if (signUpErr) {
+          setLoading(false);
+          const msg = signUpErr.message.toLowerCase();
+          if (
+            msg.includes("already") ||
+            msg.includes("registered") ||
+            msg.includes("exists")
+          ) {
+            setExistingAccountMode(true);
+            setActPassword("");
+            setActPasswordConfirm("");
+            setActivationError(
+              "That email already has an account. Enter the password you created before, then we’ll open payment collection."
+            );
+            return;
+          }
+          setActivationError(signUpErr.message);
+          return;
+        }
+
+        if (data.session) {
+          await finishPaymentActivation(codeNorm);
+          return;
+        }
+
+        const { error: signInAfter } = await supabase.auth.signInWithPassword({
+          email: actEmail.trim(),
+          password: actPassword,
+        });
+        if (signInAfter) {
+          setLoading(false);
+          setActivationError(
+            signInAfter.message ||
+              "Could not continue. Use Returning Organizer, then open Activate payment collection."
+          );
+          return;
+        }
+        await finishPaymentActivation(codeNorm);
+        return;
+      } catch (err) {
+        setLoading(false);
+        setActivationError(
+          err instanceof Error ? err.message : "Could not activate payment account."
+        );
+        return;
+      }
+    }
 
     if (existingAccountMode) {
       const { data: signData, error: signErr } =
@@ -114,7 +233,6 @@ export default function CoachLoginInner() {
         return;
       }
       const uid = signData.user?.id;
-      const codeNorm = normalizeFundraiserSetupCode(actCode);
       if (uid) {
         const { data: existingFr } = await supabase
           .from("fundraisers")
@@ -128,10 +246,7 @@ export default function CoachLoginInner() {
           return;
         }
       }
-      const re = await verifyAndSetCoachActivationCookie(
-        actEmail,
-        normalizeFundraiserSetupCode(actCode)
-      );
+      const re = await verifyAndSetCoachActivationCookie(actEmail, codeNorm);
       if (!re.ok) {
         setLoading(false);
         setActivationError(re.error);
@@ -142,10 +257,7 @@ export default function CoachLoginInner() {
           "hh_pending_activation_email",
           actEmail.trim().toLowerCase()
         );
-        sessionStorage.setItem(
-          "hh_pending_activation_code",
-          normalizeFundraiserSetupCode(actCode)
-        );
+        sessionStorage.setItem("hh_pending_activation_code", codeNorm);
       } catch {
         /* private mode */
       }
@@ -183,7 +295,6 @@ export default function CoachLoginInner() {
     }
 
     if (data.session) {
-      const codeNorm = normalizeFundraiserSetupCode(actCode);
       const { data: existingFr } = await supabase
         .from("fundraisers")
         .select("id")
@@ -191,10 +302,7 @@ export default function CoachLoginInner() {
         .eq("code_used", codeNorm)
         .maybeSingle();
 
-      const re = await verifyAndSetCoachActivationCookie(
-        actEmail,
-        normalizeFundraiserSetupCode(actCode)
-      );
+      const re = await verifyAndSetCoachActivationCookie(actEmail, codeNorm);
       if (!re.ok) {
         setActivationError(re.error);
         setLoading(false);
@@ -212,10 +320,7 @@ export default function CoachLoginInner() {
           "hh_pending_activation_email",
           actEmail.trim().toLowerCase()
         );
-        sessionStorage.setItem(
-          "hh_pending_activation_code",
-          normalizeFundraiserSetupCode(actCode)
-        );
+        sessionStorage.setItem("hh_pending_activation_code", codeNorm);
       } catch {
         /* private mode */
       }
@@ -231,21 +336,17 @@ export default function CoachLoginInner() {
         password: actPassword,
       });
     if (!signInAfter && retry.session) {
-      const codeNorm2 = normalizeFundraiserSetupCode(actCode);
       const { data: existingFr2 } = await supabase
         .from("fundraisers")
         .select("id")
         .eq("coach_id", retry.session.user.id)
-        .eq("code_used", codeNorm2)
+        .eq("code_used", codeNorm)
         .maybeSingle();
       if (existingFr2) {
         window.location.assign("/coach/dashboard");
         return;
       }
-      const re = await verifyAndSetCoachActivationCookie(
-        actEmail,
-        normalizeFundraiserSetupCode(actCode)
-      );
+      const re = await verifyAndSetCoachActivationCookie(actEmail, codeNorm);
       if (!re.ok) {
         setActivationError(re.error);
         return;
@@ -255,10 +356,7 @@ export default function CoachLoginInner() {
           "hh_pending_activation_email",
           actEmail.trim().toLowerCase()
         );
-        sessionStorage.setItem(
-          "hh_pending_activation_code",
-          normalizeFundraiserSetupCode(actCode)
-        );
+        sessionStorage.setItem("hh_pending_activation_code", codeNorm);
       } catch {
         /* private mode */
       }
@@ -287,7 +385,10 @@ export default function CoachLoginInner() {
           <CardDescription>{BRAND.name}</CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="returning" className="w-full">
+          <Tabs
+            defaultValue={prefersPaymentSetup ? "code" : "returning"}
+            className="w-full"
+          >
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="returning">Returning Organizer</TabsTrigger>
               <TabsTrigger value="code">Start with my code</TabsTrigger>
@@ -295,8 +396,8 @@ export default function CoachLoginInner() {
 
             <TabsContent value="returning" className="mt-4 space-y-4">
               <p className="text-sm text-slate-600">
-                Use the email and password you created the first time you used
-                your fundraiser code.
+                Use the email and password you created when you first activated
+                a fundraiser (HH-) or payment collection (PP-) code.
               </p>
               <form className="space-y-4" onSubmit={onSignIn}>
                 <div className="space-y-2">
@@ -342,9 +443,11 @@ export default function CoachLoginInner() {
               {activationStep === "enter-code" ? (
                 <>
                   <p className="text-sm text-slate-600">
-                    Enter the <strong>same email</strong> Heart & Hustle used when
-                    they sent your HH fundraiser code, then paste the code. Next
-                    you&apos;ll create a password and set up your campaign.
+                    Enter the <strong>same email</strong> Heart & Hustle sent the
+                    code to, then paste your setup code.{" "}
+                    <span className="font-mono">HH-</span> opens fundraising;{" "}
+                    <span className="font-mono">PP-</span> opens payment
+                    collection.
                   </p>
                   <form className="space-y-4" onSubmit={onVerifyCode}>
                     <div className="space-y-2">
@@ -359,25 +462,28 @@ export default function CoachLoginInner() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="act-code">Fundraiser code</Label>
+                      <Label htmlFor="act-code">Setup code</Label>
                       <Input
                         id="act-code"
                         value={actCode}
                         onChange={(e) => setActCode(e.target.value)}
                         onBlur={() =>
                           setActCode((c) =>
-                            c.trim()
-                              ? normalizeFundraiserSetupCode(c)
-                              : c
+                            c.trim() ? normalizeSetupCode(c) : c
                           )
                         }
-                        placeholder="HH-XXXX-XXXX"
+                        placeholder={
+                          prefersPaymentSetup
+                            ? "PP-XXXX-XXXX"
+                            : "HH-XXXX-XXXX or PP-XXXX-XXXX"
+                        }
                         className="font-mono"
                         autoComplete="off"
                         required
                       />
                       <p className="text-xs leading-relaxed text-slate-500">
-                        {CAMPAIGN_SETUP_CODE.inputFormatHint}
+                        Fundraiser: {CAMPAIGN_SETUP_CODE.inputFormatHint} Payment
+                        collection: PP-XXXX-XXXX.
                       </p>
                     </div>
                     {activationError ? (
@@ -394,7 +500,9 @@ export default function CoachLoginInner() {
                 <>
                   <p className="text-sm text-slate-600">
                     {existingAccountMode
-                      ? "Sign in with your existing password to continue to fundraiser setup."
+                      ? setupProduct === "payment"
+                        ? "Sign in with your existing password to open payment collection."
+                        : "Sign in with your existing password to continue to fundraiser setup."
                       : "Create a password you’ll use every time you return to the Organizer portal."}
                   </p>
                   {!existingAccountMode ? (
