@@ -472,11 +472,6 @@ export default function CoachLoginInner() {
                             c.trim() ? normalizeSetupCode(c) : c
                           )
                         }
-                        placeholder={
-                          prefersPaymentSetup
-                            ? "PP-XXXX-XXXX"
-                            : "HH-XXXX-XXXX or PP-XXXX-XXXX"
-                        }
                         className="font-mono"
                         autoComplete="off"
                         required
