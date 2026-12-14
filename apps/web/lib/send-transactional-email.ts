@@ -6,7 +6,7 @@ const FROM =
 
 const REPLY_TO =
   process.env.TRANSACTIONAL_EMAIL_REPLY_TO?.trim() ||
-  "no-reply@hearthustlefund.com";
+  "jason.fundukian@hearthustlefund.com";
 
 export type SendEmailResult =
   | { ok: true; id: string }

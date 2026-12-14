@@ -2,6 +2,20 @@ import { formatDisplayDate } from "@heart-and-hustle/shared";
 
 const APP_NAME = "Heart & Hustle";
 
+/** Shown in approval emails for questions / walkthroughs. */
+export const ORGANIZER_SUPPORT_CONTACT = {
+  name: "Jason Fundukian",
+  email: "jason.fundukian@hearthustlefund.com",
+  phoneDisplay: "708-845-0885",
+  phoneTel: "+17088450885",
+} as const;
+
+function supportContactBlock() {
+  return `Questions or need a quick walkthrough?
+Email ${ORGANIZER_SUPPORT_CONTACT.email}
+Call or text ${ORGANIZER_SUPPORT_CONTACT.phoneDisplay}`;
+}
+
 function appBaseUrl() {
   return (
     process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") ||
@@ -77,7 +91,7 @@ Dashboard: ${dashboardUrl}
 iPhone: ${appStoreUrl}
 Android: ${playStoreUrl}
 
-Reply to this email if you want a quick walkthrough.
+${supportContactBlock()}
 `;
 
   return { subject, text };
@@ -150,11 +164,11 @@ From the payments dashboard, invite teachers or coaches by email. They can creat
 7) Payout
 When you are ready, click Payout on a campaign. Only that campaign’s current net balance is transferred to your connected Stripe account — not other campaigns, and not fundraising donations.
 
-Questions? Reply to this email.
-
 Links
 Activate: ${activateUrl}
 Payments dashboard: ${paymentsUrl}
+
+${supportContactBlock()}
 `;
 
   return { subject, text };
