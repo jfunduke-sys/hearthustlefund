@@ -35,6 +35,8 @@ type CampaignRow = {
   title: string;
   description: string | null;
   status: PaymentCampaignStatus;
+  startDate: string | null;
+  endDate: string | null;
   campaignTotal: number;
   netBalance: number;
   lastPayoutAmount: number | null;
@@ -89,11 +91,13 @@ export default function OrgPaymentsClient({
   );
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [newStartDate, setNewStartDate] = useState("");
+  const [newEndDate, setNewEndDate] = useState("");
   const [taxOk, setTaxOk] = useState(false);
   const [kind, setKind] = useState<ProgramBillKind>("payment_request");
   const [billTitle, setBillTitle] = useState("");
   const [payerName, setPayerName] = useState("");
-  const [amount, setAmount] = useState("50");
+  const [amount, setAmount] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [payoutFor, setPayoutFor] = useState<CampaignRow | null>(null);
 
@@ -215,8 +219,8 @@ export default function OrgPaymentsClient({
             <div>
               <h2 className="font-semibold text-hh-dark">Payment campaigns</h2>
               <p className="text-sm text-slate-600">
-                No end date required. Create one per purpose (field trip, dues,
-                banquet).
+                Create one per purpose (field trip, dues, banquet). Start/end
+                dates are optional (Central Time).
               </p>
             </div>
           </div>
@@ -239,10 +243,14 @@ export default function OrgPaymentsClient({
                     paymentAccountId,
                     title: newTitle,
                     description: newDesc,
+                    startDate: newStartDate || null,
+                    endDate: newEndDate || null,
                   });
                   setSelectedId(res.id);
                   setNewTitle("");
                   setNewDesc("");
+                  setNewStartDate("");
+                  setNewEndDate("");
                   return "Campaign created.";
                 })
               }
@@ -258,6 +266,32 @@ export default function OrgPaymentsClient({
               onChange={(e) => setNewDesc(e.target.value)}
             />
           </div>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div>
+              <Label>Start date (optional)</Label>
+              <Input
+                className="mt-1"
+                type="date"
+                value={newStartDate}
+                onChange={(e) => setNewStartDate(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Opens 12:01am Central on this date.
+              </p>
+            </div>
+            <div>
+              <Label>End date (optional)</Label>
+              <Input
+                className="mt-1"
+                type="date"
+                value={newEndDate}
+                onChange={(e) => setNewEndDate(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Closes 11:59pm Central on this date.
+              </p>
+            </div>
+          </div>
 
           <div className="mt-6 overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -265,6 +299,7 @@ export default function OrgPaymentsClient({
                 <tr>
                   <th className="px-2 py-2">Campaign</th>
                   <th className="px-2 py-2">Status</th>
+                  <th className="px-2 py-2">Dates</th>
                   <th className="px-2 py-2">Campaign total</th>
                   <th className="px-2 py-2">Current net</th>
                   <th className="px-2 py-2">Last payout</th>
@@ -274,7 +309,7 @@ export default function OrgPaymentsClient({
               <tbody>
                 {campaigns.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-2 py-6 text-slate-500">
+                    <td colSpan={7} className="px-2 py-6 text-slate-500">
                       No campaigns yet. Create one above.
                     </td>
                   </tr>
@@ -296,6 +331,11 @@ export default function OrgPaymentsClient({
                         </button>
                       </td>
                       <td className="px-2 py-2 capitalize">{c.status}</td>
+                      <td className="px-2 py-2 text-xs text-slate-600">
+                        {c.startDate || c.endDate
+                          ? `${c.startDate ?? "—"} → ${c.endDate ?? "—"}`
+                          : "—"}
+                      </td>
                       <td className="px-2 py-2 tabular-nums">
                         ${c.campaignTotal.toFixed(2)}
                       </td>
@@ -412,11 +452,23 @@ export default function OrgPaymentsClient({
                   </div>
                   <div>
                     <Label>Amount (USD)</Label>
-                    <Input
-                      className="mt-1"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                    />
+                    <div className="relative mt-1">
+                      <span
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+                        aria-hidden
+                      >
+                        $
+                      </span>
+                      <Input
+                        className="pl-7"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={amount}
+                        onChange={(e) =>
+                          setAmount(e.target.value.replace(/[^0-9.]/g, ""))
+                        }
+                      />
+                    </div>
                   </div>
                 </div>
                 <label className="flex items-start gap-2 text-sm">

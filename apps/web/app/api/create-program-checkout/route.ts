@@ -6,6 +6,7 @@ import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import {
   HH_PRODUCT_PROGRAM_PAYMENT,
   computeProgramPaymentCheckout,
+  paymentCampaignAcceptsNewPayments,
   type CheckoutPaymentMethod,
   type FeePaymentMode,
 } from "@heart-and-hustle/shared";
@@ -71,6 +72,43 @@ export async function POST(request: Request) {
     }
     orgLabel = acct.organization_name;
     programLabel = acct.program_name;
+    if (bill.payment_campaign_id) {
+      const { data: campaign } = await admin
+        .from("payment_campaigns")
+        .select("id, status, start_date, end_date")
+        .eq("id", bill.payment_campaign_id)
+        .maybeSingle();
+      if (
+        campaign &&
+        !paymentCampaignAcceptsNewPayments({
+          status: campaign.status as string,
+          startDate: campaign.start_date as string | null,
+          endDate: campaign.end_date as string | null,
+        })
+      ) {
+        if (
+          campaign.status === "open" &&
+          campaign.end_date &&
+          !paymentCampaignAcceptsNewPayments({
+            status: "open",
+            endDate: campaign.end_date as string,
+          })
+        ) {
+          await admin
+            .from("payment_campaigns")
+            .update({
+              status: "closed",
+              closed_at: new Date().toISOString(),
+            })
+            .eq("id", campaign.id)
+            .eq("status", "open");
+        }
+        return NextResponse.json(
+          { error: "This payment campaign is closed or outside its dates." },
+          { status: 400 }
+        );
+      }
+    }
   } else if (bill.fundraiser_id) {
     const { data: fr } = await admin
       .from("fundraisers")

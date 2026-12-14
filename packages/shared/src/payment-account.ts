@@ -1,3 +1,9 @@
+import {
+  calendarDateInTimeZone,
+  CAMPAIGN_CALENDAR_TIME_ZONE,
+  type CampaignWindowPhase,
+} from "./campaign-window";
+
 export const PAYMENT_COLLECTION_AGREEMENT_ESIGN_CONSENT =
   "By typing my full legal name and checking this box, I agree this is my electronic signature; I am authorized to sign this Payment Collection Services Agreement on behalf of my organization; this is not a charitable fundraising agreement; and my electronic signature is as legally binding as a handwritten one under the U.S. E-SIGN Act and applicable law.";
 
@@ -9,6 +15,52 @@ export const PAYMENT_ACCOUNT_ROLE_LABEL: Record<PaymentAccountMemberRole, string
 };
 
 export type PaymentCampaignStatus = "open" | "closed";
+
+/**
+ * Optional payment campaign dates (America/Chicago calendar days).
+ * - start: open from that date (effectively 12:01am Central)
+ * - end: open through that date (effectively 11:59pm Central); after → should auto-close
+ */
+export function getPaymentCampaignWindowPhase(
+  startDateStr: string | null | undefined,
+  endDateStr: string | null | undefined,
+  now: Date = new Date(),
+  timeZone: string = CAMPAIGN_CALENDAR_TIME_ZONE
+): CampaignWindowPhase {
+  const today = calendarDateInTimeZone(now, timeZone);
+  const start = startDateStr?.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+  const end = endDateStr?.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+  if (start && today < start) return "before_start";
+  if (end && today > end) return "after_end";
+  return "active";
+}
+
+export function paymentCampaignShouldAutoClose(
+  status: PaymentCampaignStatus | string,
+  endDateStr: string | null | undefined,
+  now?: Date
+): boolean {
+  if (status !== "open") return false;
+  return (
+    getPaymentCampaignWindowPhase(null, endDateStr, now) === "after_end"
+  );
+}
+
+export function paymentCampaignAcceptsNewPayments(input: {
+  status: PaymentCampaignStatus | string;
+  startDate?: string | null;
+  endDate?: string | null;
+  now?: Date;
+}): boolean {
+  if (input.status !== "open") return false;
+  return (
+    getPaymentCampaignWindowPhase(
+      input.startDate,
+      input.endDate,
+      input.now
+    ) === "active"
+  );
+}
 
 export type PaymentCampaignBalance = {
   /** Lifetime org allocation collected for this campaign (all payments). */

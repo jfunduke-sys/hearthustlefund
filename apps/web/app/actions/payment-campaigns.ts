@@ -9,9 +9,17 @@ import {
   computePaymentCampaignBalance,
   computePayoutOptions,
   isPayoutMethod,
+  paymentCampaignShouldAutoClose,
   type PayoutMethod,
 } from "@heart-and-hustle/shared";
 import { getPaymentMembership } from "@/app/actions/payment-accounts";
+
+function parseOptionalYmd(raw: string | null | undefined): string | null {
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : null;
+}
 
 /** Pending check + paid payouts reserve/clear campaign net. */
 const PAYOUT_BALANCE_STATUSES = ["pending", "paid"] as const;
@@ -40,11 +48,19 @@ export async function createPaymentCampaign(input: {
   paymentAccountId: string;
   title: string;
   description?: string;
+  startDate?: string | null;
+  endDate?: string | null;
 }) {
   const user = await requireUser();
   await assertMember(input.paymentAccountId, user.id);
   const title = input.title.trim();
   if (title.length < 1) throw new Error("Enter a campaign name.");
+
+  const startDate = parseOptionalYmd(input.startDate);
+  const endDate = parseOptionalYmd(input.endDate);
+  if (startDate && endDate && endDate < startDate) {
+    throw new Error("End date must be on or after the start date.");
+  }
 
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -53,6 +69,8 @@ export async function createPaymentCampaign(input: {
       payment_account_id: input.paymentAccountId,
       title,
       description: input.description?.trim() || null,
+      start_date: startDate,
+      end_date: endDate,
       status: "open",
       created_by: user.id,
     })
@@ -61,6 +79,39 @@ export async function createPaymentCampaign(input: {
   if (error || !data) throw new Error(error?.message ?? "Could not create campaign.");
   revalidate();
   return { id: data.id as string };
+}
+
+/** Auto-close open campaigns whose optional end date has passed (Central). */
+export async function syncExpiredPaymentCampaigns(paymentAccountId: string) {
+  const admin = createAdminClient();
+  const { data: rows } = await admin
+    .from("payment_campaigns")
+    .select("id, status, end_date")
+    .eq("payment_account_id", paymentAccountId)
+    .eq("status", "open")
+    .not("end_date", "is", null);
+  const now = new Date();
+  const toClose = (rows ?? []).filter((r) =>
+    paymentCampaignShouldAutoClose(
+      r.status as string,
+      r.end_date as string | null,
+      now
+    )
+  );
+  if (toClose.length === 0) return { closed: 0 };
+  const ids = toClose.map((r) => r.id as string);
+  const { error } = await admin
+    .from("payment_campaigns")
+    .update({
+      status: "closed",
+      closed_at: now.toISOString(),
+      closed_by: null,
+    })
+    .in("id", ids)
+    .eq("status", "open");
+  if (error) throw new Error(error.message);
+  revalidate();
+  return { closed: ids.length };
 }
 
 export async function closePaymentCampaign(input: {

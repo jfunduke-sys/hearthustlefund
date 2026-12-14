@@ -78,15 +78,34 @@ export async function createProgramBill(input: {
   }
 
   const admin = await assertPaymentMember(input.paymentAccountId, user.id);
+  const { syncExpiredPaymentCampaigns } = await import(
+    "@/app/actions/payment-campaigns"
+  );
+  await syncExpiredPaymentCampaigns(input.paymentAccountId);
+
   const { data: campaign } = await admin
     .from("payment_campaigns")
-    .select("id, status, payment_account_id")
+    .select("id, status, payment_account_id, start_date, end_date")
     .eq("id", input.paymentCampaignId)
     .eq("payment_account_id", input.paymentAccountId)
     .maybeSingle();
   if (!campaign) throw new Error("Campaign not found.");
-  if (campaign.status !== "open") {
-    throw new Error("This campaign is closed. Reopen it or create a new one.");
+  const { paymentCampaignAcceptsNewPayments } = await import(
+    "@heart-and-hustle/shared"
+  );
+  if (
+    !paymentCampaignAcceptsNewPayments({
+      status: campaign.status as string,
+      startDate: campaign.start_date as string | null,
+      endDate: campaign.end_date as string | null,
+    })
+  ) {
+    if (campaign.status !== "open") {
+      throw new Error("This campaign is closed. Reopen it or create a new one.");
+    }
+    throw new Error(
+      "This campaign is outside its start/end dates. Adjust dates or create a new campaign."
+    );
   }
 
   const { data: bill, error } = await admin

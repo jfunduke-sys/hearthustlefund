@@ -9,7 +9,10 @@ import {
   type PaymentCampaignStatus,
 } from "@heart-and-hustle/shared";
 import OrgPaymentsClient from "./org-payments-client";
-import { refreshPaymentAccountConnectStatus } from "@/app/actions/payment-campaigns";
+import {
+  refreshPaymentAccountConnectStatus,
+  syncExpiredPaymentCampaigns,
+} from "@/app/actions/payment-campaigns";
 
 export default async function OrgPaymentsPage({
   searchParams,
@@ -51,6 +54,10 @@ export default async function OrgPaymentsPage({
     );
   }
 
+  await syncExpiredPaymentCampaigns(first.payment_account_id).catch(
+    () => undefined
+  );
+
   const { data: account } = await admin
     .from("payment_accounts")
     .select("*")
@@ -66,7 +73,7 @@ export default async function OrgPaymentsPage({
   const { data: campaignRows } = await admin
     .from("payment_campaigns")
     .select(
-      "id, title, description, status, last_payout_amount, last_payout_at, closed_at, created_at"
+      "id, title, description, status, start_date, end_date, last_payout_amount, last_payout_at, closed_at, created_at"
     )
     .eq("payment_account_id", account.id)
     .order("created_at", { ascending: false });
@@ -112,6 +119,8 @@ export default async function OrgPaymentsPage({
       title: c.title as string,
       description: c.description as string | null,
       status: c.status as PaymentCampaignStatus,
+      startDate: (c.start_date as string | null) ?? null,
+      endDate: (c.end_date as string | null) ?? null,
       campaignTotal: bal.campaignTotal,
       netBalance: bal.netBalance,
       lastPayoutAmount: bal.lastPayoutAmount,
