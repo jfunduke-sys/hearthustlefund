@@ -3,6 +3,11 @@
 import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION } from "@/lib/payment-collection-agreement-document";
+import { PAYMENT_ACCOUNT_DUPLICATE_PUBLIC_MESSAGE } from "@heart-and-hustle/shared";
+import {
+  findPaymentEntityDuplicates,
+  hasBlockingPaymentDuplicate,
+} from "@/lib/payment-account-duplicates";
 
 export type PaymentRequestInput = {
   organization_name: string;
@@ -67,13 +72,25 @@ export async function submitPaymentCollectionRequest(
 
   const orgName = clean(input.organization_name);
   const district = clean(input.school_district);
+  const state = clean(input.school_state);
+  const city = clean(input.school_city);
+
+  const duplicates = await findPaymentEntityDuplicates({
+    organizationName: orgName,
+    schoolDistrict: district,
+    schoolState: state || null,
+    schoolCity: city || null,
+  });
+  if (hasBlockingPaymentDuplicate(duplicates)) {
+    return { ok: false, error: PAYMENT_ACCOUNT_DUPLICATE_PUBLIC_MESSAGE };
+  }
 
   const { data: agreement, error: agErr } = await admin
     .from("payment_agreements")
     .insert({
       organization_name: district || orgName,
       school_name: orgName,
-      school_state: clean(input.school_state) || null,
+      school_state: state || null,
       agreement_version: PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION,
       signer_name: clean(input.signer_name),
       signer_title: clean(input.signer_title) || null,
@@ -92,8 +109,6 @@ export async function submitPaymentCollectionRequest(
   }
 
   const street = clean(input.school_street);
-  const city = clean(input.school_city);
-  const state = clean(input.school_state);
   const zip = clean(input.school_zip);
   const adminFull = [clean(input.admin_first_name), clean(input.admin_last_name)]
     .filter(Boolean)

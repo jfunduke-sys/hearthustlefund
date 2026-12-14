@@ -15,7 +15,10 @@ import type {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SuperadminTabs } from "./superadmin-tabs";
-import type { PaymentRequestRow } from "./payment-requests-admin";
+import type {
+  PaymentAccountMatchRow,
+  PaymentRequestRow,
+} from "./payment-requests-admin";
 import type {
   AdminPaymentAccountRow,
   AdminPaymentCampaignRow,
@@ -31,6 +34,7 @@ type Props = {
   contacts: AthleteContact[];
   paymentRequests?: PaymentRequestRow[];
   paymentAccounts?: AdminPaymentAccountRow[];
+  paymentAccountMatches?: PaymentAccountMatchRow[];
   paymentCampaigns?: AdminPaymentCampaignRow[];
   fundraiserTransferFeesById?: Record<string, number>;
   summary: {
@@ -52,6 +56,7 @@ export default function AdminDashboard({
   contacts,
   paymentRequests = [],
   paymentAccounts = [],
+  paymentAccountMatches = [],
   paymentCampaigns = [],
   fundraiserTransferFeesById = {},
   summary,
@@ -166,6 +171,7 @@ export default function AdminDashboard({
           contacts={contacts}
           paymentRequests={paymentRequests}
           paymentAccounts={paymentAccounts}
+          paymentAccountMatches={paymentAccountMatches}
           paymentCampaigns={paymentCampaigns}
           fundraiserTransferFeesById={fundraiserTransferFeesById}
         />

@@ -1,11 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   approvePaymentRequest,
+  invitePaymentRequesterToExistingAccount,
   rejectPaymentRequest,
+  rejectPaymentRequestAsDuplicate,
 } from "@/app/actions/admin";
+import { adminSetPaymentAccountStatus } from "@/app/actions/admin-payment-ops";
 import { formatPaymentLaunchEmailDraft } from "@/lib/organizer-launch-emails";
+import { paymentEntitiesLikelyMatch } from "@heart-and-hustle/shared";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,11 +27,23 @@ export type PaymentRequestRow = {
   id: string;
   organization_name: string;
   school_district: string;
+  school_state?: string | null;
+  school_city?: string | null;
   program_name: string | null;
   admin_name: string;
   admin_email: string;
   status: string;
   created_at: string;
+};
+
+export type PaymentAccountMatchRow = {
+  id: string;
+  organization_name: string;
+  program_name: string;
+  school_state: string | null;
+  school_district: string;
+  status: string;
+  owner_email: string | null;
 };
 
 type LaunchPayload = {
@@ -42,16 +59,58 @@ type LaunchPayload = {
 
 export function PaymentRequestsAdmin({
   requests,
+  accounts = [],
 }: {
   requests: PaymentRequestRow[];
+  accounts?: PaymentAccountMatchRow[];
 }) {
+  const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [launch, setLaunch] = useState<LaunchPayload | null>(null);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
 
   const open = requests.filter((r) => r.status === "pending");
   const rest = requests.filter((r) => r.status !== "pending");
+
+  const matchesByRequest = useMemo(() => {
+    const map = new Map<
+      string,
+      { accounts: PaymentAccountMatchRow[]; requests: PaymentRequestRow[] }
+    >();
+    for (const r of requests) {
+      if (r.status !== "pending") continue;
+      const candidate = {
+        organizationName: r.organization_name,
+        schoolDistrict: r.school_district,
+        schoolState: r.school_state,
+        schoolCity: r.school_city,
+      };
+      const accountHits = accounts.filter(
+        (a) =>
+          a.status !== "cancelled" &&
+          paymentEntitiesLikelyMatch(candidate, {
+            organizationName: a.organization_name,
+            schoolDistrict: a.school_district || a.organization_name,
+            schoolState: a.school_state,
+          })
+      );
+      const requestHits = requests.filter(
+        (other) =>
+          other.id !== r.id &&
+          (other.status === "pending" || other.status === "approved") &&
+          paymentEntitiesLikelyMatch(candidate, {
+            organizationName: other.organization_name,
+            schoolDistrict: other.school_district,
+            schoolState: other.school_state,
+            schoolCity: other.school_city,
+          })
+      );
+      map.set(r.id, { accounts: accountHits, requests: requestHits });
+    }
+    return map;
+  }, [requests, accounts]);
 
   function run(fn: () => Promise<string>) {
     setErr(null);
@@ -59,6 +118,7 @@ export function PaymentRequestsAdmin({
     start(async () => {
       try {
         setMsg(await fn());
+        router.refresh();
       } catch (e) {
         setErr(e instanceof Error ? e.message : "Failed");
       }
@@ -71,9 +131,24 @@ export function PaymentRequestsAdmin({
         Payment collection requests use the commercial agreement, not the
         Illinois fundraising FSA. Approving issues a PP- code and emails
         instructions from no-reply@hearthustlefund.com when Resend is configured.
+        Duplicate school/district matches are blocked unless you invite onto the
+        existing account or explicitly approve anyway.
       </p>
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
       {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
+      {inviteUrl ? (
+        <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          Invite link:{" "}
+          <span className="break-all font-mono text-xs">{inviteUrl}</span>{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void navigator.clipboard.writeText(inviteUrl)}
+          >
+            Copy
+          </button>
+        </p>
+      ) : null}
       <table className="w-full text-left text-sm">
         <thead className="border-b text-xs uppercase text-slate-500">
           <tr>
@@ -84,73 +159,211 @@ export function PaymentRequestsAdmin({
           </tr>
         </thead>
         <tbody>
-          {[...open, ...rest].map((r) => (
-            <tr key={r.id} className="border-t">
-              <td className="py-2">
-                <p className="font-medium">{r.organization_name}</p>
-                <p className="text-xs text-slate-500">
-                  {r.program_name || r.school_district}
-                </p>
-              </td>
-              <td className="py-2">
-                {r.admin_name}
-                <br />
-                <span className="text-xs">{r.admin_email}</span>
-              </td>
-              <td className="py-2">
-                <Badge variant={r.status === "approved" ? "approved" : "pending"}>
-                  {r.status}
-                </Badge>
-              </td>
-              <td className="py-2">
-                {r.status === "pending" ? (
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      disabled={pending}
-                      onClick={() =>
-                        run(async () => {
-                          const res = await approvePaymentRequest(r.id);
-                          setLaunch({
-                            code: res.code,
-                            email: res.email,
-                            organizationName: r.organization_name,
-                            programName: r.program_name,
-                            adminName: r.admin_name,
-                            emailSent: res.emailSent,
-                            emailError: res.emailError,
-                            emailSkipped: res.emailSkipped,
-                          });
-                          if (res.emailSent) {
-                            return `Approved and emailed ${res.email}.`;
+          {[...open, ...rest].map((r) => {
+            const dupes = matchesByRequest.get(r.id);
+            const hasDupes =
+              !!dupes &&
+              (dupes.accounts.length > 0 || dupes.requests.length > 0);
+            const primaryAccount = dupes?.accounts[0] ?? null;
+            return (
+              <tr key={r.id} className="border-t align-top">
+                <td className="py-2">
+                  <p className="font-medium">{r.organization_name}</p>
+                  <p className="text-xs text-slate-500">
+                    {r.program_name || r.school_district}
+                    {r.school_state ? ` · ${r.school_state}` : ""}
+                  </p>
+                  {hasDupes ? (
+                    <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-950">
+                      <p className="font-semibold">Possible duplicate</p>
+                      {dupes.accounts.map((a) => (
+                        <p key={a.id}>
+                          Account: {a.organization_name} ({a.status}
+                          {a.owner_email ? ` · ${a.owner_email}` : ""})
+                        </p>
+                      ))}
+                      {dupes.requests.map((o) => (
+                        <p key={o.id}>
+                          Request: {o.organization_name} ({o.status} ·{" "}
+                          {o.admin_email})
+                        </p>
+                      ))}
+                    </div>
+                  ) : null}
+                </td>
+                <td className="py-2">
+                  {r.admin_name}
+                  <br />
+                  <span className="text-xs">{r.admin_email}</span>
+                </td>
+                <td className="py-2">
+                  <Badge
+                    variant={r.status === "approved" ? "approved" : "pending"}
+                  >
+                    {r.status}
+                  </Badge>
+                  {hasDupes ? (
+                    <Badge variant="paperwork" className="ml-1">
+                      Duplicate?
+                    </Badge>
+                  ) : null}
+                </td>
+                <td className="py-2">
+                  {r.status === "pending" ? (
+                    <div className="flex flex-col items-stretch gap-2 sm:items-end">
+                      {!hasDupes ? (
+                        <Button
+                          size="sm"
+                          disabled={pending}
+                          onClick={() =>
+                            run(async () => {
+                              const res = await approvePaymentRequest(r.id);
+                              setLaunch({
+                                code: res.code,
+                                email: res.email,
+                                organizationName: r.organization_name,
+                                programName: r.program_name,
+                                adminName: r.admin_name,
+                                emailSent: res.emailSent,
+                                emailError: res.emailError,
+                                emailSkipped: res.emailSkipped,
+                              });
+                              if (res.emailSent) {
+                                return `Approved and emailed ${res.email}.`;
+                              }
+                              if (res.emailSkipped) {
+                                return `Approved. Email not configured — copy the launch email for ${res.email}.`;
+                              }
+                              return `Approved. Email failed (${res.emailError ?? "unknown"}). Copy the launch email for ${res.email}.`;
+                            })
                           }
-                          if (res.emailSkipped) {
-                            return `Approved. Email not configured — copy the launch email for ${res.email}.`;
-                          }
-                          return `Approved. Email failed (${res.emailError ?? "unknown"}). Copy the launch email for ${res.email}.`;
-                        })
-                      }
-                    >
-                      Approve + code
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={pending}
-                      onClick={() =>
-                        run(async () => {
-                          await rejectPaymentRequest(r.id, "");
-                          return "Rejected.";
-                        })
-                      }
-                    >
-                      Reject
-                    </Button>
-                  </div>
-                ) : null}
-              </td>
-            </tr>
-          ))}
+                        >
+                          Approve + code
+                        </Button>
+                      ) : (
+                        <>
+                          {primaryAccount ? (
+                            <Button
+                              size="sm"
+                              disabled={pending}
+                              onClick={() =>
+                                run(async () => {
+                                  const res =
+                                    await invitePaymentRequesterToExistingAccount(
+                                      {
+                                        requestId: r.id,
+                                        existingAccountId: primaryAccount.id,
+                                      }
+                                    );
+                                  setInviteUrl(res.joinUrl);
+                                  return `Invited ${res.email} to existing account “${res.organizationName}” and rejected this request as duplicate.`;
+                                })
+                              }
+                            >
+                              Invite to existing account
+                            </Button>
+                          ) : null}
+                          {primaryAccount ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={pending}
+                              onClick={() =>
+                                run(async () => {
+                                  await rejectPaymentRequestAsDuplicate(
+                                    r.id,
+                                    primaryAccount.id
+                                  );
+                                  return "Rejected as duplicate.";
+                                })
+                              }
+                            >
+                              Reject as duplicate
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={pending}
+                              onClick={() =>
+                                run(async () => {
+                                  await rejectPaymentRequest(
+                                    r.id,
+                                    "Rejected as duplicate of another open/approved request."
+                                  );
+                                  return "Rejected as duplicate.";
+                                })
+                              }
+                            >
+                              Reject as duplicate
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={() =>
+                              run(async () => {
+                                const res = await approvePaymentRequest(r.id, {
+                                  forceDespiteDuplicate: true,
+                                });
+                                setLaunch({
+                                  code: res.code,
+                                  email: res.email,
+                                  organizationName: r.organization_name,
+                                  programName: r.program_name,
+                                  adminName: r.admin_name,
+                                  emailSent: res.emailSent,
+                                  emailError: res.emailError,
+                                  emailSkipped: res.emailSkipped,
+                                });
+                                return `Approved anyway (duplicate override) for ${res.email}.`;
+                              })
+                            }
+                          >
+                            Approve anyway
+                          </Button>
+                          {primaryAccount &&
+                          primaryAccount.status === "active" ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="text-amber-900"
+                              disabled={pending}
+                              onClick={() =>
+                                run(async () => {
+                                  await adminSetPaymentAccountStatus(
+                                    primaryAccount.id,
+                                    "cancelled"
+                                  );
+                                  return `Cancelled existing account “${primaryAccount.organization_name}”. You can approve this request after refresh if still needed.`;
+                                })
+                              }
+                            >
+                              Cancel existing account
+                            </Button>
+                          ) : null}
+                        </>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={pending}
+                        onClick={() =>
+                          run(async () => {
+                            await rejectPaymentRequest(r.id, "");
+                            return "Rejected.";
+                          })
+                        }
+                      >
+                        Reject
+                      </Button>
+                    </div>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {requests.length === 0 ? (

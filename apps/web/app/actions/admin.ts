@@ -10,6 +10,10 @@ import {
   buildPaymentLaunchEmail,
 } from "@/lib/organizer-launch-emails";
 import { sendTransactionalEmail } from "@/lib/send-transactional-email";
+import {
+  findPaymentEntityDuplicates,
+  hasBlockingPaymentDuplicate,
+} from "@/lib/payment-account-duplicates";
 
 export async function assertSuperAdmin() {
   const supabase = createClient();
@@ -155,7 +159,10 @@ async function uniquePaymentAccountCode(
   throw new Error("Could not generate a unique payment-collection code");
 }
 
-export async function approvePaymentRequest(requestId: string) {
+export async function approvePaymentRequest(
+  requestId: string,
+  opts?: { forceDespiteDuplicate?: boolean }
+) {
   const user = await assertSuperAdmin();
   const admin = createAdminClient();
   const { data: req, error: reqErr } = await admin
@@ -168,6 +175,33 @@ export async function approvePaymentRequest(requestId: string) {
   const email = req.admin_email?.trim().toLowerCase();
   if (!email) {
     throw new Error("Payment request has no contact email.");
+  }
+
+  const duplicates = await findPaymentEntityDuplicates(
+    {
+      organizationName: req.organization_name,
+      schoolDistrict: req.school_district,
+      schoolState: req.school_state,
+      schoolCity: req.school_city,
+    },
+    { excludeRequestId: requestId }
+  );
+  if (
+    hasBlockingPaymentDuplicate(duplicates) &&
+    !opts?.forceDespiteDuplicate
+  ) {
+    const accountNames = duplicates.accounts
+      .map((a) => a.organizationName)
+      .join("; ");
+    const requestNames = duplicates.requests
+      .map((r) => `${r.organizationName} (${r.status})`)
+      .join("; ");
+    throw new Error(
+      `Possible duplicate payment account/request for this school or district` +
+        (accountNames ? ` — accounts: ${accountNames}` : "") +
+        (requestNames ? ` — requests: ${requestNames}` : "") +
+        `. Invite this contact onto the existing account, reject as duplicate, or use Approve anyway.`
+    );
   }
 
   const code = await uniquePaymentAccountCode(admin);
@@ -218,6 +252,94 @@ export async function rejectPaymentRequest(requestId: string, notes: string) {
     .eq("id", requestId);
   if (error) throw new Error(error.message);
   revalidatePath("/admin");
+}
+
+/** Reject a request as a duplicate of an existing payment account. */
+export async function rejectPaymentRequestAsDuplicate(
+  requestId: string,
+  existingAccountId: string
+) {
+  await assertSuperAdmin();
+  const admin = createAdminClient();
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select("id, organization_name")
+    .eq("id", existingAccountId)
+    .maybeSingle();
+  if (!account) throw new Error("Existing payment account not found.");
+  const note = `Rejected as duplicate of payment account ${account.organization_name} (${account.id}).`;
+  const { error } = await admin
+    .from("payment_requests")
+    .update({ status: "rejected", notes: note })
+    .eq("id", requestId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin");
+}
+
+/**
+ * Invite the request contact as co-organizer on an existing payment account,
+ * then reject this request as a duplicate.
+ */
+export async function invitePaymentRequesterToExistingAccount(input: {
+  requestId: string;
+  existingAccountId: string;
+}) {
+  const user = await assertSuperAdmin();
+  const admin = createAdminClient();
+  const { data: req } = await admin
+    .from("payment_requests")
+    .select("id, admin_email, status")
+    .eq("id", input.requestId)
+    .maybeSingle();
+  if (!req) throw new Error("Request not found.");
+  if (req.status !== "pending") {
+    throw new Error("Only pending requests can be redirected to an existing account.");
+  }
+  const email = String(req.admin_email || "")
+    .trim()
+    .toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("Request has no valid contact email.");
+  }
+
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select("id, organization_name, status")
+    .eq("id", input.existingAccountId)
+    .maybeSingle();
+  if (!account) throw new Error("Existing payment account not found.");
+  if (account.status === "cancelled") {
+    throw new Error("That payment account is cancelled.");
+  }
+
+  const { data: invite, error: invErr } = await admin
+    .from("payment_account_invites")
+    .insert({
+      payment_account_id: account.id,
+      email,
+      role: "co_organizer",
+      invited_by: user.id,
+    })
+    .select("token")
+    .single();
+  if (invErr || !invite) {
+    throw new Error(invErr?.message ?? "Could not create invite.");
+  }
+
+  await rejectPaymentRequestAsDuplicate(input.requestId, account.id as string);
+
+  const base =
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+    "http://localhost:3000";
+  const joinUrl = `${base}/org/join/${encodeURIComponent(invite.token as string)}`;
+
+  revalidatePath("/admin");
+  revalidatePath("/org/payments");
+  return {
+    email,
+    joinUrl,
+    organizationName: account.organization_name as string,
+  };
 }
 
 export async function setFundraiserStatus(

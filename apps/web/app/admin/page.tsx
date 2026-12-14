@@ -11,7 +11,10 @@ import type {
   SchoolRequest,
 } from "@heart-and-hustle/shared";
 import { computePaymentCampaignBalance } from "@heart-and-hustle/shared";
-import type { PaymentRequestRow } from "./payment-requests-admin";
+import type {
+  PaymentAccountMatchRow,
+  PaymentRequestRow,
+} from "./payment-requests-admin";
 import type {
   AdminPaymentAccountRow,
   AdminPaymentCampaignRow,
@@ -52,13 +55,13 @@ export default async function AdminPage() {
     admin
       .from("payment_requests")
       .select(
-        "id, organization_name, school_district, program_name, admin_name, admin_email, status, created_at"
+        "id, organization_name, school_district, school_state, school_city, program_name, admin_name, admin_email, status, created_at"
       )
       .order("created_at", { ascending: false }),
     admin
       .from("payment_accounts")
       .select(
-        "id, organization_name, program_name, status, stripe_connect_account_id, stripe_connect_payouts_enabled, created_at, owner_id"
+        "id, organization_name, program_name, school_state, status, stripe_connect_account_id, stripe_connect_payouts_enabled, created_at, owner_id, payment_request_id"
       )
       .order("created_at", { ascending: false }),
     admin
@@ -170,6 +173,26 @@ export default async function AdminPage() {
       (fundraiserTransferFeesById[id] ?? 0) + Number(p.fee_amount || 0);
   }
 
+  const districtByRequestId: Record<string, string> = {};
+  for (const r of paymentRequests ?? []) {
+    districtByRequestId[r.id as string] = (r.school_district as string) || "";
+  }
+
+  const paymentAccountMatchRows: PaymentAccountMatchRow[] = (
+    paymentAccounts ?? []
+  ).map((a) => ({
+    id: a.id as string,
+    organization_name: a.organization_name as string,
+    program_name: a.program_name as string,
+    school_state: (a.school_state as string | null) ?? null,
+    school_district:
+      (a.payment_request_id
+        ? districtByRequestId[a.payment_request_id as string]
+        : "") || "",
+    status: a.status as string,
+    owner_email: ownerEmailByAccount[a.id as string] ?? null,
+  }));
+
   return (
     <AdminDashboard
       requests={(requests ?? []) as SchoolRequest[]}
@@ -181,6 +204,7 @@ export default async function AdminPage() {
       contacts={(contacts ?? []) as AthleteContact[]}
       paymentRequests={(paymentRequests ?? []) as PaymentRequestRow[]}
       paymentAccounts={accountRows}
+      paymentAccountMatches={paymentAccountMatchRows}
       paymentCampaigns={campaignRows}
       fundraiserTransferFeesById={fundraiserTransferFeesById}
       summary={{

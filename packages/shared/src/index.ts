@@ -15,3 +15,4 @@ export * from "./fee-model-split-legacy";
 export * from "./program-payment";
 export * from "./payment-account";
 export * from "./payout-options";
+export * from "./payment-account-match";

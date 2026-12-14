@@ -54,6 +54,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FundraisingServicesAgreementAdminPanel } from "@/components/fundraising-services-agreement-admin-panel";
 import {
   PaymentRequestsAdmin,
+  type PaymentAccountMatchRow,
   type PaymentRequestRow,
 } from "./payment-requests-admin";
 import {
@@ -112,6 +113,7 @@ type Props = {
   contacts: AthleteContact[];
   paymentRequests?: PaymentRequestRow[];
   paymentAccounts?: AdminPaymentAccountRow[];
+  paymentAccountMatches?: PaymentAccountMatchRow[];
   paymentCampaigns?: AdminPaymentCampaignRow[];
   /** Paid Connect electronic transfer fees kept by H&H, keyed by fundraiser id. */
   fundraiserTransferFeesById?: Record<string, number>;
@@ -152,6 +154,7 @@ export function SuperadminTabs({
   contacts,
   paymentRequests = [],
   paymentAccounts = [],
+  paymentAccountMatches = [],
   paymentCampaigns = [],
   fundraiserTransferFeesById = {},
 }: Props) {
@@ -305,7 +308,10 @@ export function SuperadminTabs({
         </TabsContent>
 
         <TabsContent value="payment-requests" className="mt-6 space-y-10">
-          <PaymentRequestsAdmin requests={paymentRequests} />
+          <PaymentRequestsAdmin
+            requests={paymentRequests}
+            accounts={paymentAccountMatches}
+          />
           <PaymentOpsAdmin
             accounts={paymentAccounts}
             campaigns={paymentCampaigns}

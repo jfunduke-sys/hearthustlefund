@@ -71,7 +71,9 @@ export default function RequestPaymentsPage() {
         <p className="mt-2 text-slate-600">
           Invoices, dues, and payment requests. Separate agreement from
           charitable campaigns. After approval, the account admin can invite
-          coaches as co-organizers.
+          coaches as co-organizers. One payment account per school or district —
+          if your school already has an account, ask that admin for an invite
+          instead of submitting again.
         </p>
         <p className="mt-2 text-sm">
           <Link href="/start" className="text-hh-primary underline">
