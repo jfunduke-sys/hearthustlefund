@@ -483,6 +483,11 @@ export default function OrgPaymentsClient({
                     {SALES_TAX_ORG_RESPONSIBILITY}
                   </span>
                 </label>
+                {err ? (
+                  <p className="text-sm text-red-600" role="alert">
+                    {err}
+                  </p>
+                ) : null}
                 <Button
                   className="bg-hh-primary text-white"
                   disabled={pending}
