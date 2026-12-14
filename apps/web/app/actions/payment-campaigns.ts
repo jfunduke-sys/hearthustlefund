@@ -113,6 +113,44 @@ export async function createPaymentCampaign(input: {
   return { id: data.id as string, inviteToken };
 }
 
+/** Update campaign name, description, or optional dates (account admin only). */
+export async function updatePaymentCampaign(input: {
+  paymentAccountId: string;
+  campaignId: string;
+  title: string;
+  description?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+}) {
+  const user = await requireUser();
+  const membership = await assertMember(input.paymentAccountId, user.id);
+  if (membership.role !== "owner") {
+    throw new Error("Only the account admin can edit a campaign.");
+  }
+  const title = input.title.trim();
+  if (title.length < 1) throw new Error("Enter a campaign name.");
+
+  const startDate = parseOptionalYmd(input.startDate);
+  const endDate = parseOptionalYmd(input.endDate);
+  if (startDate && endDate && endDate < startDate) {
+    throw new Error("End date must be on or after the start date.");
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("payment_campaigns")
+    .update({
+      title,
+      description: input.description?.trim() || null,
+      start_date: startDate,
+      end_date: endDate,
+    })
+    .eq("id", input.campaignId)
+    .eq("payment_account_id", input.paymentAccountId);
+  if (error) throw new Error(error.message);
+  revalidate();
+}
+
 /** Invite a co-organizer to an existing payment campaign (account admin only). */
 export async function invitePaymentCampaignCoOrganizer(input: {
   paymentAccountId: string;

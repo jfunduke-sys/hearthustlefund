@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   PROGRAM_BILL_KIND_LABEL,
@@ -25,6 +25,7 @@ import {
   requestCampaignPayout,
   startPaymentAccountConnectOnboarding,
   refreshPaymentAccountConnectStatus,
+  updatePaymentCampaign,
 } from "@/app/actions/payment-campaigns";
 import { PayoutChooser } from "@/components/payout-chooser";
 import { Button } from "@/components/ui/button";
@@ -86,17 +87,21 @@ export default function OrgPaymentsClient({
   };
 }) {
   const isAdmin = role === "owner";
+  const showPayoutSetup = isAdmin && !connect.payoutsEnabled;
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(
-    campaigns.find((c) => c.status === "open")?.id ?? campaigns[0]?.id ?? null
-  );
+  /** Closed on load — opens only when the organizer clicks a campaign. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newStartDate, setNewStartDate] = useState("");
   const [newEndDate, setNewEndDate] = useState("");
   const [newCoEmail, setNewCoEmail] = useState("");
+  const [editTitle, setEditTitle] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editStartDate, setEditStartDate] = useState("");
+  const [editEndDate, setEditEndDate] = useState("");
   const [shareEmail, setShareEmail] = useState("");
   const [taxOk, setTaxOk] = useState(false);
   const [kind, setKind] = useState<ProgramBillKind>("payment_request");
@@ -114,6 +119,14 @@ export default function OrgPaymentsClient({
     [bills, selectedId]
   );
 
+  useEffect(() => {
+    if (!selected) return;
+    setEditTitle(selected.title);
+    setEditDesc(selected.description ?? "");
+    setEditStartDate(selected.startDate ?? "");
+    setEditEndDate(selected.endDate ?? "");
+  }, [selected]);
+
   function payUrl(token: string) {
     return `${appBase}/pay/${encodeURIComponent(token)}`;
   }
@@ -128,6 +141,12 @@ export default function OrgPaymentsClient({
         setErr(e instanceof Error ? e.message : "Something went wrong.");
       }
     });
+  }
+
+  function openCampaign(id: string) {
+    setErr(null);
+    setMsg(null);
+    setSelectedId(id);
   }
 
   return (
@@ -156,26 +175,14 @@ export default function OrgPaymentsClient({
       </header>
 
       <main className="mx-auto max-w-5xl space-y-8 px-4 py-8">
-        {isAdmin ? (
+        {showPayoutSetup ? (
           <section className="rounded-xl border bg-white p-5">
             <h2 className="font-semibold text-hh-dark">Payouts</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Each campaign pays out its own current net only — not other
-              campaigns, and not fundraising. Choose{" "}
-              <strong className="font-medium">check</strong> (no electronic fee)
-              or <strong className="font-medium">bank transfer</strong> (fee
-              taken from the payout).
+              Set up bank transfer once if you want electronic payouts. Check
+              payouts work without it. Each campaign pays out its own current
+              net only — not other campaigns, and not fundraising.
             </p>
-            {connect.payoutsEnabled ? (
-              <p className="mt-2 text-sm text-emerald-700">
-                Bank transfer ready (Stripe connected).
-              </p>
-            ) : (
-              <p className="mt-2 text-sm text-slate-600">
-                Optional: connect Stripe once if you want bank transfer. Check
-                payouts work without it.
-              </p>
-            )}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
                 variant="secondary"
@@ -222,8 +229,8 @@ export default function OrgPaymentsClient({
           <h2 className="font-semibold text-hh-dark">Current Campaigns</h2>
           <p className="mt-1 text-sm text-slate-600">
             {isAdmin
-              ? "You are a co-organizer on every campaign. Select one to manage pay links or share with a coach."
-              : "Campaigns shared with you. Select one to create payment links."}
+              ? "Open and closed campaigns. Click a name to open details, edit, or create pay links."
+              : "Campaigns shared with you. Click a name to open details and create payment links."}
           </p>
 
           <div className="mt-4 overflow-x-auto">
@@ -266,7 +273,7 @@ export default function OrgPaymentsClient({
                           <button
                             type="button"
                             className="text-left font-medium text-hh-primary underline"
-                            onClick={() => setSelectedId(c.id)}
+                            onClick={() => openCampaign(c.id)}
                           >
                             {c.title}
                           </button>
@@ -363,116 +370,86 @@ export default function OrgPaymentsClient({
           </div>
         </section>
 
-        {isAdmin ? (
-          <section className="rounded-xl border bg-white p-5">
-            <h2 className="font-semibold text-hh-dark">Create a Campaign</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              One per purpose (field trip, dues, banquet). Optionally invite a
-              coach, teacher, or staff as co-organizer for this campaign only.
-              Start/end dates are optional (Central Time).
-            </p>
-            <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]">
+        {selected ? (
+          <section className="rounded-xl border border-hh-primary/30 bg-white p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <Label>Campaign name</Label>
-                <Input
-                  className="mt-1"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="Spring field trip"
-                />
+                <h2 className="font-semibold text-hh-dark">{selected.title}</h2>
+                <p className="text-sm text-slate-600">
+                  Campaign total ${selected.campaignTotal.toFixed(2)} · Current
+                  net ${selected.netBalance.toFixed(2)}
+                  {selected.status === "closed" ? " · Closed" : ""}
+                </p>
               </div>
               <Button
-                className="sm:mt-6"
+                variant="secondary"
                 disabled={pending}
-                onClick={() =>
-                  run(async () => {
-                    const res = await createPaymentCampaign({
-                      paymentAccountId,
-                      title: newTitle,
-                      description: newDesc,
-                      startDate: newStartDate || null,
-                      endDate: newEndDate || null,
-                      coOrganizerEmail: newCoEmail || null,
-                    });
-                    setSelectedId(res.id);
-                    setNewTitle("");
-                    setNewDesc("");
-                    setNewStartDate("");
-                    setNewEndDate("");
-                    setNewCoEmail("");
-                    if (res.inviteToken) {
-                      const url = `${appBase}/org/join/${encodeURIComponent(res.inviteToken)}`;
-                      await navigator.clipboard
-                        .writeText(url)
-                        .catch(() => undefined);
-                      return `Campaign created. Co-organizer invite copied: ${url}`;
-                    }
-                    return "Campaign created.";
-                  })
-                }
+                onClick={() => setSelectedId(null)}
               >
-                Create campaign
+                Close details
               </Button>
             </div>
-            <div className="mt-2">
-              <Label>Description (optional)</Label>
-              <Input
-                className="mt-1"
-                value={newDesc}
-                onChange={(e) => setNewDesc(e.target.value)}
-              />
-            </div>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              <div>
-                <Label>Start date (optional)</Label>
-                <Input
-                  className="mt-1"
-                  type="date"
-                  value={newStartDate}
-                  onChange={(e) => setNewStartDate(e.target.value)}
-                />
-                <p className="mt-1 text-xs text-slate-500">
-                  Opens 12:01am Central on this date.
-                </p>
-              </div>
-              <div>
-                <Label>End date (optional)</Label>
-                <Input
-                  className="mt-1"
-                  type="date"
-                  value={newEndDate}
-                  onChange={(e) => setNewEndDate(e.target.value)}
-                />
-                <p className="mt-1 text-xs text-slate-500">
-                  Closes 11:59pm Central on this date.
-                </p>
-              </div>
-            </div>
-            <div className="mt-3">
-              <Label>Co-organizer email (optional)</Label>
-              <Input
-                className="mt-1"
-                type="email"
-                value={newCoEmail}
-                onChange={(e) => setNewCoEmail(e.target.value)}
-                placeholder="coach@school.edu"
-              />
-              <p className="mt-1 text-xs text-slate-500">
-                They only get access to this campaign — not your whole payment
-                account. Invite link is copied when you create.
-              </p>
-            </div>
-          </section>
-        ) : null}
 
-        {selected ? (
-          <section className="rounded-xl border bg-white p-5">
-            <h2 className="font-semibold text-hh-dark">{selected.title}</h2>
-            <p className="text-sm text-slate-600">
-              Campaign total ${selected.campaignTotal.toFixed(2)} · Current net $
-              {selected.netBalance.toFixed(2)}
-              {selected.status === "closed" ? " · Closed" : ""}
-            </p>
+            {isAdmin ? (
+              <div className="mt-4 space-y-3 border-t pt-4">
+                <h3 className="text-sm font-semibold">Edit campaign</h3>
+                <div>
+                  <Label>Campaign name</Label>
+                  <Input
+                    className="mt-1"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label>Description (optional)</Label>
+                  <Input
+                    className="mt-1"
+                    value={editDesc}
+                    onChange={(e) => setEditDesc(e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <Label>Start date (optional)</Label>
+                    <Input
+                      className="mt-1"
+                      type="date"
+                      value={editStartDate}
+                      onChange={(e) => setEditStartDate(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label>End date (optional)</Label>
+                    <Input
+                      className="mt-1"
+                      type="date"
+                      value={editEndDate}
+                      onChange={(e) => setEditEndDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() =>
+                    run(async () => {
+                      await updatePaymentCampaign({
+                        paymentAccountId,
+                        campaignId: selected.id,
+                        title: editTitle,
+                        description: editDesc,
+                        startDate: editStartDate || null,
+                        endDate: editEndDate || null,
+                      });
+                      return "Campaign updated.";
+                    })
+                  }
+                >
+                  Save changes
+                </Button>
+              </div>
+            ) : null}
 
             {isAdmin ? (
               <div className="mt-4 space-y-3 border-t pt-4">
@@ -736,6 +713,107 @@ export default function OrgPaymentsClient({
                   )}
                 </tbody>
               </table>
+            </div>
+          </section>
+        ) : null}
+
+        {isAdmin ? (
+          <section className="rounded-xl border bg-white p-5">
+            <h2 className="font-semibold text-hh-dark">Create a Campaign</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              One per purpose (field trip, dues, banquet). Optionally invite a
+              coach, teacher, or staff as co-organizer for this campaign only.
+              Start/end dates are optional (Central Time).
+            </p>
+            <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]">
+              <div>
+                <Label>Campaign name</Label>
+                <Input
+                  className="mt-1"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="Spring field trip"
+                />
+              </div>
+              <Button
+                className="sm:mt-6"
+                disabled={pending}
+                onClick={() =>
+                  run(async () => {
+                    const res = await createPaymentCampaign({
+                      paymentAccountId,
+                      title: newTitle,
+                      description: newDesc,
+                      startDate: newStartDate || null,
+                      endDate: newEndDate || null,
+                      coOrganizerEmail: newCoEmail || null,
+                    });
+                    setNewTitle("");
+                    setNewDesc("");
+                    setNewStartDate("");
+                    setNewEndDate("");
+                    setNewCoEmail("");
+                    if (res.inviteToken) {
+                      const url = `${appBase}/org/join/${encodeURIComponent(res.inviteToken)}`;
+                      await navigator.clipboard
+                        .writeText(url)
+                        .catch(() => undefined);
+                      return `Campaign created. Co-organizer invite copied: ${url}`;
+                    }
+                    return "Campaign created. Click it under Current Campaigns to open.";
+                  })
+                }
+              >
+                Create campaign
+              </Button>
+            </div>
+            <div className="mt-2">
+              <Label>Description (optional)</Label>
+              <Input
+                className="mt-1"
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+              />
+            </div>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <div>
+                <Label>Start date (optional)</Label>
+                <Input
+                  className="mt-1"
+                  type="date"
+                  value={newStartDate}
+                  onChange={(e) => setNewStartDate(e.target.value)}
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  Opens 12:01am Central on this date.
+                </p>
+              </div>
+              <div>
+                <Label>End date (optional)</Label>
+                <Input
+                  className="mt-1"
+                  type="date"
+                  value={newEndDate}
+                  onChange={(e) => setNewEndDate(e.target.value)}
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  Closes 11:59pm Central on this date.
+                </p>
+              </div>
+            </div>
+            <div className="mt-3">
+              <Label>Co-organizer email (optional)</Label>
+              <Input
+                className="mt-1"
+                type="email"
+                value={newCoEmail}
+                onChange={(e) => setNewCoEmail(e.target.value)}
+                placeholder="coach@school.edu"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                They only get access to this campaign — not your whole payment
+                account. Invite link is copied when you create.
+              </p>
             </div>
           </section>
         ) : null}
