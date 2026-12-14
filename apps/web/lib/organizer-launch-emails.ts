@@ -83,7 +83,7 @@ On Organizer Dashboard → Teams / groups for this campaign, use the toggle to t
 5) While the campaign runs
 Desktop dashboard for totals, roster, and exports. Mobile app for what participants use day to day.
 
-After the campaign, our team will reach out about payout steps. You can export donation history from the dashboard anytime.
+When you are ready, open your organizer dashboard → Get payout → pick Check (2–3 days, no electronic fee) or Bank transfer (fee taken from the payout). You can export donation history anytime.
 
 Links
 Organizer login: ${coachLoginUrl}
@@ -149,8 +149,9 @@ Use the email above. If you are new, create your password from Organizer login.
 ${activateUrl}
 Enter the setup code above. You become the account admin.
 
-3) Connect Stripe (required for payouts)
-Open ${paymentsUrl} → Connect Stripe → finish onboarding → Refresh status.
+3) Payouts (when you have a balance)
+Open ${paymentsUrl} → Get payout → pick Check (no electronic fee) or Bank transfer.
+Bank transfer needs a one-time Stripe Connect setup on that same page.
 
 4) Create a payment campaign
 Example: field trip, team dues, banquet. No end date is required.
@@ -159,7 +160,7 @@ Example: field trip, team dues, banquet. No end date is required.
 Parents or payers open the link and pay. Card fee is 3.9% + $0.30 (ACH 1%). This is not a donation.
 
 6) Invite co-organizers (optional)
-From the payments dashboard, invite teachers or coaches by email. They can create campaigns and links. Only the account admin can Connect Stripe, payout, or close campaigns.
+From the payments dashboard, invite teachers or coaches by email. They can create campaigns and links. Only the account admin can set up bank transfer, request payouts, or close campaigns.
 
 7) Payout
 When you are ready, click Payout on a campaign. Only that campaign’s current net balance is transferred to your connected Stripe account — not other campaigns, and not fundraising donations.

@@ -2,7 +2,9 @@
 
 Fundraising still uses **manual H&H payouts** after a campaign ends (no coach payout button).
 
-**Payment collection** uses Stripe Connect so the org admin can pay out **one payment campaign’s current net balance** at a time (field trip, dues drive, etc.). Other campaigns and fundraising donations are not included in that transfer.
+**Payment collection** and **fundraisers** both offer dual payouts: **check** (2–3 business days, no electronic transfer fee) or **Stripe Connect bank transfer** (usually 1–2 business days; electronic transfer fee **0.25% + $0.25** withheld from the payout). Org/coach sees both amounts side-by-side and picks one.
+
+For payments, Connect pays out **one payment campaign’s current net** at a time. Other campaigns and fundraising are not mixed into that transfer.
 
 ## Model
 

@@ -10,11 +10,13 @@ import {
   adminCancelProgramBill,
   adminClosePaymentCampaign,
   adminGetCampaignDetail,
+  adminMarkPaymentCampaignCheckPaid,
   adminRefreshPaymentAccountConnect,
   adminReopenPaymentCampaign,
   adminRequestCampaignPayout,
   adminSetPaymentAccountStatus,
 } from "@/app/actions/admin-payment-ops";
+import { PayoutChooser } from "@/components/payout-chooser";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -67,6 +69,9 @@ export function PaymentOpsAdmin({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailState>(null);
+  const [payoutFor, setPayoutFor] = useState<AdminPaymentCampaignRow | null>(
+    null
+  );
   const [filterAccountId, setFilterAccountId] = useState<string>("all");
 
   const filteredCampaigns = useMemo(
@@ -341,16 +346,9 @@ export function PaymentOpsAdmin({
                           <Button
                             size="sm"
                             disabled={pending}
-                            onClick={() =>
-                              run(async () => {
-                                const res = await adminRequestCampaignPayout(
-                                  c.id
-                                );
-                                return `Paid out $${res.amount.toFixed(2)}.`;
-                              })
-                            }
+                            onClick={() => setPayoutFor(c)}
                           >
-                            Payout
+                            Get payout
                           </Button>
                         ) : null}
                       </div>
@@ -461,7 +459,15 @@ export function PaymentOpsAdmin({
                   ) : (
                     detail.payouts.map((p) => (
                       <li key={p.id} className="px-3 py-2">
-                        ${Number(p.amount).toFixed(2)} · {p.status}
+                        {(p.method as string) === "check" ? "Check" : "Bank"} ·
+                        gross ${Number(p.amount).toFixed(2)}
+                        {Number(p.fee_amount) > 0
+                          ? ` · fee $${Number(p.fee_amount).toFixed(2)}`
+                          : ""}
+                        {p.net_amount != null
+                          ? ` · net $${Number(p.net_amount).toFixed(2)}`
+                          : ""}{" "}
+                        · {p.status}
                         {p.stripe_transfer_id
                           ? ` · ${p.stripe_transfer_id}`
                           : ""}
@@ -469,6 +475,25 @@ export function PaymentOpsAdmin({
                           <span className="block text-xs text-red-600">
                             {p.failure_message}
                           </span>
+                        ) : null}
+                        {p.method === "check" && p.status === "pending" ? (
+                          <Button
+                            size="sm"
+                            className="mt-2"
+                            disabled={pending}
+                            onClick={() =>
+                              run(async () => {
+                                await adminMarkPaymentCampaignCheckPaid(p.id);
+                                const d = await adminGetCampaignDetail(
+                                  detail.campaign.id
+                                );
+                                setDetail(d);
+                                return "Check marked paid.";
+                              })
+                            }
+                          >
+                            Mark check mailed
+                          </Button>
                         ) : null}
                       </li>
                     ))
@@ -479,6 +504,40 @@ export function PaymentOpsAdmin({
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <PayoutChooser
+        open={payoutFor != null}
+        onOpenChange={(open) => {
+          if (!open) setPayoutFor(null);
+        }}
+        grossAmount={payoutFor?.netBalance ?? 0}
+        title={
+          payoutFor
+            ? `Admin payout · ${payoutFor.title}`
+            : "Admin payout"
+        }
+        connectReady={
+          payoutFor
+            ? Boolean(
+                accounts.find((a) => a.id === payoutFor.payment_account_id)
+                  ?.stripe_connect_payouts_enabled
+              )
+            : false
+        }
+        pending={pending}
+        onChoose={(method) => {
+          const campaign = payoutFor;
+          if (!campaign) return;
+          setPayoutFor(null);
+          run(async () => {
+            const res = await adminRequestCampaignPayout(campaign.id, method);
+            if (res.method === "check") {
+              return `Check pending $${res.netAmount.toFixed(2)}.`;
+            }
+            return `Sent $${res.netAmount.toFixed(2)} (fee $${res.feeAmount.toFixed(2)}).`;
+          });
+        }}
+      />
     </div>
   );
 }

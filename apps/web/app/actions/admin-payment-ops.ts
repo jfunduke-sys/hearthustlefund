@@ -5,7 +5,12 @@ import Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { assertSuperAdmin } from "@/app/actions/admin";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
-import { computePaymentCampaignBalance } from "@heart-and-hustle/shared";
+import {
+  computePaymentCampaignBalance,
+  computePayoutOptions,
+  isPayoutMethod,
+  type PayoutMethod,
+} from "@heart-and-hustle/shared";
 
 function revalidateAdminPayments() {
   revalidatePath("/admin");
@@ -100,11 +105,13 @@ export async function adminRefreshPaymentAccountConnect(
   return { payoutsEnabled: Boolean(conn.payouts_enabled) };
 }
 
-/** SuperAdmin payout of a campaign’s current net (same Transfer path as org admin). */
-export async function adminRequestCampaignPayout(campaignId: string) {
+/** SuperAdmin payout — same check / Connect options as org admin. */
+export async function adminRequestCampaignPayout(
+  campaignId: string,
+  method: PayoutMethod = "connect"
+) {
   const user = await assertSuperAdmin();
-  const sk = process.env.STRIPE_SECRET_KEY;
-  if (!sk) throw new Error("Stripe is not configured.");
+  if (!isPayoutMethod(method)) throw new Error("Choose check or bank transfer.");
 
   const admin = createAdminClient();
   const { data: campaign } = await admin
@@ -124,12 +131,6 @@ export async function adminRequestCampaignPayout(campaignId: string) {
   if (!account || account.status === "cancelled") {
     throw new Error("Payment account is not available.");
   }
-  if (!account.stripe_connect_account_id) {
-    throw new Error("Organization has not connected Stripe.");
-  }
-  if (!account.stripe_connect_payouts_enabled) {
-    throw new Error("Stripe Connect onboarding is incomplete for this org.");
-  }
 
   const { data: payments } = await admin
     .from("program_payments")
@@ -139,7 +140,7 @@ export async function adminRequestCampaignPayout(campaignId: string) {
     .from("payment_campaign_payouts")
     .select("amount")
     .eq("payment_campaign_id", campaignId)
-    .eq("status", "paid");
+    .in("status", ["pending", "paid"]);
   const balance = computePaymentCampaignBalance({
     collectedAmounts: (payments ?? []).map((p) => Number(p.amount)),
     paidOutAmounts: (payouts ?? []).map((p) => Number(p.amount)),
@@ -150,14 +151,60 @@ export async function adminRequestCampaignPayout(campaignId: string) {
     );
   }
 
-  const amountCents = Math.round(balance.netBalance * 100);
+  const quote = computePayoutOptions(balance.netBalance);
+  const option = method === "check" ? quote.check : quote.connect;
+  const now = new Date().toISOString();
+
+  if (method === "check") {
+    const { error } = await admin.from("payment_campaign_payouts").insert({
+      payment_campaign_id: campaignId,
+      payment_account_id: account.id,
+      method: "check",
+      amount: option.grossAmount,
+      fee_amount: 0,
+      net_amount: option.netAmount,
+      status: "pending",
+      requested_by: user.id,
+    });
+    if (error) throw new Error(error.message);
+    await admin
+      .from("payment_campaigns")
+      .update({
+        last_payout_amount: option.netAmount,
+        last_payout_at: now,
+      })
+      .eq("id", campaignId);
+    revalidateAdminPayments();
+    return {
+      method: "check" as const,
+      amount: option.grossAmount,
+      netAmount: option.netAmount,
+      feeAmount: 0,
+    };
+  }
+
+  const sk = process.env.STRIPE_SECRET_KEY;
+  if (!sk) throw new Error("Stripe is not configured.");
+  if (!account.stripe_connect_account_id) {
+    throw new Error("Organization has not connected Stripe.");
+  }
+  if (!account.stripe_connect_payouts_enabled) {
+    throw new Error("Stripe Connect onboarding is incomplete for this org.");
+  }
+  if (option.netAmount < MIN_DONATION_DOLLARS) {
+    throw new Error("Net after transfer fee is too small to send.");
+  }
+
   const stripe = new Stripe(sk);
   const { data: payoutRow, error: insErr } = await admin
     .from("payment_campaign_payouts")
     .insert({
       payment_campaign_id: campaignId,
       payment_account_id: account.id,
-      amount: balance.netBalance,
+      method: "connect",
+      amount: option.grossAmount,
+      fee_amount: option.feeAmount,
+      net_amount: option.netAmount,
       status: "pending",
       requested_by: user.id,
     })
@@ -169,7 +216,7 @@ export async function adminRequestCampaignPayout(campaignId: string) {
 
   try {
     const transfer = await stripe.transfers.create({
-      amount: amountCents,
+      amount: Math.round(option.netAmount * 100),
       currency: "usd",
       destination: account.stripe_connect_account_id,
       description: `H&H admin payout: ${campaign.title}`,
@@ -179,22 +226,33 @@ export async function adminRequestCampaignPayout(campaignId: string) {
         payment_campaign_id: campaignId,
         payment_campaign_payout_id: payoutRow.id,
         initiated_by: "superadmin",
+        payout_method: "connect",
+        fee_amount: String(option.feeAmount),
       },
     });
-    const now = new Date().toISOString();
     await admin
       .from("payment_campaign_payouts")
-      .update({ status: "paid", stripe_transfer_id: transfer.id })
+      .update({
+        status: "paid",
+        stripe_transfer_id: transfer.id,
+        paid_at: now,
+      })
       .eq("id", payoutRow.id);
     await admin
       .from("payment_campaigns")
       .update({
-        last_payout_amount: balance.netBalance,
+        last_payout_amount: option.netAmount,
         last_payout_at: now,
       })
       .eq("id", campaignId);
     revalidateAdminPayments();
-    return { amount: balance.netBalance, transferId: transfer.id };
+    return {
+      method: "connect" as const,
+      amount: option.grossAmount,
+      netAmount: option.netAmount,
+      feeAmount: option.feeAmount,
+      transferId: transfer.id,
+    };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Stripe transfer failed.";
     await admin
@@ -203,6 +261,37 @@ export async function adminRequestCampaignPayout(campaignId: string) {
       .eq("id", payoutRow.id);
     throw new Error(message);
   }
+}
+
+/** Mark a pending check payout as mailed / paid. */
+export async function adminMarkPaymentCampaignCheckPaid(
+  payoutId: string,
+  note?: string
+) {
+  await assertSuperAdmin();
+  const admin = createAdminClient();
+  const { data: row } = await admin
+    .from("payment_campaign_payouts")
+    .select("id, method, status")
+    .eq("id", payoutId)
+    .maybeSingle();
+  if (!row) throw new Error("Payout not found.");
+  if (row.method !== "check") {
+    throw new Error("Only check payouts are marked paid manually.");
+  }
+  if (row.status !== "pending") {
+    throw new Error("This payout is not pending.");
+  }
+  const { error } = await admin
+    .from("payment_campaign_payouts")
+    .update({
+      status: "paid",
+      paid_at: new Date().toISOString(),
+      admin_note: note?.trim() || null,
+    })
+    .eq("id", payoutId);
+  if (error) throw new Error(error.message);
+  revalidateAdminPayments();
 }
 
 export async function adminGetCampaignDetail(campaignId: string) {
@@ -234,7 +323,7 @@ export async function adminGetCampaignDetail(campaignId: string) {
       admin
         .from("payment_campaign_payouts")
         .select(
-          "id, amount, status, stripe_transfer_id, failure_message, created_at"
+          "id, method, amount, fee_amount, net_amount, status, stripe_transfer_id, failure_message, admin_note, paid_at, created_at"
         )
         .eq("payment_campaign_id", campaignId)
         .order("created_at", { ascending: false }),
@@ -269,7 +358,7 @@ export async function adminGetCampaignDetail(campaignId: string) {
   const balance = computePaymentCampaignBalance({
     collectedAmounts: (payments ?? []).map((p) => Number(p.amount)),
     paidOutAmounts: (payouts ?? [])
-      .filter((p) => p.status === "paid")
+      .filter((p) => p.status === "paid" || p.status === "pending")
       .map((p) => Number(p.amount)),
     lastPayoutAmount: campaign.last_payout_amount,
     lastPayoutAt: campaign.last_payout_at,

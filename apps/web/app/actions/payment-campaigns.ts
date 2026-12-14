@@ -5,8 +5,16 @@ import Stripe from "stripe";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
-import { computePaymentCampaignBalance } from "@heart-and-hustle/shared";
+import {
+  computePaymentCampaignBalance,
+  computePayoutOptions,
+  isPayoutMethod,
+  type PayoutMethod,
+} from "@heart-and-hustle/shared";
 import { getPaymentMembership } from "@/app/actions/payment-accounts";
+
+/** Pending check + paid payouts reserve/clear campaign net. */
+const PAYOUT_BALANCE_STATUSES = ["pending", "paid"] as const;
 
 async function requireUser() {
   const supabase = createClient();
@@ -124,9 +132,9 @@ export async function getCampaignBalance(
     .eq("payment_campaign_id", campaignId);
   const { data: payouts } = await admin
     .from("payment_campaign_payouts")
-    .select("amount")
+    .select("amount, status")
     .eq("payment_campaign_id", campaignId)
-    .eq("status", "paid");
+    .in("status", [...PAYOUT_BALANCE_STATUSES]);
   return computePaymentCampaignBalance({
     collectedAmounts: (payments ?? []).map((p) => Number(p.amount)),
     paidOutAmounts: (payouts ?? []).map((p) => Number(p.amount)),
@@ -136,21 +144,23 @@ export async function getCampaignBalance(
 }
 
 /**
- * Payout only this campaign's current net balance to the org's Connect account.
- * Does not touch other campaigns or fundraising donations.
+ * Payout this campaign's current net only.
+ * Check: pending until SuperAdmin mails (no fee).
+ * Connect: transfers net after electronic transfer fee.
  */
 export async function requestCampaignPayout(input: {
   paymentAccountId: string;
   campaignId: string;
+  method: PayoutMethod;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
   if (membership.role !== "owner") {
     throw new Error("Only the account admin can request a campaign payout.");
   }
-
-  const sk = process.env.STRIPE_SECRET_KEY;
-  if (!sk) throw new Error("Stripe is not configured.");
+  if (!isPayoutMethod(input.method)) {
+    throw new Error("Choose check or bank transfer.");
+  }
 
   const admin = createAdminClient();
   const { data: account } = await admin
@@ -162,16 +172,6 @@ export async function requestCampaignPayout(input: {
     .maybeSingle();
   if (!account || account.status !== "active") {
     throw new Error("Payment account is not active.");
-  }
-  if (!account.stripe_connect_account_id) {
-    throw new Error(
-      "Connect Stripe for this organization before requesting a payout."
-    );
-  }
-  if (!account.stripe_connect_payouts_enabled) {
-    throw new Error(
-      "Stripe Connect onboarding is incomplete. Finish bank setup, then try again."
-    );
   }
 
   const { data: campaign } = await admin
@@ -189,7 +189,56 @@ export async function requestCampaignPayout(input: {
     );
   }
 
-  const amountCents = Math.round(balance.netBalance * 100);
+  const quote = computePayoutOptions(balance.netBalance);
+  const option = input.method === "check" ? quote.check : quote.connect;
+
+  if (input.method === "check") {
+    const { error: insErr } = await admin.from("payment_campaign_payouts").insert({
+      payment_campaign_id: input.campaignId,
+      payment_account_id: input.paymentAccountId,
+      method: "check",
+      amount: option.grossAmount,
+      fee_amount: 0,
+      net_amount: option.netAmount,
+      status: "pending",
+      requested_by: user.id,
+    });
+    if (insErr) throw new Error(insErr.message);
+
+    const now = new Date().toISOString();
+    await admin
+      .from("payment_campaigns")
+      .update({
+        last_payout_amount: option.netAmount,
+        last_payout_at: now,
+      })
+      .eq("id", input.campaignId);
+
+    revalidate();
+    return {
+      method: "check" as const,
+      amount: option.grossAmount,
+      feeAmount: 0,
+      netAmount: option.netAmount,
+      campaignTotal: balance.campaignTotal,
+    };
+  }
+
+  const sk = process.env.STRIPE_SECRET_KEY;
+  if (!sk) throw new Error("Stripe is not configured.");
+  if (!account.stripe_connect_account_id) {
+    throw new Error("Connect Stripe before using bank transfer.");
+  }
+  if (!account.stripe_connect_payouts_enabled) {
+    throw new Error(
+      "Stripe Connect onboarding is incomplete. Finish bank setup, then try again."
+    );
+  }
+  if (option.netAmount < MIN_DONATION_DOLLARS) {
+    throw new Error("Net after transfer fee is too small to send.");
+  }
+
+  const transferCents = Math.round(option.netAmount * 100);
   const stripe = new Stripe(sk);
 
   const { data: payoutRow, error: insErr } = await admin
@@ -197,7 +246,10 @@ export async function requestCampaignPayout(input: {
     .insert({
       payment_campaign_id: input.campaignId,
       payment_account_id: input.paymentAccountId,
-      amount: balance.netBalance,
+      method: "connect",
+      amount: option.grossAmount,
+      fee_amount: option.feeAmount,
+      net_amount: option.netAmount,
       status: "pending",
       requested_by: user.id,
     })
@@ -209,7 +261,7 @@ export async function requestCampaignPayout(input: {
 
   try {
     const transfer = await stripe.transfers.create({
-      amount: amountCents,
+      amount: transferCents,
       currency: "usd",
       destination: account.stripe_connect_account_id,
       description: `H&H payment campaign: ${campaign.title}`,
@@ -218,6 +270,8 @@ export async function requestCampaignPayout(input: {
         payment_account_id: input.paymentAccountId,
         payment_campaign_id: input.campaignId,
         payment_campaign_payout_id: payoutRow.id,
+        payout_method: "connect",
+        fee_amount: String(option.feeAmount),
       },
     });
 
@@ -227,20 +281,24 @@ export async function requestCampaignPayout(input: {
       .update({
         status: "paid",
         stripe_transfer_id: transfer.id,
+        paid_at: now,
       })
       .eq("id", payoutRow.id);
 
     await admin
       .from("payment_campaigns")
       .update({
-        last_payout_amount: balance.netBalance,
+        last_payout_amount: option.netAmount,
         last_payout_at: now,
       })
       .eq("id", input.campaignId);
 
     revalidate();
     return {
-      amount: balance.netBalance,
+      method: "connect" as const,
+      amount: option.grossAmount,
+      feeAmount: option.feeAmount,
+      netAmount: option.netAmount,
       transferId: transfer.id,
       campaignTotal: balance.campaignTotal,
     };

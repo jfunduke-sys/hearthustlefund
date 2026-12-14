@@ -6,7 +6,7 @@ import {
 } from "@heart-and-hustle/shared";
 
 /** Bump when the document body text changes (SuperAdmin + public /terms). */
-export const FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION = "14" as const;
+export const FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION = "15" as const;
 
 type Props = {
   pfrReg: string;
@@ -263,16 +263,18 @@ export function FundraisingServicesAgreementBody({
           7. PAYMENTS, CHARGEBACKS, FRAUD &amp; USE OF FUNDS
         </h3>
         <p className="mt-2">
-          Following the close of a campaign (or other agreed payout trigger),
-          Company will initiate disbursement of Organization&apos;s share of net
-          proceeds within <strong>three (3) business days</strong> after all
-          applicable donation amounts have <strong>cleared</strong> through
-          Stripe&apos;s payment processing (i.e., settled and available for payout
-          under Stripe&apos;s rules and timelines). Bank settlement, weekends,
-          holidays, account verification, chargebacks, or other events outside
-          Company&apos;s control may affect when funds are received by
-          Organization, but Company will use commercially reasonable efforts to
-          meet the foregoing initiation standard.
+          Organization may request disbursement of available net proceeds by{" "}
+          <strong>check</strong> (typically 2–3 business days after request, with
+          no electronic transfer fee) or by{" "}
+          <strong>bank transfer via Stripe Connect</strong> (typically 1–2
+          business days to Organization&apos;s bank after request, with an
+          electronic transfer fee of <strong>0.25% + $0.25</strong> deducted from
+          that payout). Company will initiate the chosen method after applicable
+          donation amounts have <strong>cleared</strong> through Stripe&apos;s
+          payment processing (settled and available under Stripe&apos;s rules).
+          Bank settlement, weekends, holidays, account verification, chargebacks,
+          or other events outside Company&apos;s control may affect when funds are
+          received.
         </p>
         <p className="mt-2">
           Organization is responsible for disputes, claims, or chargebacks

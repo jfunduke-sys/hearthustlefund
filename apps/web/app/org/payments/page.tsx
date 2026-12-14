@@ -85,7 +85,7 @@ export default async function OrgPaymentsPage({
           .from("payment_campaign_payouts")
           .select("payment_campaign_id, amount, status")
           .in("payment_campaign_id", campaignIds)
-          .eq("status", "paid")
+          .in("status", ["pending", "paid"])
       : { data: [] };
 
   const collectedBy: Record<string, number[]> = {};

@@ -125,7 +125,7 @@ export default async function AdminPage() {
   }
   const paidOutBy: Record<string, number[]> = {};
   for (const p of campaignPayouts ?? []) {
-    if (p.status !== "paid") continue;
+    if (p.status !== "paid" && p.status !== "pending") continue;
     const id = p.payment_campaign_id as string;
     (paidOutBy[id] ??= []).push(Number(p.amount));
   }

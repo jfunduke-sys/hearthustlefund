@@ -1,0 +1,121 @@
+"use client";
+
+import {
+  computePayoutOptions,
+  formatPayoutMethodLabel,
+  type PayoutMethod,
+} from "@heart-and-hustle/shared";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+export type PayoutChooserProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Available balance (gross) for this payout. */
+  grossAmount: number;
+  title?: string;
+  connectReady: boolean;
+  pending?: boolean;
+  onChoose: (method: PayoutMethod) => void;
+  onSetupConnect?: () => void;
+};
+
+/**
+ * One-screen chooser: check (full amount) vs Connect (fee taken out).
+ * Clicking a method button submits — no multi-step wizard.
+ */
+export function PayoutChooser({
+  open,
+  onOpenChange,
+  grossAmount,
+  title = "Get payout",
+  connectReady,
+  pending,
+  onChoose,
+  onSetupConnect,
+}: PayoutChooserProps) {
+  const quote = computePayoutOptions(grossAmount);
+  const disabled = pending || quote.grossAmount <= 0;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            Available:{" "}
+            <span className="font-semibold tabular-nums text-hh-dark">
+              ${quote.grossAmount.toFixed(2)}
+            </span>
+            . Pick how you want it — one click.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-3">
+          <div className="rounded-lg border border-slate-200 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-semibold text-hh-dark">
+                  {formatPayoutMethodLabel("check")}
+                </p>
+                <p className="mt-0.5 text-2xl font-extrabold tabular-nums text-hh-dark">
+                  ${quote.check.netAmount.toFixed(2)}
+                </p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {quote.check.timingLabel}
+                </p>
+                <p className="text-sm text-emerald-700">{quote.check.feeLabel}</p>
+              </div>
+              <Button
+                disabled={disabled}
+                variant="secondary"
+                onClick={() => onChoose("check")}
+              >
+                Request check
+              </Button>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-semibold text-hh-dark">Bank transfer</p>
+                <p className="mt-0.5 text-2xl font-extrabold tabular-nums text-hh-dark">
+                  ${quote.connect.netAmount.toFixed(2)}
+                </p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {quote.connect.timingLabel}
+                </p>
+                <p className="text-sm text-slate-600">{quote.connect.feeLabel}</p>
+                {!connectReady ? (
+                  <p className="mt-1 text-xs text-amber-800">
+                    Connect Stripe once, then use bank transfer anytime.
+                  </p>
+                ) : null}
+              </div>
+              {connectReady ? (
+                <Button disabled={disabled} onClick={() => onChoose("connect")}>
+                  Send to bank
+                </Button>
+              ) : (
+                <Button
+                  disabled={pending}
+                  variant="secondary"
+                  onClick={() => onSetupConnect?.()}
+                >
+                  Set up Stripe
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -10,6 +10,7 @@ import {
   programPaymentCardFeeDescription,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
+  type PayoutMethod,
   type ProgramBillKind,
   type ProgramBillStatus,
 } from "@heart-and-hustle/shared";
@@ -23,6 +24,7 @@ import {
   startPaymentAccountConnectOnboarding,
   refreshPaymentAccountConnectStatus,
 } from "@/app/actions/payment-campaigns";
+import { PayoutChooser } from "@/components/payout-chooser";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -93,6 +95,7 @@ export default function OrgPaymentsClient({
   const [payerName, setPayerName] = useState("");
   const [amount, setAmount] = useState("50");
   const [inviteEmail, setInviteEmail] = useState("");
+  const [payoutFor, setPayoutFor] = useState<CampaignRow | null>(null);
 
   const selected = useMemo(
     () => campaigns.find((c) => c.id === selectedId) ?? null,
@@ -147,25 +150,27 @@ export default function OrgPaymentsClient({
       <main className="mx-auto max-w-5xl space-y-8 px-4 py-8">
         {role === "owner" ? (
           <section className="rounded-xl border bg-white p-5">
-            <h2 className="font-semibold text-hh-dark">Stripe Connect payouts</h2>
+            <h2 className="font-semibold text-hh-dark">Payouts</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Payouts send only that campaign&apos;s current net balance to your
-              connected Stripe account — not other campaigns, and not fundraising
-              donations.
+              Each campaign pays out its own current net only — not other
+              campaigns, and not fundraising. Choose{" "}
+              <strong className="font-medium">check</strong> (no electronic fee)
+              or <strong className="font-medium">bank transfer</strong> (fee
+              taken from the payout).
             </p>
             {connect.payoutsEnabled ? (
               <p className="mt-2 text-sm text-emerald-700">
-                Connected and ready for campaign payouts.
+                Bank transfer ready (Stripe connected).
               </p>
             ) : (
-              <p className="mt-2 text-sm text-amber-800">
-                {connect.accountId
-                  ? "Finish Stripe onboarding to enable payouts."
-                  : "Connect Stripe before using Payout on a campaign."}
+              <p className="mt-2 text-sm text-slate-600">
+                Optional: connect Stripe once if you want bank transfer. Check
+                payouts work without it.
               </p>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
+                variant="secondary"
                 disabled={pending}
                 onClick={() =>
                   run(async () => {
@@ -178,7 +183,9 @@ export default function OrgPaymentsClient({
                   })
                 }
               >
-                {connect.accountId ? "Continue Stripe setup" : "Connect Stripe"}
+                {connect.accountId
+                  ? "Continue Stripe setup"
+                  : "Set up bank transfer"}
               </Button>
               {connect.accountId ? (
                 <Button
@@ -191,8 +198,8 @@ export default function OrgPaymentsClient({
                           paymentAccountId
                         );
                       return res.ok && res.payoutsEnabled
-                        ? "Stripe payouts enabled."
-                        : "Stripe status refreshed. Finish onboarding if payouts are still off.";
+                        ? "Bank transfer enabled."
+                        : "Stripe status refreshed. Finish onboarding if still off.";
                     })
                   }
                 >
@@ -309,17 +316,9 @@ export default function OrgPaymentsClient({
                               type="button"
                               className="text-hh-primary underline"
                               disabled={pending}
-                              onClick={() =>
-                                run(async () => {
-                                  const res = await requestCampaignPayout({
-                                    paymentAccountId,
-                                    campaignId: c.id,
-                                  });
-                                  return `Paid out $${res.amount.toFixed(2)} for “${c.title}” (campaign total $${res.campaignTotal.toFixed(2)}).`;
-                                })
-                              }
+                              onClick={() => setPayoutFor(c)}
                             >
-                              Payout
+                              Get payout
                             </button>
                           ) : null}
                           {role === "owner" && c.status === "open" ? (
@@ -599,6 +598,43 @@ export default function OrgPaymentsClient({
         {err ? <p className="text-sm text-red-600">{err}</p> : null}
         {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
       </main>
+
+      <PayoutChooser
+        open={payoutFor != null}
+        onOpenChange={(open) => {
+          if (!open) setPayoutFor(null);
+        }}
+        grossAmount={payoutFor?.netBalance ?? 0}
+        title={
+          payoutFor ? `Get payout · ${payoutFor.title}` : "Get payout"
+        }
+        connectReady={connect.payoutsEnabled}
+        pending={pending}
+        onSetupConnect={() =>
+          run(async () => {
+            const res =
+              await startPaymentAccountConnectOnboarding(paymentAccountId);
+            window.location.assign(res.url);
+            return "Redirecting to Stripe…";
+          })
+        }
+        onChoose={(method: PayoutMethod) => {
+          const campaign = payoutFor;
+          if (!campaign) return;
+          setPayoutFor(null);
+          run(async () => {
+            const res = await requestCampaignPayout({
+              paymentAccountId,
+              campaignId: campaign.id,
+              method,
+            });
+            if (res.method === "check") {
+              return `Check requested for $${res.netAmount.toFixed(2)} (“${campaign.title}”). We’ll mail it in 2–3 business days.`;
+            }
+            return `Sent $${res.netAmount.toFixed(2)} to your bank for “${campaign.title}” (fee $${res.feeAmount.toFixed(2)}).`;
+          });
+        }}
+      />
     </div>
   );
 }

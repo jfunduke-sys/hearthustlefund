@@ -2,7 +2,7 @@ import { BRAND } from "@/lib/brand";
 import { SALES_TAX_ORG_RESPONSIBILITY } from "@heart-and-hustle/shared";
 
 /** Bump when the document body text changes. */
-export const PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION = "1" as const;
+export const PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION = "2" as const;
 
 export function PaymentCollectionAgreementBody() {
   return (
@@ -25,9 +25,12 @@ export function PaymentCollectionAgreementBody() {
           Company provides software and Stripe Checkout so Organization can
           request and collect payments from payers Organization designates.
           Funds are processed on Company&apos;s platform Stripe account.
-          Disbursement to Organization is initiated by Company after funds
-          clear (manual payout), unless the parties later enable a Stripe
-          Connect destination in writing.
+          Organization may request disbursement of a payment campaign&apos;s
+          available balance by <strong>check</strong> (typically 2–3 business
+          days, no electronic transfer fee) or by{" "}
+          <strong>bank transfer via Stripe Connect</strong> (typically 1–2
+          business days to Organization&apos;s bank, with an electronic transfer
+          fee deducted from that payout).
         </p>
       </section>
       <section>
@@ -39,6 +42,9 @@ export function PaymentCollectionAgreementBody() {
           Organization receives the stated amount, or Organization may receive
           the stated amount minus that fee. Optional Heart &amp; Hustle Support
           (the fundraising tip) is <strong>not</strong> offered on this product.
+          Bank-transfer (Connect) payouts also deduct a separate{" "}
+          <strong>electronic transfer fee</strong> (0.25% + $0.25 of the payout
+          amount) from the amount sent; check payouts do not include that fee.
         </p>
       </section>
       <section>

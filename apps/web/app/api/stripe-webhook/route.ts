@@ -43,18 +43,29 @@ export async function POST(request: Request) {
   if (event.type === "account.updated") {
     const acct = event.data.object as Stripe.Account;
     const paymentAccountId = acct.metadata?.payment_account_id;
-    if (paymentAccountId) {
+    const fundraiserId = acct.metadata?.fundraiser_id;
+    if (paymentAccountId || fundraiserId) {
       const { createAdminClient } = await import("@/lib/supabase/admin");
       const admin = createAdminClient();
-      await admin
-        .from("payment_accounts")
-        .update({
-          stripe_connect_details_submitted: Boolean(acct.details_submitted),
-          stripe_connect_charges_enabled: Boolean(acct.charges_enabled),
-          stripe_connect_payouts_enabled: Boolean(acct.payouts_enabled),
-        })
-        .eq("id", paymentAccountId)
-        .eq("stripe_connect_account_id", acct.id);
+      const connectFields = {
+        stripe_connect_details_submitted: Boolean(acct.details_submitted),
+        stripe_connect_charges_enabled: Boolean(acct.charges_enabled),
+        stripe_connect_payouts_enabled: Boolean(acct.payouts_enabled),
+      };
+      if (paymentAccountId) {
+        await admin
+          .from("payment_accounts")
+          .update(connectFields)
+          .eq("id", paymentAccountId)
+          .eq("stripe_connect_account_id", acct.id);
+      }
+      if (fundraiserId) {
+        await admin
+          .from("fundraisers")
+          .update(connectFields)
+          .eq("id", fundraiserId)
+          .eq("stripe_connect_account_id", acct.id);
+      }
     }
   }
 

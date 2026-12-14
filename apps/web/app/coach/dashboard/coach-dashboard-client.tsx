@@ -23,6 +23,7 @@ import {
   updateCoachFundraiserDonorPageAbout,
   updateCoachFundraiserUsesCampaignGroups,
 } from "@/app/actions/coach";
+import { CoachPayoutCard } from "@/components/coach-payout-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -66,6 +67,7 @@ type Props = {
     memberGroupByAthleteId: Record<string, string | null>;
     managerUserIdByGroupId: Record<string, string | null>;
   } | null;
+  payoutAvailable: number;
 };
 
 function coachDashboardDonationsHref(
@@ -184,6 +186,7 @@ export default function CoachDashboardClient({
   donationsByAthlete,
   raisedByAthlete,
   groupsSetup,
+  payoutAvailable,
 }: Props) {
   const router = useRouter();
   const [settingsPending, startSettingsTransition] = useTransition();
@@ -994,6 +997,14 @@ More tips will show inside the app once you're in. Thanks!`;
           </div>
 
           <CardContent className="space-y-6 bg-gradient-to-b from-slate-50/90 to-white px-5 py-6 md:px-8">
+            <CoachPayoutCard
+              fundraiserId={fundraiser.id}
+              available={payoutAvailable}
+              campaignTotal={totalRaised}
+              connectReady={Boolean(fundraiser.stripe_connect_payouts_enabled)}
+              hasConnectAccount={Boolean(fundraiser.stripe_connect_account_id)}
+            />
+
             <div className="rounded-2xl border border-slate-200/60 bg-gradient-to-br from-rose-100/70 via-amber-100/55 to-sky-100/65 p-5 shadow-inner ring-1 ring-slate-900/[0.05] md:p-6">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600">
                 Pulse and analytics

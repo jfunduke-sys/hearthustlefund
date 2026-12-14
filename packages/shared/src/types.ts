@@ -153,6 +153,13 @@ export interface Fundraiser {
    * - keep_100: no 10% commission; Electronic Payment Fee + optional H&H Support
    */
   fee_model?: import("./fee-model").FeeModel | null;
+  /** Express Connect for coach bank payouts (optional). */
+  stripe_connect_account_id?: string | null;
+  stripe_connect_details_submitted?: boolean | null;
+  stripe_connect_charges_enabled?: boolean | null;
+  stripe_connect_payouts_enabled?: boolean | null;
+  last_payout_amount?: number | null;
+  last_payout_at?: string | null;
   created_at: string;
 }
 

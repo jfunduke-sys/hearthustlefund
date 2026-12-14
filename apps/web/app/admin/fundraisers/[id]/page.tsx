@@ -111,6 +111,14 @@ export default async function AdminFundraiserDetailPage({
     }
   }
 
+  const { data: payoutRows } = await admin
+    .from("fundraiser_payouts")
+    .select(
+      "id, method, amount, fee_amount, net_amount, status, stripe_transfer_id, failure_message, created_at"
+    )
+    .eq("fundraiser_id", id)
+    .order("created_at", { ascending: false });
+
   return (
     <div className="min-h-screen bg-slate-50">
       <main className="mx-auto max-w-4xl px-4 py-8">
@@ -122,6 +130,17 @@ export default async function AdminFundraiserDetailPage({
           stripeBreakdown={stripeBreakdown}
           schoolRequest={schoolRequest}
           complianceNotes={f.admin_compliance_notes ?? null}
+          payouts={(payoutRows ?? []).map((p) => ({
+            id: p.id as string,
+            method: p.method as string,
+            amount: Number(p.amount),
+            fee_amount: Number(p.fee_amount ?? 0),
+            net_amount: Number(p.net_amount ?? p.amount),
+            status: p.status as string,
+            stripe_transfer_id: (p.stripe_transfer_id as string | null) ?? null,
+            failure_message: (p.failure_message as string | null) ?? null,
+            created_at: p.created_at as string,
+          }))}
         />
       </main>
     </div>

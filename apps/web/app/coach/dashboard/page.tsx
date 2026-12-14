@@ -9,6 +9,7 @@ type CoachGroupRow = { id: string; name: string; sort_order: number };
 import type { Athlete, Donation, Fundraiser } from "@heart-and-hustle/shared";
 import { ensureFundraiserJoinCode } from "@/lib/join-code";
 import { ensureCoachParticipantAthlete } from "@/app/actions/coach";
+import { getFundraiserPayoutBalance } from "@/app/actions/fundraiser-payouts";
 
 const DONATIONS_PAGE_SIZE = 100;
 
@@ -135,6 +136,8 @@ export default async function CoachDashboardPage({
   const campaignTotalRaised =
     totalRaisedRaw != null ? Number(totalRaisedRaw) : 0;
 
+  const payoutBalance = await getFundraiserPayoutBalance(active.id);
+
   const { data: perAthleteRows } = await supabase.rpc(
     "fundraiser_donation_totals_by_athlete",
     { p_fundraiser_id: active.id }
@@ -246,6 +249,7 @@ export default async function CoachDashboardPage({
       donationsByAthlete={donationsByAthlete}
       raisedByAthlete={raisedByAthlete}
       groupsSetup={groupsSetup}
+      payoutAvailable={payoutBalance.netBalance}
     />
   );
 }

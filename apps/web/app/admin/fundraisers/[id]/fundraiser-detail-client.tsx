@@ -24,10 +24,23 @@ import {
   setFundraiserStatus,
   updateFundraiserComplianceNotes,
 } from "@/app/actions/admin";
+import { adminMarkFundraiserCheckPaid } from "@/app/actions/fundraiser-payouts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+
+type FundraiserPayoutRow = {
+  id: string;
+  method: string;
+  amount: number;
+  fee_amount: number;
+  net_amount: number;
+  status: string;
+  stripe_transfer_id: string | null;
+  failure_message: string | null;
+  created_at: string;
+};
 
 type Props = {
   fundraiser: Fundraiser;
@@ -37,6 +50,7 @@ type Props = {
   stripeBreakdown: FundraiserStripeFinancialBreakdown;
   schoolRequest: SchoolRequest | null;
   complianceNotes: string | null;
+  payouts: FundraiserPayoutRow[];
 };
 
 export function FundraiserDetailClient({
@@ -47,6 +61,7 @@ export function FundraiserDetailClient({
   stripeBreakdown,
   schoolRequest,
   complianceNotes: initialNotes,
+  payouts,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -532,6 +547,58 @@ export function FundraiserDetailClient({
           >
             Save notes
           </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Payouts</CardTitle>
+          <p className="text-sm font-normal text-slate-600">
+            Coach requests check (no fee) or bank transfer (fee withheld). Mark
+            checks mailed when sent.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {payouts.length === 0 ? (
+            <p className="text-sm text-slate-500">No payout requests yet.</p>
+          ) : (
+            payouts.map((p) => (
+              <div
+                key={p.id}
+                className="rounded-md border border-slate-200 px-3 py-2 text-sm"
+              >
+                <p>
+                  {p.method === "check" ? "Check" : "Bank"} · gross $
+                  {Number(p.amount).toFixed(2)}
+                  {Number(p.fee_amount) > 0
+                    ? ` · fee $${Number(p.fee_amount).toFixed(2)}`
+                    : ""}{" "}
+                  · net ${Number(p.net_amount).toFixed(2)} · {p.status}
+                </p>
+                {p.stripe_transfer_id ? (
+                  <p className="text-xs text-slate-500">{p.stripe_transfer_id}</p>
+                ) : null}
+                {p.failure_message ? (
+                  <p className="text-xs text-red-600">{p.failure_message}</p>
+                ) : null}
+                {p.method === "check" && p.status === "pending" ? (
+                  <Button
+                    size="sm"
+                    className="mt-2"
+                    disabled={pending}
+                    onClick={() =>
+                      startTransition(async () => {
+                        await adminMarkFundraiserCheckPaid(p.id);
+                        router.refresh();
+                      })
+                    }
+                  >
+                    Mark check mailed
+                  </Button>
+                ) : null}
+              </div>
+            ))
+          )}
         </CardContent>
       </Card>
 
