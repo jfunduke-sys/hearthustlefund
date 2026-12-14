@@ -353,15 +353,19 @@ export function FundraiserDetailClient({
             <div className="sm:col-span-2">
               <dt className="text-sm font-medium text-slate-700">
                 {isKeep100
-                  ? "Net H&H revenue (EPF + Support − Stripe fees)"
-                  : "Net revenue (H&H's 10% cut minus Stripe fees)"}
+                  ? "Net H&H revenue (EPF + Support − Stripe + transfer fees)"
+                  : "Net revenue (H&H 10% − Stripe + transfer fees)"}
               </dt>
               <dd className="mt-1 text-xl font-semibold tabular-nums text-emerald-800">
                 ${revenueSplit.netHhRevenue.toFixed(2)}
               </dd>
               <p className="mt-1 text-xs text-slate-500">
-                Stripe fees deducted here: $
-                {revenueSplit.stripeFeesDollars.toFixed(2)} (known fees only).
+                Stripe fees deducted: $
+                {revenueSplit.stripeFeesDollars.toFixed(2)} (known only)
+                {revenueSplit.electronicTransferFees > 0
+                  ? ` · Connect transfer fees kept: $${revenueSplit.electronicTransferFees.toFixed(2)}`
+                  : ""}
+                .
               </p>
             </div>
           </dl>

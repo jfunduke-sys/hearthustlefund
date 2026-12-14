@@ -66,10 +66,25 @@ export default async function AdminFundraiserDetailPage({
     donationList,
     contactList
   );
+
+  const { data: payoutRows } = await admin
+    .from("fundraiser_payouts")
+    .select(
+      "id, method, amount, fee_amount, net_amount, status, stripe_transfer_id, failure_message, created_at"
+    )
+    .eq("fundraiser_id", id)
+    .order("created_at", { ascending: false });
+
+  const transferFees = (payoutRows ?? []).reduce((sum, p) => {
+    if (p.status !== "paid" || p.method !== "connect") return sum;
+    return sum + Number(p.fee_amount || 0);
+  }, 0);
+
   const revenueSplit = computeRevenueSplitFromDonations(
     analytics.grossRaised,
     donationList,
-    f.fee_model
+    f.fee_model,
+    transferFees
   );
 
   const stripe = process.env.STRIPE_SECRET_KEY
@@ -110,14 +125,6 @@ export default async function AdminFundraiserDetailPage({
       if (sr) schoolRequest = sr as SchoolRequest;
     }
   }
-
-  const { data: payoutRows } = await admin
-    .from("fundraiser_payouts")
-    .select(
-      "id, method, amount, fee_amount, net_amount, status, stripe_transfer_id, failure_message, created_at"
-    )
-    .eq("fundraiser_id", id)
-    .order("created_at", { ascending: false });
 
   return (
     <div className="min-h-screen bg-slate-50">

@@ -38,6 +38,7 @@ export default async function AdminPage() {
     { data: paymentMembers },
     { data: campaignPayments },
     { data: campaignPayouts },
+    { data: fundraiserPayouts },
     pendingRes,
     activeRes,
     donorsRes,
@@ -73,6 +74,11 @@ export default async function AdminPage() {
     admin
       .from("payment_campaign_payouts")
       .select("payment_campaign_id, amount, status"),
+    admin
+      .from("fundraiser_payouts")
+      .select("fundraiser_id, fee_amount, method, status")
+      .eq("status", "paid")
+      .eq("method", "connect"),
     admin
       .from("school_requests")
       .select("*", { count: "exact", head: true })
@@ -157,6 +163,13 @@ export default async function AdminPage() {
     }
   );
 
+  const fundraiserTransferFeesById: Record<string, number> = {};
+  for (const p of fundraiserPayouts ?? []) {
+    const id = p.fundraiser_id as string;
+    fundraiserTransferFeesById[id] =
+      (fundraiserTransferFeesById[id] ?? 0) + Number(p.fee_amount || 0);
+  }
+
   return (
     <AdminDashboard
       requests={(requests ?? []) as SchoolRequest[]}
@@ -169,6 +182,7 @@ export default async function AdminPage() {
       paymentRequests={(paymentRequests ?? []) as PaymentRequestRow[]}
       paymentAccounts={accountRows}
       paymentCampaigns={campaignRows}
+      fundraiserTransferFeesById={fundraiserTransferFeesById}
       summary={{
         openRequests: pendingRes.count ?? 0,
         activeFundraisers: activeRes.count ?? 0,

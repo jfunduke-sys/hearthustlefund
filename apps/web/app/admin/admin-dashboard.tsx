@@ -32,6 +32,7 @@ type Props = {
   paymentRequests?: PaymentRequestRow[];
   paymentAccounts?: AdminPaymentAccountRow[];
   paymentCampaigns?: AdminPaymentCampaignRow[];
+  fundraiserTransferFeesById?: Record<string, number>;
   summary: {
     openRequests: number;
     activeFundraisers: number;
@@ -52,6 +53,7 @@ export default function AdminDashboard({
   paymentRequests = [],
   paymentAccounts = [],
   paymentCampaigns = [],
+  fundraiserTransferFeesById = {},
   summary,
 }: Props) {
   const router = useRouter();
@@ -165,6 +167,7 @@ export default function AdminDashboard({
           paymentRequests={paymentRequests}
           paymentAccounts={paymentAccounts}
           paymentCampaigns={paymentCampaigns}
+          fundraiserTransferFeesById={fundraiserTransferFeesById}
         />
       </main>
     </div>

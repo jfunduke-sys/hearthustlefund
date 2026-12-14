@@ -1,17 +1,25 @@
 import type { Athlete, AthleteContact, Donation } from "@heart-and-hustle/shared";
 import { normalizeFeeModel, type FeeModel } from "@heart-and-hustle/shared";
 
-/** 90/10 split vs gross; Stripe fees from stored `stripe_fee_cents` only. */
+/**
+ * Fee-aware campaign revenue.
+ * - keep_100: org = allocations; H&H gross = EPF + Support; net = that − Stripe + Connect transfer fees kept.
+ * - split_90_10 (legacy): 90/10 of gross; net = 10% − Stripe + Connect transfer fees kept.
+ */
 export type RevenueSplitSnapshot = {
   feeModel: FeeModel;
+  /** Org payout basis (keep_100 allocations or 90% of gross). */
   programCut: number;
+  /** H&H gross before Stripe (EPF+Support or 10%). */
   hhCut: number;
   stripeFeesDollars: number;
-  /** Heart & Hustle platform share after Stripe processing fees. */
+  /** Electronic transfer fees withheld from Connect payouts (kept by H&H). */
+  electronicTransferFees: number;
+  /** Heart & Hustle platform share after Stripe processing (+ transfer fees kept). */
   netHhRevenue: number;
   /** Donations missing a stored Stripe fee (fees understated until resolved). */
   donationsWithUnknownFee: number;
-  /** keep_100 extras (0 for 90/10). */
+  /** keep_100 extras (0 / mirrored for 90/10). */
   statedDonations: number;
   electronicPaymentFees: number;
   epfDonorCovered: number;
@@ -23,16 +31,20 @@ export type RevenueSplitSnapshot = {
 };
 
 /**
- * Program 90% / H&H 10% of gross; Stripe fees summed from known
- * `stripe_fee_cents` on donation rows (same basis as SuperAdmin closed table).
- * For keep_100, programCut = org allocations; H&H = EPF residual + Support − Stripe.
+ * Program cut / H&H cut vs fee model; Stripe fees from known `stripe_fee_cents`.
+ * Optional `electronicTransferFeesDollars` are Connect fees withheld from org payouts.
  */
 export function computeRevenueSplitFromDonations(
   gross: number,
   donations: Donation[],
-  feeModelInput?: FeeModel | null
+  feeModelInput?: FeeModel | null,
+  electronicTransferFeesDollars = 0
 ): RevenueSplitSnapshot {
   const feeModel = normalizeFeeModel(feeModelInput);
+  const transferFees = Math.max(
+    0,
+    Number(electronicTransferFeesDollars) || 0
+  );
   let unknown = 0;
   let feeCents = 0;
   for (const d of donations) {
@@ -70,14 +82,15 @@ export function computeRevenueSplitFromDonations(
       else supportOff += 1;
       totalCharged += Number(d.total_charged_amount ?? d.amount) || 0;
     }
-    // H&H keeps EPF + Support; Stripe fees come out of that.
+    // H&H keeps EPF + Support + Connect transfer fees; Stripe card fees come out of EPF+Support.
     const hhGross = epf + support;
     return {
       feeModel,
       programCut: org,
       hhCut: hhGross,
       stripeFeesDollars,
-      netHhRevenue: hhGross - stripeFeesDollars,
+      electronicTransferFees: transferFees,
+      netHhRevenue: hhGross - stripeFeesDollars + transferFees,
       donationsWithUnknownFee: unknown,
       statedDonations: stated,
       electronicPaymentFees: epf,
@@ -97,7 +110,8 @@ export function computeRevenueSplitFromDonations(
     programCut,
     hhCut,
     stripeFeesDollars,
-    netHhRevenue: hhCut - stripeFeesDollars,
+    electronicTransferFees: transferFees,
+    netHhRevenue: hhCut - stripeFeesDollars + transferFees,
     donationsWithUnknownFee: unknown,
     statedDonations: gross,
     electronicPaymentFees: 0,

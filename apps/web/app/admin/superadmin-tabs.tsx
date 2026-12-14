@@ -16,6 +16,7 @@ import {
   formatDisplayDateTime,
   formatKickoffSetupPreference,
   formatFeeModelLabel,
+  normalizeFeeModel,
   schoolRequestLeadDisplayName,
 } from "@heart-and-hustle/shared";
 import {
@@ -112,6 +113,8 @@ type Props = {
   paymentRequests?: PaymentRequestRow[];
   paymentAccounts?: AdminPaymentAccountRow[];
   paymentCampaigns?: AdminPaymentCampaignRow[];
+  /** Paid Connect electronic transfer fees kept by H&H, keyed by fundraiser id. */
+  fundraiserTransferFeesById?: Record<string, number>;
 };
 
 type CodeModalPayload = {
@@ -150,6 +153,7 @@ export function SuperadminTabs({
   paymentRequests = [],
   paymentAccounts = [],
   paymentCampaigns = [],
+  fundraiserTransferFeesById = {},
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -784,10 +788,13 @@ export function SuperadminTabs({
             <CardHeader>
               <CardTitle>Closed fundraisers</CardTitle>
               <p className="text-sm text-slate-600">
-                Historical campaigns. Revenue columns use a 90% / 10% split of
-                gross donations; Stripe fees sum known stored fees per donation.
-                Donation counts, texts, conversion, and averages are on each
-                fundraiser&apos;s detail page.
+                Historical campaigns by fee model.{" "}
+                <strong className="font-medium">100% back</strong>: org net =
+                allocations; H&amp;H gross = Electronic Payment Fees + Support;
+                net = that − Stripe processing + Connect transfer fees kept.{" "}
+                <strong className="font-medium">Legacy 90/10</strong>: 90% org /
+                10% H&amp;H of gross. Donation counts and outreach metrics are on
+                each fundraiser&apos;s detail page.
               </p>
             </CardHeader>
             <CardContent className="space-y-4 overflow-x-auto">
@@ -797,30 +804,31 @@ export function SuperadminTabs({
                     <TableHead>School</TableHead>
                     <TableHead>Team</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Fee model</TableHead>
                     <TableHead>Closed</TableHead>
                     <TableHead>Participants</TableHead>
                     <TableHead className="text-right whitespace-normal leading-tight">
-                      <span className="block">Total gross</span>
+                      <span className="block">Campaign total</span>
                       <span className="block text-[10px] font-normal text-slate-500">
-                        of campaign
+                        Donor payments / gross
                       </span>
                     </TableHead>
                     <TableHead className="text-right whitespace-normal leading-tight">
-                      <span className="block">Program cut</span>
+                      <span className="block">Org net</span>
                       <span className="block text-[10px] font-normal text-slate-500">
-                        90% of gross
+                        Payout basis
                       </span>
                     </TableHead>
                     <TableHead className="text-right whitespace-normal leading-tight">
-                      <span className="block">H&amp;H cut</span>
+                      <span className="block">H&amp;H gross</span>
                       <span className="block text-[10px] font-normal text-slate-500">
-                        10% of gross
+                        EPF + Support or 10%
                       </span>
                     </TableHead>
                     <TableHead className="text-right whitespace-normal leading-tight">
-                      <span className="block">Net revenue</span>
+                      <span className="block">Net H&amp;H</span>
                       <span className="block text-[10px] font-normal text-slate-500">
-                        H&amp;H 10% − Stripe fees
+                        After Stripe (+ transfer fees)
                       </span>
                     </TableHead>
                     <TableHead />
@@ -830,7 +838,7 @@ export function SuperadminTabs({
                   {closedFundraisers.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={10}
+                        colSpan={11}
                         className="py-10 text-center text-slate-500"
                       >
                         No closed fundraisers yet.
@@ -845,11 +853,17 @@ export function SuperadminTabs({
                       contacts
                     );
                     const pack = byFundraiser.get(f.id);
+                    const feeModel = normalizeFeeModel(f.fee_model);
+                    const isKeep100 = feeModel === "keep_100";
                     const rev = computeRevenueSplitFromDonations(
                       a.grossRaised,
                       pack?.donations ?? [],
-                      f.fee_model
+                      f.fee_model,
+                      fundraiserTransferFeesById[f.id] ?? 0
                     );
+                    const campaignTotal = isKeep100
+                      ? rev.totalDonorPayments
+                      : a.grossRaised;
                     return (
                       <TableRow key={f.id}>
                         <TableCell className="font-medium">
@@ -857,21 +871,51 @@ export function SuperadminTabs({
                         </TableCell>
                         <TableCell>{f.team_name}</TableCell>
                         <TableCell>{fundraiserStatusBadge(f.status)}</TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={isKeep100 ? "approved" : "secondary"}
+                          >
+                            {formatFeeModelLabel(feeModel)}
+                          </Badge>
+                        </TableCell>
                         <TableCell className="whitespace-nowrap text-sm">
                           {f.closed_at
                             ? formatDisplayDateTime(f.closed_at)
                             : "—"}
                         </TableCell>
                         <TableCell>{a.participantCount}</TableCell>
-                        <TableCell>${a.grossRaised.toFixed(2)}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          ${campaignTotal.toFixed(2)}
+                          {isKeep100 ? (
+                            <span className="mt-0.5 block text-[10px] font-normal text-slate-500">
+                              Stated ${rev.statedDonations.toFixed(2)}
+                            </span>
+                          ) : null}
+                        </TableCell>
                         <TableCell className="text-right tabular-nums">
                           ${rev.programCut.toFixed(2)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
                           ${rev.hhCut.toFixed(2)}
+                          {isKeep100 ? (
+                            <span className="mt-0.5 block text-[10px] font-normal text-slate-500">
+                              EPF ${rev.electronicPaymentFees.toFixed(2)} · Tip $
+                              {rev.hhSupportTotal.toFixed(2)}
+                            </span>
+                          ) : (
+                            <span className="mt-0.5 block text-[10px] font-normal text-slate-500">
+                              10% of gross
+                            </span>
+                          )}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
                           ${rev.netHhRevenue.toFixed(2)}
+                          <span className="mt-0.5 block text-[10px] font-normal text-slate-500">
+                            Stripe −${rev.stripeFeesDollars.toFixed(2)}
+                            {rev.electronicTransferFees > 0
+                              ? ` · transfer +$${rev.electronicTransferFees.toFixed(2)}`
+                              : ""}
+                          </span>
                           {rev.donationsWithUnknownFee > 0 ? (
                             <span className="mt-0.5 block text-[10px] font-normal text-amber-800">
                               {rev.donationsWithUnknownFee} donation
@@ -893,9 +937,11 @@ export function SuperadminTabs({
                 </TableBody>
               </Table>
               <p className="text-xs text-slate-500">
-                Stripe fees in the table are only from donations that have{" "}
-                <span className="font-mono">stripe_fee_cents</span> saved; open
-                Detail to refresh fees from Stripe when configured.
+                Stripe fees use saved{" "}
+                <span className="font-mono">stripe_fee_cents</span> only; open
+                Detail to refresh from Stripe when needed. Transfer fees are
+                Connect electronic transfer amounts withheld from bank payouts
+                (check payouts have none).
               </p>
             </CardContent>
           </Card>
