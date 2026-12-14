@@ -7,8 +7,15 @@ import type {
   Donation,
   Fundraiser,
   FundraiserCode,
+  PaymentCampaignStatus,
   SchoolRequest,
 } from "@heart-and-hustle/shared";
+import { computePaymentCampaignBalance } from "@heart-and-hustle/shared";
+import type { PaymentRequestRow } from "./payment-requests-admin";
+import type {
+  AdminPaymentAccountRow,
+  AdminPaymentCampaignRow,
+} from "./payment-ops-admin";
 
 /** Always read live data; avoid cached empty lists after new school requests. */
 export const dynamic = "force-dynamic";
@@ -26,6 +33,11 @@ export default async function AdminPage() {
     { data: athletes },
     { data: contacts },
     { data: paymentRequests },
+    { data: paymentAccounts },
+    { data: paymentCampaigns },
+    { data: paymentMembers },
+    { data: campaignPayments },
+    { data: campaignPayouts },
     pendingRes,
     activeRes,
     donorsRes,
@@ -43,6 +55,25 @@ export default async function AdminPage() {
       )
       .order("created_at", { ascending: false }),
     admin
+      .from("payment_accounts")
+      .select(
+        "id, organization_name, program_name, status, stripe_connect_account_id, stripe_connect_payouts_enabled, created_at, owner_id"
+      )
+      .order("created_at", { ascending: false }),
+    admin
+      .from("payment_campaigns")
+      .select(
+        "id, payment_account_id, title, description, status, last_payout_amount, last_payout_at, created_at"
+      )
+      .order("created_at", { ascending: false }),
+    admin
+      .from("payment_account_members")
+      .select("payment_account_id, email, role, user_id"),
+    admin.from("program_payments").select("payment_campaign_id, amount"),
+    admin
+      .from("payment_campaign_payouts")
+      .select("payment_campaign_id, amount, status"),
+    admin
       .from("school_requests")
       .select("*", { count: "exact", head: true })
       .or("status.eq.pending,status.eq.paperwork_sent"),
@@ -59,6 +90,73 @@ export default async function AdminPage() {
   const totalRaised =
     donations?.reduce((s, d) => s + Number((d as Donation).amount), 0) ?? 0;
 
+  const memberCountByAccount: Record<string, number> = {};
+  const ownerEmailByAccount: Record<string, string | null> = {};
+  for (const m of paymentMembers ?? []) {
+    memberCountByAccount[m.payment_account_id] =
+      (memberCountByAccount[m.payment_account_id] ?? 0) + 1;
+    if (m.role === "owner") {
+      ownerEmailByAccount[m.payment_account_id] = m.email;
+    }
+  }
+
+  const accountRows: AdminPaymentAccountRow[] = (paymentAccounts ?? []).map(
+    (a) => ({
+      id: a.id,
+      organization_name: a.organization_name,
+      program_name: a.program_name,
+      status: a.status,
+      stripe_connect_account_id: a.stripe_connect_account_id,
+      stripe_connect_payouts_enabled: Boolean(a.stripe_connect_payouts_enabled),
+      created_at: a.created_at,
+      owner_email: ownerEmailByAccount[a.id] ?? null,
+      member_count: memberCountByAccount[a.id] ?? 0,
+    })
+  );
+
+  const accountById = new Map(
+    (paymentAccounts ?? []).map((a) => [a.id as string, a])
+  );
+  const collectedBy: Record<string, number[]> = {};
+  for (const p of campaignPayments ?? []) {
+    const id = p.payment_campaign_id as string | null;
+    if (!id) continue;
+    (collectedBy[id] ??= []).push(Number(p.amount));
+  }
+  const paidOutBy: Record<string, number[]> = {};
+  for (const p of campaignPayouts ?? []) {
+    if (p.status !== "paid") continue;
+    const id = p.payment_campaign_id as string;
+    (paidOutBy[id] ??= []).push(Number(p.amount));
+  }
+
+  const campaignRows: AdminPaymentCampaignRow[] = (paymentCampaigns ?? []).map(
+    (c) => {
+      const acct = accountById.get(c.payment_account_id);
+      const bal = computePaymentCampaignBalance({
+        collectedAmounts: collectedBy[c.id] ?? [],
+        paidOutAmounts: paidOutBy[c.id] ?? [],
+        lastPayoutAmount: c.last_payout_amount,
+        lastPayoutAt: c.last_payout_at,
+      });
+      return {
+        id: c.id,
+        payment_account_id: c.payment_account_id,
+        title: c.title,
+        description: c.description,
+        status: c.status as PaymentCampaignStatus,
+        last_payout_amount: c.last_payout_amount,
+        last_payout_at: c.last_payout_at,
+        created_at: c.created_at,
+        organization_name: acct?.organization_name ?? "—",
+        program_name: acct?.program_name ?? "—",
+        account_status: acct?.status ?? "—",
+        campaignTotal: bal.campaignTotal,
+        netBalance: bal.netBalance,
+      };
+    }
+  );
+
   return (
     <AdminDashboard
       requests={(requests ?? []) as SchoolRequest[]}
@@ -68,7 +166,9 @@ export default async function AdminPage() {
       donations={(donations ?? []) as Donation[]}
       athletes={(athletes ?? []) as Athlete[]}
       contacts={(contacts ?? []) as AthleteContact[]}
-      paymentRequests={(paymentRequests ?? []) as import("./payment-requests-admin").PaymentRequestRow[]}
+      paymentRequests={(paymentRequests ?? []) as PaymentRequestRow[]}
+      paymentAccounts={accountRows}
+      paymentCampaigns={campaignRows}
       summary={{
         openRequests: pendingRes.count ?? 0,
         activeFundraisers: activeRes.count ?? 0,

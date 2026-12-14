@@ -55,6 +55,11 @@ import {
   PaymentRequestsAdmin,
   type PaymentRequestRow,
 } from "./payment-requests-admin";
+import {
+  PaymentOpsAdmin,
+  type AdminPaymentAccountRow,
+  type AdminPaymentCampaignRow,
+} from "./payment-ops-admin";
 import { formatFundraiserLaunchEmailDraft } from "@/lib/organizer-launch-emails";
 
 function requestBadge(status: string) {
@@ -105,6 +110,8 @@ type Props = {
   athletes: Athlete[];
   contacts: AthleteContact[];
   paymentRequests?: PaymentRequestRow[];
+  paymentAccounts?: AdminPaymentAccountRow[];
+  paymentCampaigns?: AdminPaymentCampaignRow[];
 };
 
 type CodeModalPayload = {
@@ -141,6 +148,8 @@ export function SuperadminTabs({
   athletes,
   contacts,
   paymentRequests = [],
+  paymentAccounts = [],
+  paymentCampaigns = [],
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -291,8 +300,12 @@ export function SuperadminTabs({
           <FundraisingServicesAgreementAdminPanel />
         </TabsContent>
 
-        <TabsContent value="payment-requests" className="mt-6">
+        <TabsContent value="payment-requests" className="mt-6 space-y-10">
           <PaymentRequestsAdmin requests={paymentRequests} />
+          <PaymentOpsAdmin
+            accounts={paymentAccounts}
+            campaigns={paymentCampaigns}
+          />
         </TabsContent>
 
         <TabsContent value="open-requests" className="mt-6">
