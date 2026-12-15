@@ -179,3 +179,62 @@ export function formatPaymentLaunchEmailDraft(
   const { subject, text } = buildPaymentLaunchEmail(input);
   return `Subject: ${subject}\n\n${text}`;
 }
+
+export type PaymentCampaignCoOrganizerInviteEmailInput = {
+  inviteeEmail: string;
+  /** Absolute accept-invite URL. */
+  inviteUrl: string;
+  /** Path only, e.g. /org/join/TOKEN — used for login ?next= */
+  invitePath: string;
+  campaignTitle: string;
+  organizationName: string;
+  programName?: string | null;
+  invitedByEmail?: string | null;
+};
+
+/** Email sent when an account admin shares a payment campaign with a coach/teacher/staff. */
+export function buildPaymentCampaignCoOrganizerInviteEmail(
+  input: PaymentCampaignCoOrganizerInviteEmailInput
+): { subject: string; text: string } {
+  const webBase = appBaseUrl();
+  const loginUrl = `${webBase}/coach/login?next=${encodeURIComponent(
+    input.invitePath
+  )}`;
+  const programLine = input.programName?.trim()
+    ? `Program: ${input.programName.trim()}\n`
+    : "";
+  const invitedByLine = input.invitedByEmail?.trim()
+    ? `Invited by: ${input.invitedByEmail.trim()}\n`
+    : "";
+
+  const subject = `${APP_NAME} — you're invited as a co-organizer (${input.campaignTitle})`;
+  const text = `Hello,
+
+You've been invited to help collect payments for a campaign on Heart & Hustle.
+
+Organization: ${input.organizationName}
+${programLine}Campaign: ${input.campaignTitle}
+${invitedByLine}
+This is for invoices, dues, and payment requests — not charitable fundraising. You will only have access to this campaign (not every campaign on the account).
+
+What to do next
+
+1) Use this email address
+Sign in with the same email this invite was sent to: ${input.inviteeEmail}
+
+2) Accept the invite
+${input.inviteUrl}
+If you're not signed in yet, open Organizer login first:
+${loginUrl}
+Then open the invite link above and choose Accept invite.
+
+3) Create pay links
+On the payments dashboard, open this campaign and create payment links / QR flyers for parents or payers.
+
+You cannot set up bank transfer, request payouts, or close campaigns — only the account admin can do those.
+
+${supportContactBlock()}
+`;
+
+  return { subject, text };
+}

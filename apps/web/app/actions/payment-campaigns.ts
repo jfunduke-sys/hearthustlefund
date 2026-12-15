@@ -13,6 +13,42 @@ import {
   type PayoutMethod,
 } from "@heart-and-hustle/shared";
 import { getPaymentMembership } from "@/app/actions/payment-accounts";
+import { buildPaymentCampaignCoOrganizerInviteEmail } from "@/lib/organizer-launch-emails";
+import { sendTransactionalEmail } from "@/lib/send-transactional-email";
+
+function appBaseUrl() {
+  return (
+    process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") ||
+    "https://www.hearthustlefund.com"
+  );
+}
+
+async function sendCampaignCoOrganizerInviteEmail(input: {
+  token: string;
+  inviteeEmail: string;
+  campaignTitle: string;
+  organizationName: string;
+  programName?: string | null;
+  invitedByEmail?: string | null;
+}) {
+  const invitePath = `/org/join/${encodeURIComponent(input.token)}`;
+  const inviteUrl = `${appBaseUrl()}${invitePath}`;
+  const mail = buildPaymentCampaignCoOrganizerInviteEmail({
+    inviteeEmail: input.inviteeEmail,
+    inviteUrl,
+    invitePath,
+    campaignTitle: input.campaignTitle,
+    organizationName: input.organizationName,
+    programName: input.programName,
+    invitedByEmail: input.invitedByEmail,
+  });
+  const result = await sendTransactionalEmail({
+    to: input.inviteeEmail,
+    subject: mail.subject,
+    text: mail.text,
+  });
+  return { inviteUrl, emailResult: result };
+}
 
 function parseOptionalYmd(raw: string | null | undefined): string | null {
   const s = String(raw ?? "").trim();
@@ -89,6 +125,10 @@ export async function createPaymentCampaign(input: {
   if (error || !data) throw new Error(error?.message ?? "Could not create campaign.");
 
   let inviteToken: string | null = null;
+  let inviteUrl: string | null = null;
+  let emailSent = false;
+  let emailError: string | null = null;
+  let emailSkipped = false;
   if (coEmail) {
     const { data: invite, error: invErr } = await admin
       .from("payment_campaign_invites")
@@ -107,10 +147,35 @@ export async function createPaymentCampaign(input: {
       );
     }
     inviteToken = invite.token as string;
+    const { data: account } = await admin
+      .from("payment_accounts")
+      .select("organization_name, program_name")
+      .eq("id", input.paymentAccountId)
+      .maybeSingle();
+    const sent = await sendCampaignCoOrganizerInviteEmail({
+      token: inviteToken,
+      inviteeEmail: coEmail,
+      campaignTitle: title,
+      organizationName:
+        (account?.organization_name as string | undefined) || "Your organization",
+      programName: (account?.program_name as string | null | undefined) ?? null,
+      invitedByEmail: user.email ?? null,
+    });
+    inviteUrl = sent.inviteUrl;
+    emailSent = sent.emailResult.ok;
+    emailSkipped = Boolean(sent.emailResult.skipped);
+    emailError = sent.emailResult.ok ? null : sent.emailResult.error;
   }
 
   // Client refreshes after create to avoid nested revalidate digests.
-  return { id: data.id as string, inviteToken };
+  return {
+    id: data.id as string,
+    inviteToken,
+    inviteUrl,
+    emailSent,
+    emailError,
+    emailSkipped,
+  };
 }
 
 /** Update campaign name, description, or optional dates (account admin only). */
@@ -169,11 +234,17 @@ export async function invitePaymentCampaignCoOrganizer(input: {
   const admin = createAdminClient();
   const { data: campaign } = await admin
     .from("payment_campaigns")
-    .select("id")
+    .select("id, title")
     .eq("id", input.campaignId)
     .eq("payment_account_id", input.paymentAccountId)
     .maybeSingle();
   if (!campaign) throw new Error("Campaign not found.");
+
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select("organization_name, program_name")
+    .eq("id", input.paymentAccountId)
+    .maybeSingle();
 
   const { data: invite, error } = await admin
     .from("payment_campaign_invites")
@@ -186,8 +257,32 @@ export async function invitePaymentCampaignCoOrganizer(input: {
     .select("token")
     .single();
   if (error || !invite) throw new Error(error?.message ?? "Could not invite.");
-  revalidate();
-  return { token: invite.token as string };
+
+  const token = invite.token as string;
+  const sent = await sendCampaignCoOrganizerInviteEmail({
+    token,
+    inviteeEmail: email,
+    campaignTitle: (campaign.title as string) || "Payment campaign",
+    organizationName:
+      (account?.organization_name as string | undefined) || "Your organization",
+    programName: (account?.program_name as string | null | undefined) ?? null,
+    invitedByEmail: user.email ?? null,
+  });
+
+  if (!sent.emailResult.ok && !sent.emailResult.skipped) {
+    throw new Error(
+      `Invite was created, but the email could not be sent: ${sent.emailResult.error}. Share this link instead: ${sent.inviteUrl}`
+    );
+  }
+
+  // Client refreshes after invite to avoid nested revalidate digests.
+  return {
+    token,
+    inviteUrl: sent.inviteUrl,
+    emailSent: sent.emailResult.ok,
+    emailSkipped: Boolean(sent.emailResult.skipped),
+    emailError: sent.emailResult.ok ? null : sent.emailResult.error,
+  };
 }
 
 /** Auto-close open campaigns whose optional end date has passed (Central). */

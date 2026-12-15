@@ -528,8 +528,9 @@ export default function OrgPaymentsClient({
               <div className="mt-4 space-y-3 border-t pt-4">
                 <h3 className="text-sm font-semibold">Share with a co-organizer</h3>
                 <p className="text-xs text-slate-600">
-                  Account admin is always a co-organizer. Invite a coach,
-                  teacher, or staff for this campaign only.
+                  Account admin is always a co-organizer. Enter a coach,
+                  teacher, or staff email and we&apos;ll email them an invite
+                  with instructions for this campaign only.
                 </p>
                 {(selected.coOrganizers.length > 0 ||
                   selected.pendingInvites.length > 0) && (
@@ -558,21 +559,31 @@ export default function OrgPaymentsClient({
                     disabled={pending}
                     onClick={() =>
                       run(async () => {
+                        const email = shareEmail.trim();
+                        if (!email) {
+                          throw new Error("Enter an email to send the invite.");
+                        }
                         const res = await invitePaymentCampaignCoOrganizer({
                           paymentAccountId,
                           campaignId: selected.id,
-                          email: shareEmail,
+                          email,
                         });
-                        const url = `${appBase}/org/join/${encodeURIComponent(res.token)}`;
                         await navigator.clipboard
-                          .writeText(url)
+                          .writeText(res.inviteUrl)
                           .catch(() => undefined);
                         setShareEmail("");
-                        return `Invite link copied: ${url}`;
+                        router.refresh();
+                        if (res.emailSent) {
+                          return `Invite emailed to ${email}. Link also copied.`;
+                        }
+                        if (res.emailSkipped) {
+                          return `Invite created (email not configured on server). Link copied: ${res.inviteUrl}`;
+                        }
+                        return `Invite created. Link copied: ${res.inviteUrl}`;
                       })
                     }
                   >
-                    Copy invite link
+                    Send invite email
                   </Button>
                 </div>
               </div>
@@ -830,12 +841,19 @@ export default function OrgPaymentsClient({
                     setNewEndDate("");
                     setNewCoEmail("");
                     router.refresh();
-                    if (res.inviteToken) {
-                      const url = `${appBase}/org/join/${encodeURIComponent(res.inviteToken)}`;
+                    if (res.inviteUrl) {
                       await navigator.clipboard
-                        .writeText(url)
+                        .writeText(res.inviteUrl)
                         .catch(() => undefined);
-                      return `Campaign created. Co-organizer invite copied: ${url}`;
+                      if (res.emailSent) {
+                        return "Campaign created. Co-organizer invite emailed (link also copied).";
+                      }
+                      if (res.emailSkipped) {
+                        return `Campaign created. Invite email not configured on server — link copied: ${res.inviteUrl}`;
+                      }
+                      return `Campaign created. Invite link copied: ${res.inviteUrl}${
+                        res.emailError ? ` (email: ${res.emailError})` : ""
+                      }`;
                     }
                     return "Campaign created. Click it under Current Campaigns to open.";
                   })
@@ -889,7 +907,7 @@ export default function OrgPaymentsClient({
               />
               <p className="mt-1 text-xs text-slate-500">
                 They only get access to this campaign — not your whole payment
-                account. Invite link is copied when you create.
+                account. We email them invite instructions when you create.
               </p>
             </div>
           </section>
