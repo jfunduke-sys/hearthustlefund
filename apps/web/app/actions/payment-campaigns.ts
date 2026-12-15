@@ -184,7 +184,8 @@ export async function createPaymentCampaign(input: {
     });
     inviteUrl = sent.inviteUrl;
     emailSent = sent.emailResult.ok;
-    emailSkipped = Boolean(sent.emailResult.skipped);
+    emailSkipped =
+      !sent.emailResult.ok && Boolean(sent.emailResult.skipped);
     emailError = sent.emailResult.ok ? null : sent.emailResult.error;
   }
 
@@ -346,7 +347,8 @@ export async function invitePaymentCampaignCoOrganizer(input: {
     token,
     inviteUrl: sent.inviteUrl,
     emailSent: sent.emailResult.ok,
-    emailSkipped: Boolean(sent.emailResult.skipped),
+    emailSkipped:
+      !sent.emailResult.ok && Boolean(sent.emailResult.skipped),
     emailError: sent.emailResult.ok ? null : sent.emailResult.error,
   };
 }

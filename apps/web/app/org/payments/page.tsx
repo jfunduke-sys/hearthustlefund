@@ -67,23 +67,39 @@ export default async function OrgPaymentsPage({
 
   const role = first.role as PaymentAccountMemberRole;
 
-  const campaignSelectWithLogo =
-    "id, title, description, status, start_date, end_date, logo_url, last_payout_amount, last_payout_at, closed_at, created_at";
-  const campaignSelectFallback =
-    "id, title, description, status, start_date, end_date, last_payout_amount, last_payout_at, closed_at, created_at";
-  let campaignQuery = await admin
+  type CampaignDbRow = {
+    id: string;
+    title: string;
+    description: string | null;
+    status: string;
+    start_date: string | null;
+    end_date: string | null;
+    logo_url?: string | null;
+    last_payout_amount: number | null;
+    last_payout_at: string | null;
+    closed_at: string | null;
+    created_at: string;
+  };
+  const withLogo = await admin
     .from("payment_campaigns")
-    .select(campaignSelectWithLogo)
+    .select(
+      "id, title, description, status, start_date, end_date, logo_url, last_payout_amount, last_payout_at, closed_at, created_at"
+    )
     .eq("payment_account_id", account.id)
     .order("created_at", { ascending: false });
-  if (campaignQuery.error?.message?.includes("logo_url")) {
-    campaignQuery = await admin
+  let campaignRows: CampaignDbRow[] | null = (withLogo.data as CampaignDbRow[] | null) ?? null;
+  if (withLogo.error?.message?.includes("logo_url")) {
+    const fallback = await admin
       .from("payment_campaigns")
-      .select(campaignSelectFallback)
+      .select(
+        "id, title, description, status, start_date, end_date, last_payout_amount, last_payout_at, closed_at, created_at"
+      )
       .eq("payment_account_id", account.id)
       .order("created_at", { ascending: false });
+    campaignRows = (fallback.data as CampaignDbRow[] | null) ?? null;
+  } else if (withLogo.error) {
+    throw new Error(withLogo.error.message);
   }
-  const campaignRows = campaignQuery.data;
 
   // Account admin sees every campaign. Co-organizers only see campaigns they were invited to.
   let visibleCampaignRows = campaignRows ?? [];
