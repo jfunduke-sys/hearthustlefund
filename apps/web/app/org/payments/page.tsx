@@ -7,8 +7,6 @@ import {
   computePaymentCampaignBalance,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
-  type ProgramBillKind,
-  type ProgramBillStatus,
 } from "@heart-and-hustle/shared";
 import OrgPaymentsClient from "./org-payments-client";
 import {
@@ -26,6 +24,11 @@ export default async function OrgPaymentsPage({
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/coach/login?next=/org/payments");
+
+  // Legacy deep link ?c= → dedicated campaign page
+  if (searchParams?.c) {
+    redirect(`/org/payments/c/${encodeURIComponent(searchParams.c)}`);
+  }
 
   const admin = createAdminClient();
   const { data: memberships } = await admin
@@ -222,106 +225,23 @@ export default async function OrgPaymentsPage({
     (collectedBy[id] ??= []).push(Number(p.amount));
   }
 
-  type ParticipantRow = {
-    id: string;
-    payment_campaign_id: string;
-    full_name: string;
-    program_bill_id: string | null;
-    created_at: string;
-  };
-  let participantRows: ParticipantRow[] = [];
-  if (campaignIds.length > 0) {
-    const partRes = await admin
-      .from("payment_campaign_participants")
-      .select("id, payment_campaign_id, full_name, program_bill_id, created_at")
-      .in("payment_campaign_id", campaignIds)
-      .order("created_at", { ascending: true });
-    if (!partRes.error) {
-      participantRows = (partRes.data as ParticipantRow[] | null) ?? [];
-    }
-  }
-  const paidByParticipant: Record<string, number> = {};
-  for (const p of paymentRows) {
-    const pid = p.payment_campaign_participant_id;
-    if (!pid) continue;
-    paidByParticipant[pid] =
-      (paidByParticipant[pid] ?? 0) + Number(p.amount);
-  }
-  const participantsByCampaign: Record<
-    string,
-    { id: string; fullName: string; paid: number; billToken: string | null }[]
-  > = {};
-  const billTokenById: Record<string, string> = {};
-  // filled after bills load below
   const paidOutBy: Record<string, number[]> = {};
   for (const p of allPayouts ?? []) {
     const id = p.payment_campaign_id as string;
     (paidOutBy[id] ??= []).push(Number(p.amount));
   }
 
-  type BillDbRow = {
-    id: string;
-    payment_campaign_id: string | null;
-    kind: string;
-    status: string;
-    title: string;
-    payer_name: string | null;
-    student_name?: string | null;
-    unique_link_token: string;
-    created_at: string;
-  };
-  let billRows: BillDbRow[] = [];
-  {
-    const withStudent = await admin
-      .from("program_bills")
-      .select(
-        "id, payment_campaign_id, kind, status, title, payer_name, student_name, unique_link_token, created_at"
-      )
-      .eq("payment_account_id", account.id)
-      .order("created_at", { ascending: false });
-    if (!withStudent.error) {
-      billRows = (withStudent.data as BillDbRow[] | null) ?? [];
-    } else {
-      const basic = await admin
-        .from("program_bills")
-        .select(
-          "id, payment_campaign_id, kind, status, title, payer_name, unique_link_token, created_at"
-        )
-        .eq("payment_account_id", account.id)
-        .order("created_at", { ascending: false });
-      if (basic.error) throw new Error(basic.error.message);
-      billRows = (basic.data as BillDbRow[] | null) ?? [];
-    }
-  }
+  const { data: billRows } = await admin
+    .from("program_bills")
+    .select("id, payment_campaign_id, status, unique_link_token, created_at")
+    .eq("payment_account_id", account.id)
+    .order("created_at", { ascending: false });
   const visibleCampaignIdSet = new Set(campaignIds);
-  const bills = billRows.filter(
-    (b) =>
-      role === "owner" ||
-      (b.payment_campaign_id &&
-        visibleCampaignIdSet.has(b.payment_campaign_id as string))
-  );
-
-  for (const b of bills) {
-    if (b.unique_link_token) {
-      billTokenById[b.id as string] = b.unique_link_token as string;
-    }
-  }
-  for (const p of participantRows) {
-    if (!visibleCampaignIdSet.has(p.payment_campaign_id)) continue;
-    (participantsByCampaign[p.payment_campaign_id] ??= []).push({
-      id: p.id,
-      fullName: p.full_name,
-      paid: paidByParticipant[p.id] ?? 0,
-      billToken: p.program_bill_id
-        ? billTokenById[p.program_bill_id] ?? null
-        : null,
-    });
-  }
-
   const latestPayLinkByCampaign: Record<string, string> = {};
-  for (const b of bills) {
+  for (const b of billRows ?? []) {
     const campId = b.payment_campaign_id as string | null;
-    if (!campId || latestPayLinkByCampaign[campId]) continue;
+    if (!campId || !visibleCampaignIdSet.has(campId)) continue;
+    if (latestPayLinkByCampaign[campId]) continue;
     if (b.status === "cancelled") continue;
     if (b.unique_link_token) {
       latestPayLinkByCampaign[campId] = b.unique_link_token as string;
@@ -347,40 +267,12 @@ export default async function OrgPaymentsPage({
       lastPayoutAmount: bal.lastPayoutAmount,
       lastPayoutAt: bal.lastPayoutAt,
       closedAt: c.closed_at as string | null,
-      logoUrl: c.logo_url ?? null,
-      payerCoversEpf: c.payer_covers_epf !== false,
       joinCode: (c.join_code as string | null | undefined) ?? null,
       coOrganizers: coOrgsByCampaign[c.id] ?? [],
       pendingInvites: pendingByCampaign[c.id] ?? [],
       latestPayLinkToken: latestPayLinkByCampaign[c.id] ?? null,
-      participants: participantsByCampaign[c.id] ?? [],
     };
   });
-  const billIds = bills.map((b) => b.id);
-  const { data: lines } =
-    billIds.length > 0
-      ? await admin
-          .from("program_bill_lines")
-          .select("bill_id, quantity, unit_amount")
-          .in("bill_id", billIds)
-      : { data: [] };
-  const { data: billPayments } =
-    billIds.length > 0
-      ? await admin
-          .from("program_payments")
-          .select("bill_id, amount")
-          .in("bill_id", billIds)
-      : { data: [] };
-
-  const dueBy: Record<string, number> = {};
-  for (const l of lines ?? []) {
-    dueBy[l.bill_id] =
-      (dueBy[l.bill_id] ?? 0) + Number(l.quantity) * Number(l.unit_amount);
-  }
-  const paidBy: Record<string, number> = {};
-  for (const p of billPayments ?? []) {
-    paidBy[p.bill_id] = (paidBy[p.bill_id] ?? 0) + Number(p.amount);
-  }
 
   const base = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "";
 
@@ -392,24 +284,7 @@ export default async function OrgPaymentsPage({
       appBase={base}
       brand={BRAND.name}
       role={role}
-      initialCampaignId={
-        searchParams?.c && campaigns.some((c) => c.id === searchParams.c)
-          ? searchParams.c
-          : null
-      }
       campaigns={campaigns}
-      bills={bills.map((b) => ({
-        id: b.id,
-        payment_campaign_id: b.payment_campaign_id,
-        kind: b.kind as ProgramBillKind,
-        status: b.status as ProgramBillStatus,
-        title: b.title,
-        payer_name: b.payer_name,
-        student_name: b.student_name ?? null,
-        unique_link_token: b.unique_link_token,
-        due: dueBy[b.id] ?? 0,
-        paid: paidBy[b.id] ?? 0,
-      }))}
       connect={{
         accountId: account.stripe_connect_account_id ?? null,
         payoutsEnabled: Boolean(account.stripe_connect_payouts_enabled),
