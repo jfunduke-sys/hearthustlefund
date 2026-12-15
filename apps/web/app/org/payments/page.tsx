@@ -7,6 +7,8 @@ import {
   computePaymentCampaignBalance,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
+  type ProgramBillKind,
+  type ProgramBillStatus,
 } from "@heart-and-hustle/shared";
 import OrgPaymentsClient from "./org-payments-client";
 import {
@@ -76,12 +78,15 @@ export default async function OrgPaymentsPage({
     end_date: string | null;
     logo_url?: string | null;
     payer_covers_epf?: boolean | null;
+    join_code?: string | null;
     last_payout_amount: number | null;
     last_payout_at: string | null;
     closed_at: string | null;
     created_at: string;
   };
   const fullSelect =
+    "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, created_at";
+  const midSelect =
     "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, last_payout_amount, last_payout_at, closed_at, created_at";
   const baseSelect =
     "id, title, description, status, start_date, end_date, last_payout_amount, last_payout_at, closed_at, created_at";
@@ -94,6 +99,28 @@ export default async function OrgPaymentsPage({
       .order("created_at", { ascending: false });
     if (!full.error) {
       campaignRows = (full.data as CampaignDbRow[] | null) ?? null;
+    } else if (full.error.message.includes("join_code")) {
+      const mid = await admin
+        .from("payment_campaigns")
+        .select(midSelect)
+        .eq("payment_account_id", account.id)
+        .order("created_at", { ascending: false });
+      if (!mid.error) {
+        campaignRows = (mid.data as CampaignDbRow[] | null) ?? null;
+      } else if (
+        mid.error.message.includes("logo_url") ||
+        mid.error.message.includes("payer_covers_epf")
+      ) {
+        const fallback = await admin
+          .from("payment_campaigns")
+          .select(baseSelect)
+          .eq("payment_account_id", account.id)
+          .order("created_at", { ascending: false });
+        if (fallback.error) throw new Error(fallback.error.message);
+        campaignRows = (fallback.data as CampaignDbRow[] | null) ?? null;
+      } else {
+        throw new Error(mid.error.message);
+      }
     } else if (
       full.error.message.includes("logo_url") ||
       full.error.message.includes("payer_covers_epf")
@@ -155,13 +182,30 @@ export default async function OrgPaymentsPage({
     const id = inv.payment_campaign_id as string;
     (pendingByCampaign[id] ??= []).push({ email: inv.email as string });
   }
-  const { data: allPayments } =
-    campaignIds.length > 0
-      ? await admin
-          .from("program_payments")
-          .select("payment_campaign_id, amount")
-          .in("payment_campaign_id", campaignIds)
-      : { data: [] };
+  type PaymentRow = {
+    payment_campaign_id: string | null;
+    amount: number;
+    payment_campaign_participant_id?: string | null;
+    student_name?: string | null;
+  };
+  let paymentRows: PaymentRow[] = [];
+  if (campaignIds.length > 0) {
+    const withPart = await admin
+      .from("program_payments")
+      .select(
+        "payment_campaign_id, amount, payment_campaign_participant_id, student_name"
+      )
+      .in("payment_campaign_id", campaignIds);
+    if (!withPart.error) {
+      paymentRows = (withPart.data as PaymentRow[] | null) ?? [];
+    } else {
+      const basic = await admin
+        .from("program_payments")
+        .select("payment_campaign_id, amount")
+        .in("payment_campaign_id", campaignIds);
+      paymentRows = (basic.data as PaymentRow[] | null) ?? [];
+    }
+  }
   const { data: allPayouts } =
     campaignIds.length > 0
       ? await admin
@@ -172,31 +216,107 @@ export default async function OrgPaymentsPage({
       : { data: [] };
 
   const collectedBy: Record<string, number[]> = {};
-  for (const p of allPayments ?? []) {
+  for (const p of paymentRows) {
     const id = p.payment_campaign_id as string;
     if (!id) continue;
     (collectedBy[id] ??= []).push(Number(p.amount));
   }
+
+  type ParticipantRow = {
+    id: string;
+    payment_campaign_id: string;
+    full_name: string;
+    program_bill_id: string | null;
+    created_at: string;
+  };
+  let participantRows: ParticipantRow[] = [];
+  if (campaignIds.length > 0) {
+    const partRes = await admin
+      .from("payment_campaign_participants")
+      .select("id, payment_campaign_id, full_name, program_bill_id, created_at")
+      .in("payment_campaign_id", campaignIds)
+      .order("created_at", { ascending: true });
+    if (!partRes.error) {
+      participantRows = (partRes.data as ParticipantRow[] | null) ?? [];
+    }
+  }
+  const paidByParticipant: Record<string, number> = {};
+  for (const p of paymentRows) {
+    const pid = p.payment_campaign_participant_id;
+    if (!pid) continue;
+    paidByParticipant[pid] =
+      (paidByParticipant[pid] ?? 0) + Number(p.amount);
+  }
+  const participantsByCampaign: Record<
+    string,
+    { id: string; fullName: string; paid: number; billToken: string | null }[]
+  > = {};
+  const billTokenById: Record<string, string> = {};
+  // filled after bills load below
   const paidOutBy: Record<string, number[]> = {};
   for (const p of allPayouts ?? []) {
     const id = p.payment_campaign_id as string;
     (paidOutBy[id] ??= []).push(Number(p.amount));
   }
 
-  const { data: billRows } = await admin
-    .from("program_bills")
-    .select(
-      "id, payment_campaign_id, kind, status, title, payer_name, unique_link_token, created_at"
-    )
-    .eq("payment_account_id", account.id)
-    .order("created_at", { ascending: false });
+  type BillDbRow = {
+    id: string;
+    payment_campaign_id: string | null;
+    kind: string;
+    status: string;
+    title: string;
+    payer_name: string | null;
+    student_name?: string | null;
+    unique_link_token: string;
+    created_at: string;
+  };
+  let billRows: BillDbRow[] = [];
+  {
+    const withStudent = await admin
+      .from("program_bills")
+      .select(
+        "id, payment_campaign_id, kind, status, title, payer_name, student_name, unique_link_token, created_at"
+      )
+      .eq("payment_account_id", account.id)
+      .order("created_at", { ascending: false });
+    if (!withStudent.error) {
+      billRows = (withStudent.data as BillDbRow[] | null) ?? [];
+    } else {
+      const basic = await admin
+        .from("program_bills")
+        .select(
+          "id, payment_campaign_id, kind, status, title, payer_name, unique_link_token, created_at"
+        )
+        .eq("payment_account_id", account.id)
+        .order("created_at", { ascending: false });
+      if (basic.error) throw new Error(basic.error.message);
+      billRows = (basic.data as BillDbRow[] | null) ?? [];
+    }
+  }
   const visibleCampaignIdSet = new Set(campaignIds);
-  const bills = (billRows ?? []).filter(
+  const bills = billRows.filter(
     (b) =>
       role === "owner" ||
       (b.payment_campaign_id &&
         visibleCampaignIdSet.has(b.payment_campaign_id as string))
   );
+
+  for (const b of bills) {
+    if (b.unique_link_token) {
+      billTokenById[b.id as string] = b.unique_link_token as string;
+    }
+  }
+  for (const p of participantRows) {
+    if (!visibleCampaignIdSet.has(p.payment_campaign_id)) continue;
+    (participantsByCampaign[p.payment_campaign_id] ??= []).push({
+      id: p.id,
+      fullName: p.full_name,
+      paid: paidByParticipant[p.id] ?? 0,
+      billToken: p.program_bill_id
+        ? billTokenById[p.program_bill_id] ?? null
+        : null,
+    });
+  }
 
   const latestPayLinkByCampaign: Record<string, string> = {};
   for (const b of bills) {
@@ -229,9 +349,11 @@ export default async function OrgPaymentsPage({
       closedAt: c.closed_at as string | null,
       logoUrl: c.logo_url ?? null,
       payerCoversEpf: c.payer_covers_epf !== false,
+      joinCode: (c.join_code as string | null | undefined) ?? null,
       coOrganizers: coOrgsByCampaign[c.id] ?? [],
       pendingInvites: pendingByCampaign[c.id] ?? [],
       latestPayLinkToken: latestPayLinkByCampaign[c.id] ?? null,
+      participants: participantsByCampaign[c.id] ?? [],
     };
   });
   const billIds = bills.map((b) => b.id);
@@ -279,10 +401,11 @@ export default async function OrgPaymentsPage({
       bills={bills.map((b) => ({
         id: b.id,
         payment_campaign_id: b.payment_campaign_id,
-        kind: b.kind,
-        status: b.status,
+        kind: b.kind as ProgramBillKind,
+        status: b.status as ProgramBillStatus,
         title: b.title,
         payer_name: b.payer_name,
+        student_name: b.student_name ?? null,
         unique_link_token: b.unique_link_token,
         due: dueBy[b.id] ?? 0,
         paid: paidBy[b.id] ?? 0,

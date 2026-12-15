@@ -35,12 +35,18 @@ type Props = {
     payerName: string | null;
     payerEmail: string | null;
     dueDate: string | null;
+    studentName: string | null;
   };
   schoolName: string;
   teamName: string;
   logoUrl?: string | null;
   /** Campaign setting: true = fee on top (default); false = deduct from amount. */
   payerCoversEpf?: boolean;
+  /** Payment-account bills collect student name; fundraiser bills do not. */
+  collectStudentName?: boolean;
+  /** Prefill / lock student name when this is a participant pay link. */
+  studentNamePrefill?: string | null;
+  studentNameLocked?: boolean;
   lines: { description: string; quantity: number; unit_amount: number }[];
   stated: number;
   paid: number;
@@ -53,6 +59,9 @@ export default function PayForm({
   teamName,
   logoUrl,
   payerCoversEpf = true,
+  collectStudentName = false,
+  studentNamePrefill = null,
+  studentNameLocked = false,
   lines,
   stated,
   paid,
@@ -67,6 +76,9 @@ export default function PayForm({
   const [payerName, setPayerName] = useState(bill.payerName ?? "");
   const [payerEmail, setPayerEmail] = useState(bill.payerEmail ?? "");
   const [payerPhone, setPayerPhone] = useState("");
+  const [studentName, setStudentName] = useState(
+    studentNamePrefill ?? bill.studentName ?? ""
+  );
   const [paymentMethod, setPaymentMethod] =
     useState<CheckoutPaymentMethod>("card");
   const [loading, setLoading] = useState(false);
@@ -92,6 +104,10 @@ export default function PayForm({
       setError("Enter your name.");
       return;
     }
+    if (collectStudentName && !studentName.trim()) {
+      setError("Enter the student name.");
+      return;
+    }
     const digits = normalizePhoneDigits(payerPhone);
     if (payerPhone.trim() && digits.length < 10) {
       setError("Enter a valid 10-digit U.S. mobile number or leave phone blank.");
@@ -114,6 +130,7 @@ export default function PayForm({
           payer_name: payerName.trim(),
           payer_email: payerEmail.trim() || null,
           payer_phone: digits.length >= 10 ? digits : null,
+          student_name: collectStudentName ? studentName.trim() : null,
         }),
       });
       const body = await res.json().catch(() => ({}));
@@ -195,6 +212,28 @@ export default function PayForm({
           </p>
         ) : (
           <div className="space-y-4 rounded-xl border bg-white p-5">
+            {collectStudentName ? (
+              <div>
+                <Label htmlFor="studentName">Student name</Label>
+                <Input
+                  id="studentName"
+                  value={studentName}
+                  onChange={(e) => setStudentName(e.target.value)}
+                  className="mt-1"
+                  readOnly={studentNameLocked}
+                  aria-readonly={studentNameLocked || undefined}
+                />
+                {studentNameLocked ? (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Prefilled from this student&apos;s pay link.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Who this payment is for (helps the organizer match payments).
+                  </p>
+                )}
+              </div>
+            ) : null}
             <div>
               <Label htmlFor="payerName">Your name</Label>
               <Input

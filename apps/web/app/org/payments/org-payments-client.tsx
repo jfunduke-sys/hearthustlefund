@@ -22,6 +22,7 @@ import { cancelProgramBill, createProgramBill } from "@/app/actions/program-bill
 import {
   closePaymentCampaign,
   createPaymentCampaign,
+  ensurePaymentCampaignHasJoinCode,
   invitePaymentCampaignCoOrganizer,
   reopenPaymentCampaign,
   requestCampaignPayout,
@@ -55,9 +56,16 @@ type CampaignRow = {
   logoUrl: string | null;
   /** When true (default), EPF is added on top at checkout. */
   payerCoversEpf: boolean;
+  joinCode: string | null;
   coOrganizers: { email: string | null }[];
   pendingInvites: { email: string }[];
   latestPayLinkToken: string | null;
+  participants: {
+    id: string;
+    fullName: string;
+    paid: number;
+    billToken: string | null;
+  }[];
 };
 
 type BillRow = {
@@ -67,6 +75,7 @@ type BillRow = {
   status: ProgramBillStatus;
   title: string;
   payer_name: string | null;
+  student_name: string | null;
   unique_link_token: string;
   due: number;
   paid: number;
@@ -135,6 +144,7 @@ export default function OrgPaymentsClient({
     title: string;
   } | null>(null);
   const [payLinkCopied, setPayLinkCopied] = useState(false);
+  const [joinCopied, setJoinCopied] = useState(false);
 
   const selected = useMemo(
     () => campaigns.find((c) => c.id === selectedId) ?? null,
@@ -157,11 +167,16 @@ export default function OrgPaymentsClient({
     // Only reset pay-link success when switching campaigns (not on refresh).
     setCreatedPayLink(null);
     setPayLinkCopied(false);
+    setJoinCopied(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sync edit fields when campaign id changes
   }, [selected?.id]);
 
   function payUrl(token: string) {
     return `${appBase}/pay/${encodeURIComponent(token)}`;
+  }
+
+  function joinUrl(code: string) {
+    return `${appBase}/pay/join/${encodeURIComponent(code)}`;
   }
 
   function run(fn: () => Promise<string>) {
@@ -518,6 +533,108 @@ export default function OrgPaymentsClient({
                 Close details
               </Button>
             </div>
+
+            <div className="mt-4 space-y-3 border-t pt-4">
+              <h3 className="text-sm font-semibold">Student join link</h3>
+              <p className="text-xs text-slate-600">
+                Share this so each student/parent can create a personal pay link
+                credited to this campaign.
+              </p>
+              {selected.joinCode ? (
+                <div className="space-y-2">
+                  <p className="font-mono text-lg font-semibold tracking-wider text-hh-dark">
+                    {selected.joinCode}
+                  </p>
+                  <p className="break-all text-sm text-slate-700">
+                    {joinUrl(selected.joinCode)}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={pending}
+                      onClick={() =>
+                        void navigator.clipboard
+                          .writeText(joinUrl(selected.joinCode!))
+                          .then(() => {
+                            setJoinCopied(true);
+                            setTimeout(() => setJoinCopied(false), 2000);
+                          })
+                      }
+                    >
+                      {joinCopied ? "Copied" : "Copy join link"}
+                    </Button>
+                    <a
+                      className="inline-flex items-center text-sm text-hh-primary underline"
+                      href={joinUrl(selected.joinCode)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() =>
+                    run(async () => {
+                      await ensurePaymentCampaignHasJoinCode({
+                        paymentAccountId,
+                        campaignId: selected.id,
+                      });
+                      router.refresh();
+                      return "Join code created.";
+                    })
+                  }
+                >
+                  Generate join code
+                </Button>
+              )}
+            </div>
+
+            {(selected.participants?.length ?? 0) > 0 ? (
+              <div className="mt-4 space-y-3 border-t pt-4">
+                <h3 className="text-sm font-semibold">Participants</h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="px-2 py-2">Student</th>
+                        <th className="px-2 py-2">Paid</th>
+                        <th className="px-2 py-2">Link</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selected.participants.map((p) => (
+                        <tr key={p.id} className="border-t">
+                          <td className="px-2 py-2 font-medium">{p.fullName}</td>
+                          <td className="px-2 py-2 tabular-nums">
+                            ${p.paid.toFixed(2)}
+                          </td>
+                          <td className="px-2 py-2">
+                            {p.billToken ? (
+                              <a
+                                className="text-hh-primary underline"
+                                href={payUrl(p.billToken)}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Open
+                              </a>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
 
             {isAdmin ? (
               <div className="mt-4 space-y-3 border-t pt-4">
@@ -970,7 +1087,11 @@ export default function OrgPaymentsClient({
                         <td className="px-2 py-2">
                           <p className="font-medium">{b.title}</p>
                           <p className="text-xs text-slate-500">
-                            {b.payer_name ?? "—"}
+                            {b.student_name
+                              ? `Student: ${b.student_name}`
+                              : b.payer_name
+                                ? `Payer: ${b.payer_name}`
+                                : "—"}
                           </p>
                         </td>
                         <td className="px-2 py-2">

@@ -21,6 +21,7 @@ const bodySchema = z.object({
   payer_name: z.string().nullable().optional(),
   payer_email: z.string().nullable().optional(),
   payer_phone: z.string().nullable().optional(),
+  student_name: z.string().nullable().optional(),
 });
 
 export async function POST(request: Request) {
@@ -269,6 +270,22 @@ export async function POST(request: Request) {
     }
   }
 
+  const billStudentName =
+    typeof bill.student_name === "string" ? bill.student_name.trim() : "";
+  const studentName =
+    (b.student_name?.trim() || billStudentName || "").slice(0, 120);
+  const participantId =
+    typeof bill.payment_campaign_participant_id === "string"
+      ? bill.payment_campaign_participant_id
+      : "";
+
+  if (bill.payment_account_id && !studentName) {
+    return NextResponse.json(
+      { error: "Enter the student name." },
+      { status: 400 }
+    );
+  }
+
   const sessionParams: Stripe.Checkout.SessionCreateParams = {
     mode: "payment",
     line_items,
@@ -280,9 +297,11 @@ export async function POST(request: Request) {
       fundraiser_id: bill.fundraiser_id ?? "",
       payment_account_id: bill.payment_account_id ?? "",
       payment_campaign_id: bill.payment_campaign_id ?? "",
+      payment_campaign_participant_id: participantId,
       payer_name: b.payer_name ?? "",
       payer_email: b.payer_email ?? "",
       payer_phone: b.payer_phone ?? "",
+      student_name: studentName,
       fee_payment_mode: feeMode,
       checkout_payment_method: paymentMethod,
       stated_amount_cents: String(statedCents),

@@ -46,7 +46,9 @@ export async function recordProgramPaymentFromCheckoutSession(
 
   const { data: bill } = await admin
     .from("program_bills")
-    .select("id, status, fundraiser_id, payment_account_id, payment_campaign_id")
+    .select(
+      "id, status, fundraiser_id, payment_account_id, payment_campaign_id, payment_campaign_participant_id, student_name"
+    )
     .eq("id", billId)
     .maybeSingle();
   if (!bill) {
@@ -87,11 +89,24 @@ export async function recordProgramPaymentFromCheckoutSession(
     md.total_charged_cents || session.amount_total || orgCents
   );
 
-  const { error: insErr } = await admin.from("program_payments").insert({
+  const studentName =
+    (md.student_name || "").trim() ||
+    (typeof bill.student_name === "string" ? bill.student_name.trim() : "") ||
+    null;
+  const participantId =
+    (md.payment_campaign_participant_id || "").trim() ||
+    (typeof bill.payment_campaign_participant_id === "string"
+      ? bill.payment_campaign_participant_id
+      : null) ||
+    null;
+
+  const paymentRow = {
     bill_id: billId,
     fundraiser_id: bill.fundraiser_id || fundraiserId || null,
     payment_account_id: bill.payment_account_id || paymentAccountId || null,
     payment_campaign_id: bill.payment_campaign_id || md.payment_campaign_id || null,
+    payment_campaign_participant_id: participantId,
+    student_name: studentName,
     stripe_payment_id: paymentId,
     stripe_fee_cents: feeCents,
     amount: orgCents / 100,
@@ -103,7 +118,21 @@ export async function recordProgramPaymentFromCheckoutSession(
     payer_name: (md.payer_name || "").trim() || null,
     payer_email: (md.payer_email || "").trim() || null,
     payer_phone: (md.payer_phone || "").trim() || null,
-  });
+  };
+
+  let insErr = (await admin.from("program_payments").insert(paymentRow)).error;
+  if (
+    insErr &&
+    (insErr.message.includes("student_name") ||
+      insErr.message.includes("payment_campaign_participant_id"))
+  ) {
+    const {
+      student_name: _s,
+      payment_campaign_participant_id: _p,
+      ...legacyRow
+    } = paymentRow;
+    insErr = (await admin.from("program_payments").insert(legacyRow)).error;
+  }
 
   if (insErr) {
     if (insErr.code === "23505") {

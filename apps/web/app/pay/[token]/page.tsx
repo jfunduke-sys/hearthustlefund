@@ -89,6 +89,12 @@ export default async function PayPage({
   const base = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "";
   const pageUrl = base ? `${base}/pay/${encodeURIComponent(params.token)}` : "";
 
+  const studentName =
+    (bill.student_name as string | null | undefined)?.trim() || null;
+  const participantId =
+    (bill.payment_campaign_participant_id as string | null | undefined) ?? null;
+  const studentNameLocked = Boolean(participantId && studentName);
+
   return (
     <PayForm
       bill={{
@@ -101,11 +107,15 @@ export default async function PayPage({
         payerName: bill.payer_name,
         payerEmail: bill.payer_email,
         dueDate: bill.due_date,
+        studentName,
       }}
       schoolName={schoolName}
       teamName={teamName}
       logoUrl={logoUrl}
       payerCoversEpf={payerCoversEpf}
+      collectStudentName={Boolean(bill.payment_account_id)}
+      studentNamePrefill={studentName}
+      studentNameLocked={studentNameLocked}
       lines={lines ?? []}
       stated={stated}
       paid={paid}

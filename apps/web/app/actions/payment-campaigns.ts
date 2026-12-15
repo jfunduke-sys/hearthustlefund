@@ -15,6 +15,10 @@ import {
 import { getPaymentMembership } from "@/app/actions/payment-accounts";
 import { buildPaymentCampaignCoOrganizerInviteEmail } from "@/lib/organizer-launch-emails";
 import { sendTransactionalEmail } from "@/lib/send-transactional-email";
+import {
+  allocatePaymentCampaignJoinCode,
+  ensurePaymentCampaignJoinCode,
+} from "@/lib/payment-campaign-join-code";
 
 function appBaseUrl() {
   return (
@@ -137,20 +141,50 @@ export async function createPaymentCampaign(input: {
   const payerCoversEpf = input.payerCoversEpf !== false;
 
   const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("payment_campaigns")
-    .insert({
-      payment_account_id: input.paymentAccountId,
-      title,
-      description: input.description?.trim() || null,
-      start_date: startDate,
-      end_date: endDate,
-      payer_covers_epf: payerCoversEpf,
-      status: "open",
-      created_by: user.id,
-    })
-    .select("id")
-    .single();
+  let joinCode: string | null = null;
+  try {
+    joinCode = await allocatePaymentCampaignJoinCode(admin);
+  } catch {
+    joinCode = null;
+  }
+
+  const baseInsert = {
+    payment_account_id: input.paymentAccountId,
+    title,
+    description: input.description?.trim() || null,
+    start_date: startDate,
+    end_date: endDate,
+    payer_covers_epf: payerCoversEpf,
+    status: "open" as const,
+    created_by: user.id,
+  };
+
+  let data: { id: string; join_code: string | null } | null = null;
+  let error: { message?: string } | null = null;
+
+  {
+    const first = await admin
+      .from("payment_campaigns")
+      .insert(joinCode ? { ...baseInsert, join_code: joinCode } : baseInsert)
+      .select("id, join_code")
+      .single();
+    data = first.data;
+    error = first.error;
+    if (
+      error?.message?.includes("join_code") &&
+      joinCode &&
+      !first.data
+    ) {
+      const retry = await admin
+        .from("payment_campaigns")
+        .insert(baseInsert)
+        .select("id, join_code")
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+  }
+
   if (error || !data) {
     if (error?.message?.includes("payer_covers_epf")) {
       throw new Error(
@@ -756,4 +790,39 @@ export async function refreshPaymentAccountConnectStatus(
     ok: true as const,
     payoutsEnabled: Boolean(conn.payouts_enabled),
   };
+}
+
+/** Ensure a campaign has a public join code (creates one if missing). */
+export async function ensurePaymentCampaignHasJoinCode(input: {
+  paymentAccountId: string;
+  campaignId: string;
+}) {
+  const user = await requireUser();
+  const membership = await assertMember(input.paymentAccountId, user.id);
+  await assertCampaignAccess(
+    input.paymentAccountId,
+    input.campaignId,
+    user.id,
+    membership.role
+  );
+
+  const admin = createAdminClient();
+  const { data: campaign, error } = await admin
+    .from("payment_campaigns")
+    .select("id, join_code, payment_account_id")
+    .eq("id", input.campaignId)
+    .eq("payment_account_id", input.paymentAccountId)
+    .maybeSingle();
+  if (error?.message?.includes("join_code")) {
+    throw new Error(
+      "Join codes need a database update. Run the payment campaign participants migration in Supabase."
+    );
+  }
+  if (!campaign) throw new Error("Campaign not found.");
+  const code = await ensurePaymentCampaignJoinCode(
+    admin,
+    campaign.id as string,
+    campaign.join_code as string | null
+  );
+  return { joinCode: code };
 }
