@@ -53,7 +53,16 @@ type Campaign = {
   logoUrl: string | null;
   payerCoversEpf: boolean;
   joinCode: string | null;
-  coOrganizers: { email: string | null }[];
+  accountAdmin: {
+    name: string | null;
+    email: string | null;
+    role: "Account admin";
+  } | null;
+  coOrganizers: {
+    name: string | null;
+    email: string | null;
+    role: "Co-organizer";
+  }[];
   pendingInvites: { email: string }[];
   participants: {
     id: string;
@@ -303,6 +312,70 @@ export default function CampaignDetailClient({
                 </Button>
               ) : null}
             </div>
+          </div>
+
+          <div className="mt-5 border-t border-slate-100 pt-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Organizers
+            </p>
+            <ul className="mt-3 flex flex-wrap gap-x-10 gap-y-4">
+              {campaign.accountAdmin ? (
+                <li className="min-w-[12rem]">
+                  <p className="text-xs font-medium text-hh-primary">
+                    {campaign.accountAdmin.role}
+                  </p>
+                  <p className="mt-0.5 text-base font-semibold text-hh-dark">
+                    {campaign.accountAdmin.name ||
+                      campaign.accountAdmin.email ||
+                      "Account admin"}
+                  </p>
+                  {campaign.accountAdmin.email ? (
+                    <a
+                      href={`mailto:${campaign.accountAdmin.email}`}
+                      className="mt-0.5 block text-sm text-slate-600 hover:text-hh-primary hover:underline"
+                    >
+                      {campaign.accountAdmin.email}
+                    </a>
+                  ) : null}
+                </li>
+              ) : null}
+              {campaign.coOrganizers.map((m, i) => (
+                <li key={`co-${m.email ?? i}`} className="min-w-[12rem]">
+                  <p className="text-xs font-medium text-slate-500">{m.role}</p>
+                  <p className="mt-0.5 text-base font-semibold text-hh-dark">
+                    {m.name || m.email || "Co-organizer"}
+                  </p>
+                  {m.email ? (
+                    <a
+                      href={`mailto:${m.email}`}
+                      className="mt-0.5 block text-sm text-slate-600 hover:text-hh-primary hover:underline"
+                    >
+                      {m.email}
+                    </a>
+                  ) : null}
+                </li>
+              ))}
+              {campaign.pendingInvites.map((inv, i) => (
+                <li key={`pending-${inv.email}-${i}`} className="min-w-[12rem]">
+                  <p className="text-xs font-medium text-amber-700">
+                    Invite pending
+                  </p>
+                  <p className="mt-0.5 text-base font-semibold text-hh-dark">
+                    {inv.email}
+                  </p>
+                  <p className="mt-0.5 text-sm text-slate-500">
+                    Waiting to accept
+                  </p>
+                </li>
+              ))}
+              {!campaign.accountAdmin &&
+              campaign.coOrganizers.length === 0 &&
+              campaign.pendingInvites.length === 0 ? (
+                <li className="text-sm text-slate-500">
+                  No co-organizers on this campaign yet.
+                </li>
+              ) : null}
+            </ul>
           </div>
         </section>
 
@@ -941,7 +1014,10 @@ export default function CampaignDetailClient({
               campaign.pendingInvites.length > 0) && (
               <ul className="mt-3 text-sm text-slate-700">
                 {campaign.coOrganizers.map((m, i) => (
-                  <li key={`m-${i}`}>{m.email ?? "Member"} · Co-organizer</li>
+                  <li key={`m-${i}`}>
+                    {m.name ? `${m.name} · ` : ""}
+                    {m.email ?? "Member"} · Co-organizer
+                  </li>
                 ))}
                 {campaign.pendingInvites.map((inv, i) => (
                   <li key={`p-${i}`}>{inv.email} · Invite pending</li>

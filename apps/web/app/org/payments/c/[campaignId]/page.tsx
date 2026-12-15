@@ -149,11 +149,18 @@ export default async function OrgPaymentCampaignPage({
     if (!campMem) notFound();
   }
 
-  const [membersRes, invitesRes, paymentsRes, payoutsRes, billsRes, partsRes] =
-    await Promise.all([
+  const [
+    membersRes,
+    invitesRes,
+    paymentsRes,
+    payoutsRes,
+    billsRes,
+    partsRes,
+    accountOwnersRes,
+  ] = await Promise.all([
       admin
         .from("payment_campaign_members")
-        .select("email")
+        .select("user_id, email")
         .eq("payment_campaign_id", campaignId),
       admin
         .from("payment_campaign_invites")
@@ -184,7 +191,52 @@ export default async function OrgPaymentCampaignPage({
         .select("id, full_name, program_bill_id, created_at")
         .eq("payment_campaign_id", campaignId)
         .order("created_at", { ascending: true }),
+      admin
+        .from("payment_account_members")
+        .select("user_id, email, role")
+        .eq("payment_account_id", paymentAccountId)
+        .eq("role", "owner"),
     ]);
+
+  async function resolvePersonName(
+    userId: string | null | undefined,
+    email: string | null | undefined
+  ): Promise<{ name: string | null; email: string | null }> {
+    const fallbackEmail = email?.trim().toLowerCase() || null;
+    if (!userId) {
+      return { name: nameFromEmail(fallbackEmail), email: fallbackEmail };
+    }
+    try {
+      const { data } = await admin.auth.admin.getUserById(userId);
+      const user = data.user;
+      const meta = user?.user_metadata as
+        | { full_name?: string; name?: string }
+        | null
+        | undefined;
+      const fromMeta =
+        (typeof meta?.full_name === "string" && meta.full_name.trim()) ||
+        (typeof meta?.name === "string" && meta.name.trim()) ||
+        null;
+      const resolvedEmail =
+        (user?.email?.trim().toLowerCase() || null) ?? fallbackEmail;
+      return {
+        name: fromMeta || nameFromEmail(resolvedEmail),
+        email: resolvedEmail,
+      };
+    } catch {
+      return { name: nameFromEmail(fallbackEmail), email: fallbackEmail };
+    }
+  }
+
+  function nameFromEmail(email: string | null): string | null {
+    if (!email) return null;
+    const local = email.split("@")[0] ?? "";
+    const cleaned = local
+      .replace(/[._+-]+/g, " ")
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    return cleaned || null;
+  }
 
   type PaymentDb = {
     id: string;
@@ -234,11 +286,35 @@ export default async function OrgPaymentCampaignPage({
   }
 
   const participantRows = partsRes.error ? [] : partsRes.data ?? [];
-  const coOrganizers = (membersRes.error ? [] : membersRes.data ?? []).map(
-    (m) => ({ email: (m.email as string | null) ?? null })
-  );
   const pendingInvites = (invitesRes.error ? [] : invitesRes.data ?? []).map(
     (i) => ({ email: i.email as string })
+  );
+
+  const ownerRow = (accountOwnersRes.error ? [] : accountOwnersRes.data ?? [])[0];
+  const accountAdmin = ownerRow
+    ? await resolvePersonName(
+        ownerRow.user_id as string,
+        (ownerRow.email as string | null) ?? null
+      ).then((p) => ({
+        name: p.name,
+        email: p.email,
+        role: "Account admin" as const,
+      }))
+    : null;
+
+  const coOrganizerRows = membersRes.error ? [] : membersRes.data ?? [];
+  const coOrganizers = await Promise.all(
+    coOrganizerRows.map(async (m) => {
+      const person = await resolvePersonName(
+        m.user_id as string,
+        (m.email as string | null) ?? null
+      );
+      return {
+        name: person.name,
+        email: person.email,
+        role: "Co-organizer" as const,
+      };
+    })
   );
 
   const billById: Record<
@@ -378,6 +454,7 @@ export default async function OrgPaymentCampaignPage({
         logoUrl: campaign.logo_url ?? null,
         payerCoversEpf: campaign.payer_covers_epf !== false,
         joinCode: (campaign.join_code as string | null | undefined) ?? null,
+        accountAdmin,
         coOrganizers,
         pendingInvites,
         participants,
