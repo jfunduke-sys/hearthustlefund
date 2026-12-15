@@ -58,6 +58,8 @@ export async function POST(request: Request) {
 
   let orgLabel = "Organization";
   let programLabel = "Program";
+  /** Payment campaigns: default payer covers EPF (added on top). */
+  let campaignPayerCoversEpf: boolean | null = null;
   if (bill.payment_account_id) {
     const { data: acct } = await admin
       .from("payment_accounts")
@@ -73,41 +75,66 @@ export async function POST(request: Request) {
     orgLabel = acct.organization_name;
     programLabel = acct.program_name;
     if (bill.payment_campaign_id) {
-      const { data: campaign } = await admin
+      const { data: campaign, error: campErr } = await admin
         .from("payment_campaigns")
-        .select("id, status, start_date, end_date")
+        .select("id, status, start_date, end_date, payer_covers_epf")
         .eq("id", bill.payment_campaign_id)
         .maybeSingle();
-      if (
-        campaign &&
-        !paymentCampaignAcceptsNewPayments({
-          status: campaign.status as string,
-          startDate: campaign.start_date as string | null,
-          endDate: campaign.end_date as string | null,
-        })
-      ) {
+      if (campErr?.message?.includes("payer_covers_epf")) {
+        const { data: campFallback } = await admin
+          .from("payment_campaigns")
+          .select("id, status, start_date, end_date")
+          .eq("id", bill.payment_campaign_id)
+          .maybeSingle();
         if (
-          campaign.status === "open" &&
-          campaign.end_date &&
+          campFallback &&
           !paymentCampaignAcceptsNewPayments({
-            status: "open",
-            endDate: campaign.end_date as string,
+            status: campFallback.status as string,
+            startDate: campFallback.start_date as string | null,
+            endDate: campFallback.end_date as string | null,
           })
         ) {
-          await admin
-            .from("payment_campaigns")
-            .update({
-              status: "closed",
-              closed_at: new Date().toISOString(),
-            })
-            .eq("id", campaign.id)
-            .eq("status", "open");
+          return NextResponse.json(
+            { error: "This payment campaign is closed or outside its dates." },
+            { status: 400 }
+          );
         }
-        return NextResponse.json(
-          { error: "This payment campaign is closed or outside its dates." },
-          { status: 400 }
-        );
+        campaignPayerCoversEpf = true;
+      } else if (campaign) {
+        campaignPayerCoversEpf = campaign.payer_covers_epf !== false;
+        if (
+          !paymentCampaignAcceptsNewPayments({
+            status: campaign.status as string,
+            startDate: campaign.start_date as string | null,
+            endDate: campaign.end_date as string | null,
+          })
+        ) {
+          if (
+            campaign.status === "open" &&
+            campaign.end_date &&
+            !paymentCampaignAcceptsNewPayments({
+              status: "open",
+              endDate: campaign.end_date as string,
+            })
+          ) {
+            await admin
+              .from("payment_campaigns")
+              .update({
+                status: "closed",
+                closed_at: new Date().toISOString(),
+              })
+              .eq("id", campaign.id)
+              .eq("status", "open");
+          }
+          return NextResponse.json(
+            { error: "This payment campaign is closed or outside its dates." },
+            { status: 400 }
+          );
+        }
       }
+    } else {
+      // Account-level bills without a campaign: still default payer covers.
+      campaignPayerCoversEpf = true;
     }
   } else if (bill.fundraiser_id) {
     const { data: fr } = await admin
@@ -150,10 +177,16 @@ export async function POST(request: Request) {
 
   const paymentMethod: CheckoutPaymentMethod =
     b.paymentMethod === "us_bank_account" ? "us_bank_account" : "card";
+  // Payment campaigns: fee mode comes from the campaign (default payer covers).
+  // Fundraiser-linked program bills can still pass feePaymentMode from the client.
   const feeMode: FeePaymentMode =
-    b.feePaymentMode === "deducted_from_donation"
-      ? "deducted_from_donation"
-      : "donor_covered";
+    campaignPayerCoversEpf != null
+      ? campaignPayerCoversEpf
+        ? "donor_covered"
+        : "deducted_from_donation"
+      : b.feePaymentMode === "deducted_from_donation"
+        ? "deducted_from_donation"
+        : "donor_covered";
 
   const breakdown = computeProgramPaymentCheckout({
     statedAmount: remaining,

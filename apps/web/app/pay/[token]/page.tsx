@@ -29,6 +29,8 @@ export default async function PayPage({
   let schoolName = "Organization";
   let teamName = "Program";
   let logoUrl: string | null = null;
+  /** Payment campaigns default: payer covers EPF (added on top). */
+  let payerCoversEpf = true;
   if (bill.payment_account_id) {
     const { data: acct } = await admin
       .from("payment_accounts")
@@ -39,13 +41,21 @@ export default async function PayPage({
     schoolName = acct.organization_name;
     teamName = acct.program_name;
     if (bill.payment_campaign_id) {
-      const { data: camp, error: logoErr } = await admin
+      const { data: camp, error: campErr } = await admin
         .from("payment_campaigns")
-        .select("logo_url")
+        .select("logo_url, payer_covers_epf")
         .eq("id", bill.payment_campaign_id)
         .maybeSingle();
-      if (!logoErr) {
-        logoUrl = (camp?.logo_url as string | null | undefined) ?? null;
+      if (!campErr && camp) {
+        logoUrl = (camp.logo_url as string | null | undefined) ?? null;
+        payerCoversEpf = camp.payer_covers_epf !== false;
+      } else if (campErr?.message?.includes("payer_covers_epf")) {
+        const { data: campLogo } = await admin
+          .from("payment_campaigns")
+          .select("logo_url")
+          .eq("id", bill.payment_campaign_id)
+          .maybeSingle();
+        logoUrl = (campLogo?.logo_url as string | null | undefined) ?? null;
       }
     }
   } else if (bill.fundraiser_id) {
@@ -95,6 +105,7 @@ export default async function PayPage({
       schoolName={schoolName}
       teamName={teamName}
       logoUrl={logoUrl}
+      payerCoversEpf={payerCoversEpf}
       lines={lines ?? []}
       stated={stated}
       paid={paid}

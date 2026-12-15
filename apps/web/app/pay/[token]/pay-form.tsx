@@ -17,7 +17,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { CheckoutQrBlock } from "@/components/checkout-qr";
 import { normalizePhoneDigits } from "@/lib/phone";
 
@@ -40,6 +39,8 @@ type Props = {
   schoolName: string;
   teamName: string;
   logoUrl?: string | null;
+  /** Campaign setting: true = fee on top (default); false = deduct from amount. */
+  payerCoversEpf?: boolean;
   lines: { description: string; quantity: number; unit_amount: number }[];
   stated: number;
   paid: number;
@@ -51,6 +52,7 @@ export default function PayForm({
   schoolName,
   teamName,
   logoUrl,
+  payerCoversEpf = true,
   lines,
   stated,
   paid,
@@ -65,13 +67,12 @@ export default function PayForm({
   const [payerName, setPayerName] = useState(bill.payerName ?? "");
   const [payerEmail, setPayerEmail] = useState(bill.payerEmail ?? "");
   const [payerPhone, setPayerPhone] = useState("");
-  const [coverFee, setCoverFee] = useState(true);
   const [paymentMethod, setPaymentMethod] =
     useState<CheckoutPaymentMethod>("card");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const feeMode: FeePaymentMode = coverFee
+  const feeMode: FeePaymentMode = payerCoversEpf
     ? "donor_covered"
     : "deducted_from_donation";
   const breakdown = useMemo(
@@ -109,7 +110,7 @@ export default function PayForm({
           billId: bill.id,
           token: bill.token,
           feePaymentMode: feeMode,
-          paymentMethod,
+          paymentMethod, // fee mode is campaign-controlled; server enforces it
           payer_name: payerName.trim(),
           payer_email: payerEmail.trim() || null,
           payer_phone: digits.length >= 10 ? digits : null,
@@ -242,16 +243,22 @@ export default function PayForm({
                 Bank account (ACH) · 1% Electronic Payment Fee
               </label>
             </fieldset>
-            <label className="flex items-start gap-2 text-sm">
-              <Checkbox
-                checked={coverFee}
-                onCheckedChange={(v) => setCoverFee(v === true)}
-              />
-              <span>
-                Cover the Electronic Payment Fee (${breakdown.electronicPaymentFee.toFixed(2)}) so
-                the organization receives ${remaining.toFixed(2)}.
-              </span>
-            </label>
+            <p className="text-sm text-slate-700">
+              {payerCoversEpf ? (
+                <>
+                  Electronic Payment Fee (${breakdown.electronicPaymentFee.toFixed(2)}){" "}
+                  is included in your total so {schoolName} receives $
+                  {remaining.toFixed(2)}.
+                </>
+              ) : (
+                <>
+                  Electronic Payment Fee (${breakdown.electronicPaymentFee.toFixed(2)}){" "}
+                  is deducted from the amount due. You pay $
+                  {breakdown.totalCharged.toFixed(2)}; the organization receives $
+                  {breakdown.orgAllocation.toFixed(2)}.
+                </>
+              )}
+            </p>
             <p className="text-xs text-slate-500">{SALES_TAX_ORG_RESPONSIBILITY}</p>
             {error ? (
               <p className="text-sm text-red-600" role="alert">

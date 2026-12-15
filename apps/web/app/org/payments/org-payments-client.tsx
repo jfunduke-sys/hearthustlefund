@@ -53,6 +53,8 @@ type CampaignRow = {
   lastPayoutAt: string | null;
   closedAt: string | null;
   logoUrl: string | null;
+  /** When true (default), EPF is added on top at checkout. */
+  payerCoversEpf: boolean;
   coOrganizers: { email: string | null }[];
   pendingInvites: { email: string }[];
   latestPayLinkToken: string | null;
@@ -112,10 +114,13 @@ export default function OrgPaymentsClient({
   const [newStartDate, setNewStartDate] = useState("");
   const [newEndDate, setNewEndDate] = useState("");
   const [newCoEmail, setNewCoEmail] = useState("");
+  /** Default true = fee added on top. Uncheck to deduct from amount due. */
+  const [newPayerCoversEpf, setNewPayerCoversEpf] = useState(true);
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editStartDate, setEditStartDate] = useState("");
   const [editEndDate, setEditEndDate] = useState("");
+  const [editPayerCoversEpf, setEditPayerCoversEpf] = useState(true);
   const [shareEmail, setShareEmail] = useState("");
   const [taxOk, setTaxOk] = useState(false);
   const [kind, setKind] = useState<ProgramBillKind>("payment_request");
@@ -146,6 +151,7 @@ export default function OrgPaymentsClient({
     setEditDesc(selected.description ?? "");
     setEditStartDate(selected.startDate ?? "");
     setEditEndDate(selected.endDate ?? "");
+    setEditPayerCoversEpf(selected.payerCoversEpf !== false);
     setLogoErr(null);
     setLogoMsg(null);
     // Only reset pay-link success when switching campaigns (not on refresh).
@@ -552,6 +558,18 @@ export default function OrgPaymentsClient({
                     />
                   </div>
                 </div>
+                <label className="flex items-start gap-2 text-sm text-slate-700">
+                  <Checkbox
+                    checked={!editPayerCoversEpf}
+                    onCheckedChange={(v) => setEditPayerCoversEpf(v !== true)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    Deduct the Electronic Payment Fee from the amount due
+                    (otherwise the payer pays the fee on top at checkout —
+                    default).
+                  </span>
+                </label>
                 <Button
                   variant="secondary"
                   disabled={pending}
@@ -564,7 +582,9 @@ export default function OrgPaymentsClient({
                         description: editDesc,
                         startDate: editStartDate || null,
                         endDate: editEndDate || null,
+                        payerCoversEpf: editPayerCoversEpf,
                       });
+                      router.refresh();
                       return "Campaign updated.";
                     })
                   }
@@ -1038,6 +1058,7 @@ export default function OrgPaymentsClient({
                       description: newDesc,
                       startDate: newStartDate || null,
                       endDate: newEndDate || null,
+                      payerCoversEpf: newPayerCoversEpf,
                       coOrganizerEmail: newCoEmail || null,
                     });
                     setNewTitle("");
@@ -1045,6 +1066,7 @@ export default function OrgPaymentsClient({
                     setNewStartDate("");
                     setNewEndDate("");
                     setNewCoEmail("");
+                    setNewPayerCoversEpf(true);
                     router.refresh();
                     if (res.inviteUrl) {
                       await navigator.clipboard
@@ -1115,6 +1137,18 @@ export default function OrgPaymentsClient({
                 account. We email them invite instructions when you create.
               </p>
             </div>
+            <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
+              <Checkbox
+                checked={!newPayerCoversEpf}
+                onCheckedChange={(v) => setNewPayerCoversEpf(v !== true)}
+                className="mt-0.5"
+              />
+              <span>
+                Deduct the Electronic Payment Fee from the amount due
+                (otherwise the payer pays the fee on top at checkout —
+                recommended default).
+              </span>
+            </label>
           </section>
         ) : null}
 

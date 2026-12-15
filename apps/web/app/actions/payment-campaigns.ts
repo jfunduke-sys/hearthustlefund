@@ -107,6 +107,11 @@ export async function createPaymentCampaign(input: {
   description?: string;
   startDate?: string | null;
   endDate?: string | null;
+  /**
+   * When true (default), Electronic Payment Fee is added on top at checkout.
+   * When false, fee is deducted from the amount due.
+   */
+  payerCoversEpf?: boolean;
   /** Optional coach/teacher email to invite as co-organizer on this campaign only. */
   coOrganizerEmail?: string | null;
 }) {
@@ -129,6 +134,8 @@ export async function createPaymentCampaign(input: {
     throw new Error("Enter a valid co-organizer email, or leave it blank.");
   }
 
+  const payerCoversEpf = input.payerCoversEpf !== false;
+
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("payment_campaigns")
@@ -138,12 +145,20 @@ export async function createPaymentCampaign(input: {
       description: input.description?.trim() || null,
       start_date: startDate,
       end_date: endDate,
+      payer_covers_epf: payerCoversEpf,
       status: "open",
       created_by: user.id,
     })
     .select("id")
     .single();
-  if (error || !data) throw new Error(error?.message ?? "Could not create campaign.");
+  if (error || !data) {
+    if (error?.message?.includes("payer_covers_epf")) {
+      throw new Error(
+        "Campaign fee setting column is missing. Run the payment campaign EPF migration in Supabase."
+      );
+    }
+    throw new Error(error?.message ?? "Could not create campaign.");
+  }
 
   let inviteToken: string | null = null;
   let inviteUrl: string | null = null;
@@ -208,6 +223,7 @@ export async function updatePaymentCampaign(input: {
   description?: string | null;
   startDate?: string | null;
   endDate?: string | null;
+  payerCoversEpf?: boolean;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -224,17 +240,28 @@ export async function updatePaymentCampaign(input: {
   }
 
   const admin = createAdminClient();
+  const patch: Record<string, unknown> = {
+    title,
+    description: input.description?.trim() || null,
+    start_date: startDate,
+    end_date: endDate,
+  };
+  if (typeof input.payerCoversEpf === "boolean") {
+    patch.payer_covers_epf = input.payerCoversEpf;
+  }
   const { error } = await admin
     .from("payment_campaigns")
-    .update({
-      title,
-      description: input.description?.trim() || null,
-      start_date: startDate,
-      end_date: endDate,
-    })
+    .update(patch)
     .eq("id", input.campaignId)
     .eq("payment_account_id", input.paymentAccountId);
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (error.message.includes("payer_covers_epf")) {
+      throw new Error(
+        "Campaign fee setting column is missing. Run the payment campaign EPF migration in Supabase."
+      );
+    }
+    throw new Error(error.message);
+  }
   revalidate();
 }
 

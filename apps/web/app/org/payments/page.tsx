@@ -75,30 +75,39 @@ export default async function OrgPaymentsPage({
     start_date: string | null;
     end_date: string | null;
     logo_url?: string | null;
+    payer_covers_epf?: boolean | null;
     last_payout_amount: number | null;
     last_payout_at: string | null;
     closed_at: string | null;
     created_at: string;
   };
-  const withLogo = await admin
-    .from("payment_campaigns")
-    .select(
-      "id, title, description, status, start_date, end_date, logo_url, last_payout_amount, last_payout_at, closed_at, created_at"
-    )
-    .eq("payment_account_id", account.id)
-    .order("created_at", { ascending: false });
-  let campaignRows: CampaignDbRow[] | null = (withLogo.data as CampaignDbRow[] | null) ?? null;
-  if (withLogo.error?.message?.includes("logo_url")) {
-    const fallback = await admin
+  const fullSelect =
+    "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, last_payout_amount, last_payout_at, closed_at, created_at";
+  const baseSelect =
+    "id, title, description, status, start_date, end_date, last_payout_amount, last_payout_at, closed_at, created_at";
+  let campaignRows: CampaignDbRow[] | null = null;
+  {
+    const full = await admin
       .from("payment_campaigns")
-      .select(
-        "id, title, description, status, start_date, end_date, last_payout_amount, last_payout_at, closed_at, created_at"
-      )
+      .select(fullSelect)
       .eq("payment_account_id", account.id)
       .order("created_at", { ascending: false });
-    campaignRows = (fallback.data as CampaignDbRow[] | null) ?? null;
-  } else if (withLogo.error) {
-    throw new Error(withLogo.error.message);
+    if (!full.error) {
+      campaignRows = (full.data as CampaignDbRow[] | null) ?? null;
+    } else if (
+      full.error.message.includes("logo_url") ||
+      full.error.message.includes("payer_covers_epf")
+    ) {
+      const fallback = await admin
+        .from("payment_campaigns")
+        .select(baseSelect)
+        .eq("payment_account_id", account.id)
+        .order("created_at", { ascending: false });
+      if (fallback.error) throw new Error(fallback.error.message);
+      campaignRows = (fallback.data as CampaignDbRow[] | null) ?? null;
+    } else {
+      throw new Error(full.error.message);
+    }
   }
 
   // Account admin sees every campaign. Co-organizers only see campaigns they were invited to.
@@ -218,10 +227,8 @@ export default async function OrgPaymentsPage({
       lastPayoutAmount: bal.lastPayoutAmount,
       lastPayoutAt: bal.lastPayoutAt,
       closedAt: c.closed_at as string | null,
-      logoUrl:
-        "logo_url" in c
-          ? ((c as { logo_url?: string | null }).logo_url ?? null)
-          : null,
+      logoUrl: c.logo_url ?? null,
+      payerCoversEpf: c.payer_covers_epf !== false,
       coOrganizers: coOrgsByCampaign[c.id] ?? [],
       pendingInvites: pendingByCampaign[c.id] ?? [],
       latestPayLinkToken: latestPayLinkByCampaign[c.id] ?? null,
