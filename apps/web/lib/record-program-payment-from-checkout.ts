@@ -126,11 +126,9 @@ export async function recordProgramPaymentFromCheckoutSession(
     (insErr.message.includes("student_name") ||
       insErr.message.includes("payment_campaign_participant_id"))
   ) {
-    const {
-      student_name: _s,
-      payment_campaign_participant_id: _p,
-      ...legacyRow
-    } = paymentRow;
+    const legacyRow = { ...paymentRow };
+    delete legacyRow.student_name;
+    delete legacyRow.payment_campaign_participant_id;
     insErr = (await admin.from("program_payments").insert(legacyRow)).error;
   }
 
