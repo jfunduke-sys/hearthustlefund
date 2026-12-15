@@ -125,6 +125,11 @@ export default function OrgPaymentsClient({
   const [payoutFor, setPayoutFor] = useState<CampaignRow | null>(null);
   const [logoErr, setLogoErr] = useState<string | null>(null);
   const [logoMsg, setLogoMsg] = useState<string | null>(null);
+  const [createdPayLink, setCreatedPayLink] = useState<{
+    token: string;
+    title: string;
+  } | null>(null);
+  const [payLinkCopied, setPayLinkCopied] = useState(false);
 
   const selected = useMemo(
     () => campaigns.find((c) => c.id === selectedId) ?? null,
@@ -143,7 +148,11 @@ export default function OrgPaymentsClient({
     setEditEndDate(selected.endDate ?? "");
     setLogoErr(null);
     setLogoMsg(null);
-  }, [selected]);
+    // Only reset pay-link success when switching campaigns (not on refresh).
+    setCreatedPayLink(null);
+    setPayLinkCopied(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync edit fields when campaign id changes
+  }, [selected?.id]);
 
   function payUrl(token: string) {
     return `${appBase}/pay/${encodeURIComponent(token)}`;
@@ -178,11 +187,25 @@ export default function OrgPaymentsClient({
     });
   }
 
+  function resetPayLinkForm() {
+    setBillTitle("");
+    setPayerName("");
+    setAmount("");
+    setTaxOk(false);
+    setCreatedPayLink(null);
+    setPayLinkCopied(false);
+    setErr(null);
+  }
+
   function openCampaign(id: string) {
     setErr(null);
     setMsg(null);
     setLogoErr(null);
     setLogoMsg(null);
+    if (id !== selectedId) {
+      setCreatedPayLink(null);
+      setPayLinkCopied(false);
+    }
     setSelectedId(id);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -193,6 +216,8 @@ export default function OrgPaymentsClient({
 
   function closeCampaignDetails() {
     setSelectedId(null);
+    setCreatedPayLink(null);
+    setPayLinkCopied(false);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       url.searchParams.delete("c");
@@ -710,127 +735,189 @@ export default function OrgPaymentsClient({
             {selected.status === "open" ? (
               <div className="mt-4 space-y-3 border-t pt-4">
                 <h3 className="text-sm font-semibold">New payment link</h3>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <Label>Type</Label>
-                    <select
-                      className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-                      value={kind}
-                      onChange={(e) =>
-                        setKind(e.target.value as ProgramBillKind)
+                {createdPayLink ? (
+                  <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+                    <p className="text-sm font-medium text-emerald-900">
+                      Pay link created
+                      {createdPayLink.title
+                        ? ` · ${createdPayLink.title}`
+                        : ""}
+                    </p>
+                    <p className="break-all font-mono text-sm text-slate-800">
+                      {payUrl(createdPayLink.token)}
+                    </p>
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        className="text-hh-primary underline"
+                        disabled={pending}
+                        onClick={() =>
+                          run(async () => {
+                            await copyPayLink(createdPayLink.token);
+                            setPayLinkCopied(true);
+                            return "Pay link copied.";
+                          })
+                        }
+                      >
+                        {payLinkCopied ? "Copied" : "Copy"}
+                      </button>
+                      <a
+                        className="text-hh-primary underline"
+                        href={payUrl(createdPayLink.token)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open
+                      </a>
+                      <a
+                        className="text-hh-primary underline"
+                        href={`/pay/${encodeURIComponent(createdPayLink.token)}/print`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Flyer / QR
+                      </a>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      disabled={pending}
+                      onClick={() => resetPayLinkForm()}
+                    >
+                      Create another pay link
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <Label>Type</Label>
+                        <select
+                          className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                          value={kind}
+                          onChange={(e) =>
+                            setKind(e.target.value as ProgramBillKind)
+                          }
+                        >
+                          <option value="payment_request">Payment request</option>
+                          <option value="invoice">Invoice</option>
+                          <option value="team_dues">Team dues</option>
+                        </select>
+                      </div>
+                      <div>
+                        <Label>Title</Label>
+                        <Input
+                          className="mt-1"
+                          value={billTitle}
+                          onChange={(e) => setBillTitle(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <Label>Payer name (optional)</Label>
+                        <Input
+                          className="mt-1"
+                          value={payerName}
+                          onChange={(e) => setPayerName(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <Label>Amount (USD)</Label>
+                        <div className="relative mt-1">
+                          <span
+                            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+                            aria-hidden
+                          >
+                            $
+                          </span>
+                          <Input
+                            className="pl-7"
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            value={amount}
+                            onChange={(e) =>
+                              setAmount(e.target.value.replace(/[^0-9.]/g, ""))
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium text-slate-800">
+                        {SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING}
+                      </p>
+                      <label className="flex items-start gap-2 text-sm text-slate-700">
+                        <Checkbox
+                          checked={taxOk}
+                          onCheckedChange={(v) => setTaxOk(v === true)}
+                          className="mt-0.5"
+                        />
+                        <span>{SALES_TAX_ORG_ACKNOWLEDGMENT}</span>
+                      </label>
+                    </div>
+                    {err ? (
+                      <p className="text-sm text-red-600" role="alert">
+                        {err}
+                      </p>
+                    ) : null}
+                    <Button
+                      className="bg-hh-primary text-white"
+                      disabled={pending}
+                      onClick={() =>
+                        run(async () => {
+                          if (!taxOk) {
+                            throw new Error(
+                              "Check the sales tax box before creating a pay link."
+                            );
+                          }
+                          const title = billTitle.trim();
+                          if (!title) {
+                            throw new Error(
+                              "Enter a title for this payment link."
+                            );
+                          }
+                          const unitAmount = Number(amount);
+                          if (!Number.isFinite(unitAmount) || unitAmount <= 0) {
+                            throw new Error(
+                              "Enter a dollar amount (for example 25)."
+                            );
+                          }
+                          if (unitAmount < MIN_DONATION_DOLLARS) {
+                            throw new Error(
+                              `Amount must be at least $${MIN_DONATION_DOLLARS}.`
+                            );
+                          }
+                          const campaignId = selected.id;
+                          const res = await createProgramBill({
+                            paymentAccountId,
+                            paymentCampaignId: campaignId,
+                            kind,
+                            title,
+                            payerName,
+                            salesTaxOrgAcknowledged: taxOk,
+                            lines: [
+                              {
+                                description: title,
+                                quantity: 1,
+                                unitAmount,
+                              },
+                            ],
+                          });
+                          setCreatedPayLink({
+                            token: res.token,
+                            title,
+                          });
+                          setPayLinkCopied(false);
+                          if (selectedId !== campaignId) {
+                            openCampaign(campaignId);
+                          }
+                          router.refresh();
+                          return "Pay link created.";
+                        })
                       }
                     >
-                      <option value="payment_request">Payment request</option>
-                      <option value="invoice">Invoice</option>
-                      <option value="team_dues">Team dues</option>
-                    </select>
-                  </div>
-                  <div>
-                    <Label>Title</Label>
-                    <Input
-                      className="mt-1"
-                      value={billTitle}
-                      onChange={(e) => setBillTitle(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label>Payer name (optional)</Label>
-                    <Input
-                      className="mt-1"
-                      value={payerName}
-                      onChange={(e) => setPayerName(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label>Amount (USD)</Label>
-                    <div className="relative mt-1">
-                      <span
-                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
-                        aria-hidden
-                      >
-                        $
-                      </span>
-                      <Input
-                        className="pl-7"
-                        inputMode="decimal"
-                        placeholder="0.00"
-                        value={amount}
-                        onChange={(e) =>
-                          setAmount(e.target.value.replace(/[^0-9.]/g, ""))
-                        }
-                      />
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <p className="text-sm font-medium text-slate-800">
-                    {SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING}
-                  </p>
-                  <label className="flex items-start gap-2 text-sm text-slate-700">
-                    <Checkbox
-                      checked={taxOk}
-                      onCheckedChange={(v) => setTaxOk(v === true)}
-                      className="mt-0.5"
-                    />
-                    <span>{SALES_TAX_ORG_ACKNOWLEDGMENT}</span>
-                  </label>
-                </div>
-                {err ? (
-                  <p className="text-sm text-red-600" role="alert">
-                    {err}
-                  </p>
-                ) : null}
-                <Button
-                  className="bg-hh-primary text-white"
-                  disabled={pending}
-                  onClick={() =>
-                    run(async () => {
-                      if (!taxOk) {
-                        throw new Error(
-                          "Check the sales tax box before creating a pay link."
-                        );
-                      }
-                      const title = billTitle.trim();
-                      if (!title) {
-                        throw new Error("Enter a title for this payment link.");
-                      }
-                      const unitAmount = Number(amount);
-                      if (!Number.isFinite(unitAmount) || unitAmount <= 0) {
-                        throw new Error("Enter a dollar amount (for example 25).");
-                      }
-                      if (unitAmount < MIN_DONATION_DOLLARS) {
-                        throw new Error(
-                          `Amount must be at least $${MIN_DONATION_DOLLARS}.`
-                        );
-                      }
-                      const campaignId = selected.id;
-                      const res = await createProgramBill({
-                        paymentAccountId,
-                        paymentCampaignId: campaignId,
-                        kind,
-                        title,
-                        payerName,
-                        salesTaxOrgAcknowledged: taxOk,
-                        lines: [
-                          {
-                            description: title,
-                            quantity: 1,
-                            unitAmount,
-                          },
-                        ],
-                      });
-                      openCampaign(campaignId);
-                      const url = payUrl(res.token);
-                      await navigator.clipboard
-                        .writeText(url)
-                        .catch(() => undefined);
-                      router.refresh();
-                      return `Link copied: ${url}`;
-                    })
-                  }
-                >
-                  Create and copy pay link
-                </Button>
+                      Create pay link
+                    </Button>
+                  </>
+                )}
               </div>
             ) : (
               <p className="mt-4 text-sm text-slate-600">
