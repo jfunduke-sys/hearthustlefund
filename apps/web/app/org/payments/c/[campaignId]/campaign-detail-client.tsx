@@ -67,8 +67,11 @@ type Campaign = {
   participants: {
     id: string;
     fullName: string;
+    email: string | null;
+    phone: string | null;
     paid: number;
     billToken: string | null;
+    createdAt: string | null;
   }[];
 };
 
@@ -150,6 +153,9 @@ export default function CampaignDetailClient({
   } | null>(null);
   const [payLinkCopied, setPayLinkCopied] = useState(false);
   const [joinCopied, setJoinCopied] = useState(false);
+  const [copiedParticipantId, setCopiedParticipantId] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     setEditTitle(campaign.title);
@@ -513,46 +519,118 @@ export default function CampaignDetailClient({
             </Button>
           )}
 
-          {campaign.participants.length > 0 ? (
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold">Participants</h3>
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b text-xs uppercase text-slate-500">
+          <div className="mt-6 border-t border-slate-100 pt-5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-hh-dark">
+                  Joined students
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Everyone who used the join link, with their personal pay link.
+                </p>
+              </div>
+              <p className="text-xs tabular-nums text-slate-500">
+                {campaign.participants.length}{" "}
+                {campaign.participants.length === 1 ? "student" : "students"}
+              </p>
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-2 py-2">Student</th>
+                    <th className="px-2 py-2">Contact</th>
+                    <th className="px-2 py-2">Paid</th>
+                    <th className="px-2 py-2">Personal pay link</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {campaign.participants.length === 0 ? (
                     <tr>
-                      <th className="px-2 py-2">Student</th>
-                      <th className="px-2 py-2">Paid</th>
-                      <th className="px-2 py-2">Link</th>
+                      <td colSpan={4} className="px-2 py-5 text-slate-500">
+                        No students have joined yet. Share the join link above.
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {campaign.participants.map((p) => (
-                      <tr key={p.id} className="border-t">
-                        <td className="px-2 py-2 font-medium">{p.fullName}</td>
-                        <td className="px-2 py-2 tabular-nums">
-                          ${p.paid.toFixed(2)}
+                  ) : (
+                    campaign.participants.map((p) => (
+                      <tr key={p.id} className="border-t align-top">
+                        <td className="px-2 py-3">
+                          <p className="font-medium text-hh-dark">{p.fullName}</p>
+                          {p.createdAt ? (
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              Joined {new Date(p.createdAt).toLocaleDateString()}
+                            </p>
+                          ) : null}
                         </td>
-                        <td className="px-2 py-2">
-                          {p.billToken ? (
-                            <a
-                              className="text-hh-primary underline"
-                              href={payUrl(p.billToken)}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              Open
-                            </a>
+                        <td className="px-2 py-3 text-xs text-slate-600">
+                          {p.email || p.phone ? (
+                            <>
+                              {p.email ? <p>{p.email}</p> : null}
+                              {p.phone ? <p>{p.phone}</p> : null}
+                            </>
                           ) : (
                             "—"
                           )}
                         </td>
+                        <td className="px-2 py-3 tabular-nums">
+                          ${p.paid.toFixed(2)}
+                        </td>
+                        <td className="px-2 py-3">
+                          {p.billToken ? (
+                            <div className="space-y-1.5">
+                              <p className="max-w-xs break-all font-mono text-xs text-slate-700">
+                                {payUrl(p.billToken)}
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  className="text-hh-primary underline"
+                                  disabled={pending}
+                                  onClick={() =>
+                                    void navigator.clipboard
+                                      .writeText(payUrl(p.billToken!))
+                                      .then(() => {
+                                        setCopiedParticipantId(p.id);
+                                        setTimeout(
+                                          () => setCopiedParticipantId(null),
+                                          2000
+                                        );
+                                      })
+                                  }
+                                >
+                                  {copiedParticipantId === p.id
+                                    ? "Copied"
+                                    : "Copy"}
+                                </button>
+                                <a
+                                  className="text-hh-primary underline"
+                                  href={payUrl(p.billToken)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  Open
+                                </a>
+                                <a
+                                  className="text-hh-primary underline"
+                                  href={`/pay/${encodeURIComponent(p.billToken)}/print`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  Flyer / QR
+                                </a>
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">No link</span>
+                          )}
+                        </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
-          ) : null}
+          </div>
         </section>
 
         <section className="rounded-xl border bg-white p-5">

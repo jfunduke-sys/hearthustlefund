@@ -182,13 +182,13 @@ export default async function OrgPaymentCampaignPage({
       admin
         .from("program_bills")
         .select(
-          "id, kind, status, title, payer_name, student_name, unique_link_token, created_at"
+          "id, kind, status, title, payer_name, student_name, unique_link_token, payment_campaign_participant_id, created_at"
         )
         .eq("payment_campaign_id", campaignId)
         .order("created_at", { ascending: false }),
       admin
         .from("payment_campaign_participants")
-        .select("id, full_name, program_bill_id, created_at")
+        .select("id, full_name, email, phone, program_bill_id, created_at")
         .eq("payment_campaign_id", campaignId)
         .order("created_at", { ascending: true }),
       admin
@@ -257,6 +257,7 @@ export default async function OrgPaymentCampaignPage({
     payer_name: string | null;
     student_name?: string | null;
     unique_link_token: string;
+    payment_campaign_participant_id?: string | null;
     created_at: string;
   };
 
@@ -285,7 +286,28 @@ export default async function OrgPaymentCampaignPage({
     billRows = (basic.data as BillDb[] | null) ?? [];
   }
 
-  const participantRows = partsRes.error ? [] : partsRes.data ?? [];
+  type ParticipantDb = {
+    id: string;
+    full_name: string;
+    email?: string | null;
+    phone?: string | null;
+    program_bill_id: string | null;
+    created_at: string;
+  };
+  let participantRows: ParticipantDb[] = [];
+  if (!partsRes.error) {
+    participantRows = (partsRes.data as ParticipantDb[] | null) ?? [];
+  } else if (
+    partsRes.error.message.includes("email") ||
+    partsRes.error.message.includes("phone")
+  ) {
+    const basic = await admin
+      .from("payment_campaign_participants")
+      .select("id, full_name, program_bill_id, created_at")
+      .eq("payment_campaign_id", campaignId)
+      .order("created_at", { ascending: true });
+    participantRows = (basic.data as ParticipantDb[] | null) ?? [];
+  }
   const pendingInvites = (invitesRes.error ? [] : invitesRes.data ?? []).map(
     (i) => ({ email: i.email as string })
   );
@@ -324,24 +346,38 @@ export default async function OrgPaymentCampaignPage({
       token: string;
       student_name: string | null;
       payer_name: string | null;
+      participantId: string | null;
     }
   > = {};
+  const billTokenByParticipantId: Record<string, string> = {};
   for (const b of billRows) {
+    const pid =
+      (b.payment_campaign_participant_id as string | null | undefined) ?? null;
     billById[b.id as string] = {
       title: b.title as string,
       token: b.unique_link_token as string,
       student_name: (b.student_name as string | null | undefined) ?? null,
       payer_name: (b.payer_name as string | null) ?? null,
+      participantId: pid,
     };
+    if (pid && b.unique_link_token) {
+      billTokenByParticipantId[pid] = b.unique_link_token as string;
+    }
   }
 
-  const participantById: Record<string, { fullName: string; billToken: string | null }> =
-    {};
+  const participantById: Record<
+    string,
+    { fullName: string; billToken: string | null }
+  > = {};
   for (const p of participantRows) {
+    const id = p.id as string;
     const billId = p.program_bill_id as string | null;
-    participantById[p.id as string] = {
+    const tokenFromBillId = billId ? billById[billId]?.token ?? null : null;
+    const billToken =
+      tokenFromBillId || billTokenByParticipantId[id] || null;
+    participantById[id] = {
       fullName: p.full_name as string,
-      billToken: billId ? billById[billId]?.token ?? null : null,
+      billToken,
     };
   }
 
@@ -353,12 +389,18 @@ export default async function OrgPaymentCampaignPage({
       (paidByParticipant[pid] ?? 0) + Number(p.amount);
   }
 
-  const participants = participantRows.map((p) => ({
-    id: p.id as string,
-    fullName: p.full_name as string,
-    paid: paidByParticipant[p.id as string] ?? 0,
-    billToken: participantById[p.id as string]?.billToken ?? null,
-  }));
+  const participants = participantRows.map((p) => {
+    const id = p.id as string;
+    return {
+      id,
+      fullName: p.full_name as string,
+      email: (p.email as string | null | undefined) ?? null,
+      phone: (p.phone as string | null | undefined) ?? null,
+      paid: paidByParticipant[id] ?? 0,
+      billToken: participantById[id]?.billToken ?? null,
+      createdAt: (p.created_at as string | null | undefined) ?? null,
+    };
+  });
 
   const payments = paymentRows.map((p) => {
     const bill = billById[p.bill_id as string];
