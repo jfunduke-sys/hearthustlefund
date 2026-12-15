@@ -7,6 +7,7 @@ export function QrFlyer({
   pageUrl,
   brand,
   kind,
+  logoUrl,
 }: {
   orgLine: string;
   title: string;
@@ -14,6 +15,7 @@ export function QrFlyer({
   pageUrl: string;
   brand: string;
   kind: "donation" | "payment";
+  logoUrl?: string | null;
 }) {
   const qrSrc = `/api/qr?url=${encodeURIComponent(pageUrl)}`;
   return (
@@ -26,9 +28,18 @@ export function QrFlyer({
         </a>
       </header>
       <article className="mx-auto max-w-[7.5in] rounded-2xl border-2 border-hh-dark p-10 text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-hh-primary">
-          {brand}
-        </p>
+        {logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logoUrl}
+            alt=""
+            className="mx-auto mb-4 h-24 w-auto max-w-[280px] object-contain"
+          />
+        ) : (
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-hh-primary">
+            {brand}
+          </p>
+        )}
         <p className="mt-3 text-lg font-medium text-slate-700">{orgLine}</p>
         <h1 className="mt-2 text-3xl font-extrabold">{title}</h1>
         <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-slate-600">
@@ -49,7 +60,7 @@ export function QrFlyer({
           </p>
         ) : null}
         <p className="mt-8 text-xs uppercase tracking-widest text-slate-400">
-          {BRAND.name}
+          {logoUrl ? `Powered by ${BRAND.name}` : BRAND.name}
         </p>
       </article>
     </div>

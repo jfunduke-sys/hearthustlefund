@@ -67,13 +67,23 @@ export default async function OrgPaymentsPage({
 
   const role = first.role as PaymentAccountMemberRole;
 
-  const { data: campaignRows } = await admin
+  const campaignSelectWithLogo =
+    "id, title, description, status, start_date, end_date, logo_url, last_payout_amount, last_payout_at, closed_at, created_at";
+  const campaignSelectFallback =
+    "id, title, description, status, start_date, end_date, last_payout_amount, last_payout_at, closed_at, created_at";
+  let campaignQuery = await admin
     .from("payment_campaigns")
-    .select(
-      "id, title, description, status, start_date, end_date, last_payout_amount, last_payout_at, closed_at, created_at"
-    )
+    .select(campaignSelectWithLogo)
     .eq("payment_account_id", account.id)
     .order("created_at", { ascending: false });
+  if (campaignQuery.error?.message?.includes("logo_url")) {
+    campaignQuery = await admin
+      .from("payment_campaigns")
+      .select(campaignSelectFallback)
+      .eq("payment_account_id", account.id)
+      .order("created_at", { ascending: false });
+  }
+  const campaignRows = campaignQuery.data;
 
   // Account admin sees every campaign. Co-organizers only see campaigns they were invited to.
   let visibleCampaignRows = campaignRows ?? [];
@@ -192,6 +202,10 @@ export default async function OrgPaymentsPage({
       lastPayoutAmount: bal.lastPayoutAmount,
       lastPayoutAt: bal.lastPayoutAt,
       closedAt: c.closed_at as string | null,
+      logoUrl:
+        "logo_url" in c
+          ? ((c as { logo_url?: string | null }).logo_url ?? null)
+          : null,
       coOrganizers: coOrgsByCampaign[c.id] ?? [],
       pendingInvites: pendingByCampaign[c.id] ?? [],
       latestPayLinkToken: latestPayLinkByCampaign[c.id] ?? null,

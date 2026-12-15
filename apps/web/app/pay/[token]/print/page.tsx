@@ -11,11 +11,14 @@ export default async function PayPrintPage({
   const admin = createAdminClient();
   const { data: bill } = await admin
     .from("program_bills")
-    .select("title, fundraiser_id, payment_account_id, unique_link_token, status")
+    .select(
+      "title, fundraiser_id, payment_account_id, payment_campaign_id, unique_link_token, status"
+    )
     .eq("unique_link_token", params.token)
     .maybeSingle();
   if (!bill || bill.status === "cancelled") notFound();
   let orgLine = "Program payment";
+  let logoUrl: string | null = null;
   if (bill.payment_account_id) {
     const { data: acct } = await admin
       .from("payment_accounts")
@@ -24,6 +27,16 @@ export default async function PayPrintPage({
       .maybeSingle();
     if (!acct) notFound();
     orgLine = `${acct.program_name} · ${acct.organization_name}`;
+    if (bill.payment_campaign_id) {
+      const { data: camp, error: logoErr } = await admin
+        .from("payment_campaigns")
+        .select("logo_url")
+        .eq("id", bill.payment_campaign_id)
+        .maybeSingle();
+      if (!logoErr) {
+        logoUrl = (camp?.logo_url as string | null | undefined) ?? null;
+      }
+    }
   } else if (bill.fundraiser_id) {
     const { data: fr } = await admin
       .from("fundraisers")
@@ -45,6 +58,7 @@ export default async function PayPrintPage({
       pageUrl={url}
       brand={BRAND.name}
       kind="payment"
+      logoUrl={logoUrl}
     />
   );
 }

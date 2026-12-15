@@ -17,6 +17,7 @@ import {
   type ProgramBillStatus,
 } from "@heart-and-hustle/shared";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
+import { createClient } from "@/lib/supabase/client";
 import { cancelProgramBill, createProgramBill } from "@/app/actions/program-bills";
 import {
   closePaymentCampaign,
@@ -24,6 +25,7 @@ import {
   invitePaymentCampaignCoOrganizer,
   reopenPaymentCampaign,
   requestCampaignPayout,
+  setPaymentCampaignLogo,
   startPaymentAccountConnectOnboarding,
   refreshPaymentAccountConnectStatus,
   updatePaymentCampaign,
@@ -33,6 +35,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
 type CampaignRow = {
   id: string;
@@ -46,6 +50,7 @@ type CampaignRow = {
   lastPayoutAmount: number | null;
   lastPayoutAt: string | null;
   closedAt: string | null;
+  logoUrl: string | null;
   coOrganizers: { email: string | null }[];
   pendingInvites: { email: string }[];
   latestPayLinkToken: string | null;
@@ -523,6 +528,89 @@ export default function OrgPaymentsClient({
                 </Button>
               </div>
             ) : null}
+
+            <div className="mt-4 space-y-3 border-t pt-4">
+              <h3 className="text-sm font-semibold">Campaign logo</h3>
+              <p className="text-xs text-slate-600">
+                Optional. Shown on pay links and flyers so it looks like your
+                organization is collecting — Heart &amp; Hustle stays as a small
+                powered-by note.
+              </p>
+              {selected.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={selected.logoUrl}
+                  alt=""
+                  className="h-20 w-auto max-w-[220px] object-contain"
+                />
+              ) : (
+                <p className="text-sm text-slate-500">No logo yet.</p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  disabled={pending}
+                  className="max-w-xs text-sm"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    e.target.value = "";
+                    if (!file) return;
+                    run(async () => {
+                      if (!file.type.startsWith("image/")) {
+                        throw new Error("Choose an image file (PNG, JPG, or WebP).");
+                      }
+                      if (file.size > MAX_LOGO_BYTES) {
+                        throw new Error("Logo must be 2 MB or smaller.");
+                      }
+                      const supabase = createClient();
+                      const {
+                        data: { user },
+                      } = await supabase.auth.getUser();
+                      if (!user) throw new Error("Not signed in.");
+                      const safeName = file.name.replace(/[^\w.-]/g, "");
+                      const path = `${user.id}/payment-campaigns/${selected.id}-${Date.now()}-${safeName}`;
+                      const { error: upErr } = await supabase.storage
+                        .from("logos")
+                        .upload(path, file, {
+                          upsert: false,
+                          contentType: file.type || undefined,
+                        });
+                      if (upErr) throw new Error(upErr.message);
+                      const { data: pub } = supabase.storage
+                        .from("logos")
+                        .getPublicUrl(path);
+                      await setPaymentCampaignLogo({
+                        paymentAccountId,
+                        campaignId: selected.id,
+                        logoUrl: pub.publicUrl,
+                      });
+                      router.refresh();
+                      return "Campaign logo updated.";
+                    });
+                  }}
+                />
+                {selected.logoUrl ? (
+                  <Button
+                    variant="secondary"
+                    disabled={pending}
+                    onClick={() =>
+                      run(async () => {
+                        await setPaymentCampaignLogo({
+                          paymentAccountId,
+                          campaignId: selected.id,
+                          logoUrl: null,
+                        });
+                        router.refresh();
+                        return "Campaign logo removed.";
+                      })
+                    }
+                  >
+                    Remove logo
+                  </Button>
+                ) : null}
+              </div>
+            </div>
 
             {isAdmin ? (
               <div className="mt-4 space-y-3 border-t pt-4">

@@ -39,6 +39,7 @@ type Props = {
   };
   schoolName: string;
   teamName: string;
+  logoUrl?: string | null;
   lines: { description: string; quantity: number; unit_amount: number }[];
   stated: number;
   paid: number;
@@ -49,6 +50,7 @@ export default function PayForm({
   bill,
   schoolName,
   teamName,
+  logoUrl,
   lines,
   stated,
   paid,
@@ -142,6 +144,14 @@ export default function PayForm({
         </div>
       </header>
       <main className="mx-auto max-w-lg space-y-5 px-4 py-8">
+        {logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logoUrl}
+            alt=""
+            className="mx-auto h-24 w-auto max-w-full object-contain"
+          />
+        ) : null}
         <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
           Program payment — not a donation
         </p>
@@ -149,6 +159,7 @@ export default function PayForm({
         <p className="text-slate-600">
           {teamName} · {schoolName}
         </p>
+        <p className="text-xs text-slate-500">Powered by {BRAND.name}</p>
         {bill.description ? (
           <p className="text-sm text-slate-600">{bill.description}</p>
         ) : null}

@@ -28,6 +28,7 @@ export default async function PayPage({
 
   let schoolName = "Organization";
   let teamName = "Program";
+  let logoUrl: string | null = null;
   if (bill.payment_account_id) {
     const { data: acct } = await admin
       .from("payment_accounts")
@@ -37,6 +38,16 @@ export default async function PayPage({
     if (!acct || acct.status === "cancelled") notFound();
     schoolName = acct.organization_name;
     teamName = acct.program_name;
+    if (bill.payment_campaign_id) {
+      const { data: camp, error: logoErr } = await admin
+        .from("payment_campaigns")
+        .select("logo_url")
+        .eq("id", bill.payment_campaign_id)
+        .maybeSingle();
+      if (!logoErr) {
+        logoUrl = (camp?.logo_url as string | null | undefined) ?? null;
+      }
+    }
   } else if (bill.fundraiser_id) {
     const { data: fr } = await admin
       .from("fundraisers")
@@ -83,6 +94,7 @@ export default async function PayPage({
       }}
       schoolName={schoolName}
       teamName={teamName}
+      logoUrl={logoUrl}
       lines={lines ?? []}
       stated={stated}
       paid={paid}

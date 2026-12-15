@@ -80,6 +80,27 @@ async function assertMember(paymentAccountId: string, userId: string) {
   return membership;
 }
 
+/** Account admin: any campaign. Co-organizer: only campaigns they were invited to. */
+async function assertCampaignAccess(
+  paymentAccountId: string,
+  campaignId: string,
+  userId: string,
+  role: string
+) {
+  if (role === "owner") return;
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("payment_campaign_members")
+    .select("id")
+    .eq("payment_campaign_id", campaignId)
+    .eq("payment_account_id", paymentAccountId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!data) {
+    throw new Error("You do not have access to this campaign.");
+  }
+}
+
 export async function createPaymentCampaign(input: {
   paymentAccountId: string;
   title: string;
@@ -214,6 +235,51 @@ export async function updatePaymentCampaign(input: {
     .eq("payment_account_id", input.paymentAccountId);
   if (error) throw new Error(error.message);
   revalidate();
+}
+
+const LOGO_URL_MAX = 2048;
+
+/** Set or clear campaign logo URL (account admin or campaign co-organizer). */
+export async function setPaymentCampaignLogo(input: {
+  paymentAccountId: string;
+  campaignId: string;
+  logoUrl: string | null;
+}) {
+  const user = await requireUser();
+  const membership = await assertMember(input.paymentAccountId, user.id);
+  await assertCampaignAccess(
+    input.paymentAccountId,
+    input.campaignId,
+    user.id,
+    membership.role
+  );
+
+  let logoUrl: string | null = null;
+  if (input.logoUrl != null && input.logoUrl.trim()) {
+    logoUrl = input.logoUrl.trim();
+    if (logoUrl.length > LOGO_URL_MAX) {
+      throw new Error("Logo URL is too long.");
+    }
+    if (!/^https:\/\//i.test(logoUrl)) {
+      throw new Error("Logo must be an https URL.");
+    }
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("payment_campaigns")
+    .update({ logo_url: logoUrl })
+    .eq("id", input.campaignId)
+    .eq("payment_account_id", input.paymentAccountId);
+  if (error) {
+    if (error.message.includes("logo_url")) {
+      throw new Error(
+        "Campaign logo column is missing. Run the payment campaign logo migration in Supabase."
+      );
+    }
+    throw new Error(error.message);
+  }
+  // Client refreshes after logo save.
 }
 
 /** Invite a co-organizer to an existing payment campaign (account admin only). */
