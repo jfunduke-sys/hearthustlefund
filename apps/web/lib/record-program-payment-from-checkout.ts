@@ -126,9 +126,23 @@ export async function recordProgramPaymentFromCheckoutSession(
     (insErr.message.includes("student_name") ||
       insErr.message.includes("payment_campaign_participant_id"))
   ) {
-    const legacyRow = { ...paymentRow };
-    delete legacyRow.student_name;
-    delete legacyRow.payment_campaign_participant_id;
+    const legacyRow = {
+      bill_id: paymentRow.bill_id,
+      fundraiser_id: paymentRow.fundraiser_id,
+      payment_account_id: paymentRow.payment_account_id,
+      payment_campaign_id: paymentRow.payment_campaign_id,
+      stripe_payment_id: paymentRow.stripe_payment_id,
+      stripe_fee_cents: paymentRow.stripe_fee_cents,
+      amount: paymentRow.amount,
+      stated_amount: paymentRow.stated_amount,
+      electronic_payment_fee_amount: paymentRow.electronic_payment_fee_amount,
+      fee_payment_mode: paymentRow.fee_payment_mode,
+      total_charged_amount: paymentRow.total_charged_amount,
+      checkout_payment_method: paymentRow.checkout_payment_method,
+      payer_name: paymentRow.payer_name,
+      payer_email: paymentRow.payer_email,
+      payer_phone: paymentRow.payer_phone,
+    };
     insErr = (await admin.from("program_payments").insert(legacyRow)).error;
   }
 
