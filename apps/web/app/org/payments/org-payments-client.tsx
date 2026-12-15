@@ -36,7 +36,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 
-const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+/** App cap — Supabase Storage allows more; 5 MB is plenty for a logo. */
+const MAX_LOGO_BYTES = 5 * 1024 * 1024;
+const MAX_LOGO_MB = 5;
 
 type CampaignRow = {
   id: string;
@@ -121,6 +123,8 @@ export default function OrgPaymentsClient({
   const [payerName, setPayerName] = useState("");
   const [amount, setAmount] = useState("");
   const [payoutFor, setPayoutFor] = useState<CampaignRow | null>(null);
+  const [logoErr, setLogoErr] = useState<string | null>(null);
+  const [logoMsg, setLogoMsg] = useState<string | null>(null);
 
   const selected = useMemo(
     () => campaigns.find((c) => c.id === selectedId) ?? null,
@@ -137,6 +141,8 @@ export default function OrgPaymentsClient({
     setEditDesc(selected.description ?? "");
     setEditStartDate(selected.startDate ?? "");
     setEditEndDate(selected.endDate ?? "");
+    setLogoErr(null);
+    setLogoMsg(null);
   }, [selected]);
 
   function payUrl(token: string) {
@@ -160,9 +166,23 @@ export default function OrgPaymentsClient({
     });
   }
 
+  function runLogo(fn: () => Promise<string>) {
+    setLogoErr(null);
+    setLogoMsg(null);
+    start(async () => {
+      try {
+        setLogoMsg(await fn());
+      } catch (e) {
+        setLogoErr(e instanceof Error ? e.message : "Could not update logo.");
+      }
+    });
+  }
+
   function openCampaign(id: string) {
     setErr(null);
     setMsg(null);
+    setLogoErr(null);
+    setLogoMsg(null);
     setSelectedId(id);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -534,7 +554,7 @@ export default function OrgPaymentsClient({
               <p className="text-xs text-slate-600">
                 Optional. Shown on pay links and flyers so it looks like your
                 organization is collecting — Heart &amp; Hustle stays as a small
-                powered-by note.
+                powered-by note. PNG, JPG, or WebP up to {MAX_LOGO_MB} MB.
               </p>
               {selected.logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -556,12 +576,14 @@ export default function OrgPaymentsClient({
                     const file = e.target.files?.[0] ?? null;
                     e.target.value = "";
                     if (!file) return;
-                    run(async () => {
+                    runLogo(async () => {
                       if (!file.type.startsWith("image/")) {
                         throw new Error("Choose an image file (PNG, JPG, or WebP).");
                       }
                       if (file.size > MAX_LOGO_BYTES) {
-                        throw new Error("Logo must be 2 MB or smaller.");
+                        throw new Error(
+                          `Logo must be ${MAX_LOGO_MB} MB or smaller. Try a compressed PNG or JPG.`
+                        );
                       }
                       const supabase = createClient();
                       const {
@@ -595,7 +617,7 @@ export default function OrgPaymentsClient({
                     variant="secondary"
                     disabled={pending}
                     onClick={() =>
-                      run(async () => {
+                      runLogo(async () => {
                         await setPaymentCampaignLogo({
                           paymentAccountId,
                           campaignId: selected.id,
@@ -610,6 +632,14 @@ export default function OrgPaymentsClient({
                   </Button>
                 ) : null}
               </div>
+              {logoErr ? (
+                <p className="text-sm text-red-600" role="alert">
+                  {logoErr}
+                </p>
+              ) : null}
+              {logoMsg ? (
+                <p className="text-sm text-emerald-700">{logoMsg}</p>
+              ) : null}
             </div>
 
             {isAdmin ? (

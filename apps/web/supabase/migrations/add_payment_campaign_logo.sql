@@ -4,3 +4,4 @@ alter table public.payment_campaigns
 
 comment on column public.payment_campaigns.logo_url is
   'Optional public URL (Supabase logos bucket) for campaign branding on pay pages.';
+  
