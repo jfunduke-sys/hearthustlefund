@@ -7,6 +7,7 @@ import {
   PAYMENT_COLLECTION_AGREEMENT_ESIGN_CONSENT,
   SALES_TAX_ORG_ACKNOWLEDGMENT,
   SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING,
+  US_STATES,
 } from "@heart-and-hustle/shared";
 import { PaymentCollectionAgreementBody } from "@/lib/payment-collection-agreement-document";
 import { MarketingSiteHeader } from "@/components/marketing-site-header";
@@ -148,17 +149,24 @@ export default function RegisterOrganizationPage() {
                 <Input className="mt-1" name="school_city" required />
               </div>
               <div>
-                <Label>State</Label>
-                <Input
-                  className="mt-1 uppercase"
+                <Label htmlFor="school_state">State</Label>
+                <select
+                  id="school_state"
                   name="school_state"
                   required
-                  maxLength={2}
-                  minLength={2}
+                  defaultValue=""
                   autoComplete="address-level1"
-                  placeholder="e.g. IL"
-                  title="Two-letter state code"
-                />
+                  className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  <option value="" disabled>
+                    Select state
+                  </option>
+                  {US_STATES.map((s) => (
+                    <option key={s.code} value={s.code}>
+                      {s.name} ({s.code})
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <Label>ZIP</Label>

@@ -3,7 +3,10 @@
 import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION } from "@/lib/payment-collection-agreement-document";
-import { PAYMENT_ACCOUNT_DUPLICATE_PUBLIC_MESSAGE } from "@heart-and-hustle/shared";
+import {
+  isUsStateCode,
+  PAYMENT_ACCOUNT_DUPLICATE_PUBLIC_MESSAGE,
+} from "@heart-and-hustle/shared";
 import {
   findPaymentEntityDuplicates,
   hasBlockingPaymentDuplicate,
@@ -43,8 +46,8 @@ function validate(input: PaymentRequestInput): string | null {
   if (!clean(input.school_street)) return "Street address is required.";
   if (!clean(input.school_city)) return "City is required.";
   if (!clean(input.school_state)) return "State is required.";
-  if (!/^[A-Za-z]{2}$/.test(clean(input.school_state))) {
-    return "Enter a two-letter state code (e.g. IL).";
+  if (!isUsStateCode(input.school_state)) {
+    return "Select a valid US state.";
   }
   if (clean(input.school_zip).replace(/\D/g, "").length < 5)
     return "ZIP code must include at least 5 digits.";

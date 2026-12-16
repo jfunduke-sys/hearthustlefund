@@ -17,3 +17,4 @@ export * from "./payment-account";
 export * from "./payout-options";
 export * from "./payment-account-match";
 export * from "./payment-setup-code";
+export * from "./us-states";
