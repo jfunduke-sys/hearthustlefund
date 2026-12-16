@@ -359,6 +359,5 @@ export async function setPaymentAccountOrganizationLogo(input: {
     }
     throw new Error(error.message);
   }
-  revalidatePath("/organizer");
-  revalidatePath("/org/payments");
+  // Client calls router.refresh() after save — avoid nested revalidatePath digests.
 }

@@ -69,7 +69,12 @@ export default function OrganizerDashboardClient({
         setLogoMsg(await fn());
         router.refresh();
       } catch (e) {
-        setLogoErr(e instanceof Error ? e.message : "Could not update logo.");
+        const raw = e instanceof Error ? e.message : "Could not update logo.";
+        setLogoErr(
+          raw.includes("Server Components render") || raw.includes("digest")
+            ? "Could not update logo. If this keeps happening, confirm the organization logo migration ran in Supabase, then try again."
+            : raw
+        );
       }
     });
   }
