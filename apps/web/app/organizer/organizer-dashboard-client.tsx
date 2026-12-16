@@ -206,10 +206,6 @@ export default function OrganizerDashboardClient({
               <h2 className="text-base font-semibold text-slate-900">
                 Payment collection
               </h2>
-              <p className="mt-1 max-w-xl text-sm text-slate-600">
-                Field trips, uniforms, meals, and activity dues — not school
-                lunch or enrollment fees.
-              </p>
             </div>
             <Link
               href={newPaymentHref}
@@ -320,10 +316,10 @@ export default function OrganizerDashboardClient({
               <h2 className="text-base font-semibold text-slate-900">
                 Fundraisers
               </h2>
-              <p className="mt-1 max-w-xl text-sm text-slate-600">
+              <p className="mt-1 max-w-2xl text-sm text-slate-600">
                 Charitable donation campaigns. Separate from payment collection.
-                Use New fundraiser when you already have an approved HH code.
-                Need approval first? Request a fundraiser.
+                New fundraiser requests must be approved by Heart &amp; Hustle.
+                Approved fundraisers will receive an approved HH code.
               </p>
             </div>
             <Link
