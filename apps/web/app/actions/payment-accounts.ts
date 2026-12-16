@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizePaymentSetupCode } from "@heart-and-hustle/shared";
+import {
+  findPaymentEmailConflicts,
+  hasBlockingPaymentEmailConflict,
+} from "@/lib/payment-account-duplicates";
 
 async function requireUser() {
   const supabase = createClient();
@@ -124,13 +128,10 @@ export async function activatePaymentAccount(input: {
     .maybeSingle();
   if (existing) return { accountId: existing.id as string };
 
-  const { findPaymentEmailConflicts, hasBlockingPaymentEmailConflict } =
-    await import("@/lib/payment-account-duplicates");
   const emailConflicts = await findPaymentEmailConflicts(email, {
     excludeRequestId: (row.payment_request_id as string | null) ?? undefined,
   });
-  // Allow activating this code if the only "conflict" is this request itself;
-  // still block if they already own another live Organization Account.
+  // Block if they already own another live Organization Account.
   const otherLiveAccounts = emailConflicts.filter((c) => c.kind === "account");
   if (hasBlockingPaymentEmailConflict(otherLiveAccounts)) {
     throw new Error(
