@@ -55,6 +55,7 @@ export default async function OrgPaymentCampaignPage({
     start_date: string | null;
     end_date: string | null;
     activity_name?: string | null;
+    amount_due?: number | null;
     logo_url?: string | null;
     payer_covers_epf?: boolean | null;
     join_code?: string | null;
@@ -65,7 +66,7 @@ export default async function OrgPaymentCampaignPage({
   };
 
   const fullSelect =
-    "id, title, description, activity_name, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, payment_account_id";
+    "id, title, description, activity_name, amount_due, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, payment_account_id";
   const midSelect =
     "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, payment_account_id";
   const baseSelect =
@@ -82,6 +83,7 @@ export default async function OrgPaymentCampaignPage({
       campaign = (full.data as CampaignDbRow | null) ?? null;
     } else if (
       full.error.message.includes("activity_name") ||
+      full.error.message.includes("amount_due") ||
       full.error.message.includes("join_code") ||
       full.error.message.includes("logo_url") ||
       full.error.message.includes("payer_covers_epf")
@@ -510,6 +512,10 @@ export default async function OrgPaymentCampaignPage({
         closedAt: campaign.closed_at,
         logoUrl: campaign.logo_url ?? null,
         payerCoversEpf: campaign.payer_covers_epf !== false,
+        amountDue:
+          campaign.amount_due != null && Number.isFinite(Number(campaign.amount_due))
+            ? Number(campaign.amount_due)
+            : null,
         joinCode: (campaign.join_code as string | null | undefined) ?? null,
         accountAdmin,
         coOrganizers,

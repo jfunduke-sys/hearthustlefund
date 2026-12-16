@@ -53,6 +53,8 @@ type Campaign = {
   closedAt: string | null;
   logoUrl: string | null;
   payerCoversEpf: boolean;
+  /** Preset amount for student join / personal pay links. */
+  amountDue: number | null;
   joinCode: string | null;
   accountAdmin: {
     name: string | null;
@@ -142,6 +144,9 @@ export default function CampaignDetailClient({
   const [editPayerCoversEpf, setEditPayerCoversEpf] = useState(
     campaign.payerCoversEpf !== false
   );
+  const [editAmountDue, setEditAmountDue] = useState(
+    campaign.amountDue != null ? String(campaign.amountDue) : ""
+  );
   const [shareEmails, setShareEmails] = useState("");
   const [taxOk, setTaxOk] = useState(false);
   const [kind, setKind] = useState<ProgramBillKind>("payment_request");
@@ -168,11 +173,15 @@ export default function CampaignDetailClient({
     setEditStartDate(campaign.startDate ?? "");
     setEditEndDate(campaign.endDate ?? "");
     setEditPayerCoversEpf(campaign.payerCoversEpf !== false);
+    setEditAmountDue(
+      campaign.amountDue != null ? String(campaign.amountDue) : ""
+    );
   }, [
     campaign.id,
     campaign.title,
     campaign.activityName,
     campaign.description,
+    campaign.amountDue,
     campaign.startDate,
     campaign.endDate,
     campaign.payerCoversEpf,
@@ -478,9 +487,18 @@ export default function CampaignDetailClient({
         <section className="rounded-xl border bg-white p-5">
           <h2 className="font-semibold text-hh-dark">Student Join Link</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Share this so each student/parent creates a personal pay link
-            credited to this campaign.
+            Share this so each student/parent gets a personal pay link for the
+            preset amount due, credited to their name on this campaign.
           </p>
+          {campaign.amountDue != null ? (
+            <p className="mt-2 text-sm font-semibold tabular-nums text-hh-dark">
+              Amount due per student: ${campaign.amountDue.toFixed(2)}
+            </p>
+          ) : (
+            <p className="mt-2 text-sm text-amber-800">
+              Set an amount due in Edit Campaign before students can join.
+            </p>
+          )}
           {campaign.joinCode ? (
             <div className="mt-3 space-y-2">
               <p className="font-mono text-lg font-semibold tracking-wider text-hh-dark">
@@ -655,8 +673,8 @@ export default function CampaignDetailClient({
             Single-Payee Payment Link
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Create one link to send to a specific payee. For many students, use
-            the join link above instead.
+            Create one link with a custom amount for a specific payee. For many
+            students at the same preset amount, use the student join link above.
           </p>
           {campaign.status === "open" ? (
             <div className="mt-4 space-y-3">
@@ -956,6 +974,27 @@ export default function CampaignDetailClient({
                   onChange={(e) => setEditDesc(e.target.value)}
                 />
               </div>
+              <div>
+                <Label>Amount due per student ($)</Label>
+                <div className="relative mt-1">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                    $
+                  </span>
+                  <Input
+                    className="pl-7"
+                    inputMode="decimal"
+                    value={editAmountDue}
+                    onChange={(e) =>
+                      setEditAmountDue(e.target.value.replace(/[^0-9.]/g, ""))
+                    }
+                    placeholder="75.00"
+                  />
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  Applies to new student join links. Existing personal links keep
+                  the amount they were created with.
+                </p>
+              </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <div>
                   <Label>Start date (optional)</Label>
@@ -993,16 +1032,21 @@ export default function CampaignDetailClient({
                 disabled={pending}
                 onClick={() =>
                   run(async () => {
-                      await updatePaymentCampaign({
-                        paymentAccountId,
-                        campaignId: campaign.id,
-                        title: editTitle,
-                        activityName: editActivityName || null,
-                        description: editDesc,
-                        startDate: editStartDate || null,
-                        endDate: editEndDate || null,
-                        payerCoversEpf: editPayerCoversEpf,
-                      });
+                    const amountDue = Number(editAmountDue);
+                    if (!Number.isFinite(amountDue) || amountDue <= 0) {
+                      throw new Error("Enter the amount due per student.");
+                    }
+                    await updatePaymentCampaign({
+                      paymentAccountId,
+                      campaignId: campaign.id,
+                      title: editTitle,
+                      activityName: editActivityName || null,
+                      description: editDesc,
+                      amountDue,
+                      startDate: editStartDate || null,
+                      endDate: editEndDate || null,
+                      payerCoversEpf: editPayerCoversEpf,
+                    });
                     router.refresh();
                     return "Campaign updated.";
                   })

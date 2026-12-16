@@ -10,13 +10,12 @@ import {
 import { normalizePhoneDigits } from "@/lib/phone";
 
 /**
- * Public: student/parent joins a payment campaign and gets a personal pay link.
- * Credits payments to this participant on the campaign.
+ * Public: student/parent joins a payment campaign and gets a personal pay link
+ * for the campaign's preset amount due. Credits payments to this participant.
  */
 export async function joinPaymentCampaignAndCreatePayLink(input: {
   joinCode: string;
   studentName: string;
-  amount: number;
   email?: string | null;
   phone?: string | null;
 }) {
@@ -27,10 +26,6 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
   const studentName = input.studentName.trim();
   if (studentName.length < 2) {
     throw new Error("Enter the student name.");
-  }
-  const amount = Number(input.amount);
-  if (!Number.isFinite(amount) || amount < MIN_DONATION_DOLLARS) {
-    throw new Error(`Amount must be at least $${MIN_DONATION_DOLLARS}.`);
   }
   const email = input.email?.trim().toLowerCase() || null;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -44,13 +39,18 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
   const phone = phoneDigits.length >= 10 ? phoneDigits : null;
 
   const admin = createAdminClient();
-  const { data: campaign } = await admin
+  const { data: campaign, error: campErr } = await admin
     .from("payment_campaigns")
     .select(
-      "id, title, status, start_date, end_date, payment_account_id, join_code, created_by"
+      "id, title, status, start_date, end_date, payment_account_id, join_code, created_by, amount_due"
     )
     .eq("join_code", code)
     .maybeSingle();
+  if (campErr?.message?.includes("amount_due")) {
+    throw new Error(
+      "Campaign amount-due column is missing. Run the payment campaign amount due migration in Supabase."
+    );
+  }
   if (!campaign) {
     throw new Error("Join Code not found. Check with your coach or organizer.");
   }
@@ -63,6 +63,13 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
   ) {
     throw new Error(
       "This campaign is closed or outside its dates. Ask your organizer."
+    );
+  }
+
+  const amount = Number(campaign.amount_due);
+  if (!Number.isFinite(amount) || amount < MIN_DONATION_DOLLARS) {
+    throw new Error(
+      "This campaign does not have an amount due set yet. Ask your organizer."
     );
   }
 
@@ -146,6 +153,7 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
     token: bill.unique_link_token as string,
     participantId: participant.id as string,
     studentName,
+    amountDue: amount,
     campaignTitle: campaign.title as string,
     organizationName: account.organization_name as string,
     programName: account.program_name as string,
@@ -158,13 +166,20 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
     return { ok: false as const, error: "Enter a valid join code." };
   }
   const admin = createAdminClient();
-  const { data: campaign } = await admin
+  const { data: campaign, error: campErr } = await admin
     .from("payment_campaigns")
     .select(
-      "id, title, status, start_date, end_date, payment_account_id, join_code"
+      "id, title, status, start_date, end_date, payment_account_id, join_code, amount_due"
     )
     .eq("join_code", code)
     .maybeSingle();
+  if (campErr?.message?.includes("amount_due")) {
+    return {
+      ok: false as const,
+      error:
+        "Campaign amount-due column is missing. Run the payment campaign amount due migration in Supabase.",
+    };
+  }
   if (!campaign) {
     return { ok: false as const, error: "Join Code not found." };
   }
@@ -178,6 +193,14 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
     return {
       ok: false as const,
       error: "This campaign is closed or outside its dates.",
+    };
+  }
+  const amountDue = Number(campaign.amount_due);
+  if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
+    return {
+      ok: false as const,
+      error:
+        "This campaign does not have an amount due set yet. Ask your organizer.",
     };
   }
   const { data: account } = await admin
@@ -197,5 +220,6 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
     organizationName: account.organization_name as string,
     programName: account.program_name as string,
     joinCode: campaign.join_code as string,
+    amountDue,
   };
 }

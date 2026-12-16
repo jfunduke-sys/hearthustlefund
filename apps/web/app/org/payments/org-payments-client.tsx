@@ -75,6 +75,7 @@ export default function OrgPaymentsClient({
   const [newTitle, setNewTitle] = useState("");
   const [newActivityName, setNewActivityName] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [newAmountDue, setNewAmountDue] = useState("");
   const [newStartDate, setNewStartDate] = useState("");
   const [newEndDate, setNewEndDate] = useState("");
   const [newCoEmails, setNewCoEmails] = useState("");
@@ -328,9 +329,10 @@ export default function OrgPaymentsClient({
           <section className="rounded-xl border bg-white p-5">
             <h2 className="font-semibold text-hh-dark">Create a Campaign</h2>
             <p className="mt-1 text-sm text-slate-600">
-              One per purpose (field trip, uniforms, banquet meals). Built for
-              multiple students/payees. Invite coaches or teachers as
-              co-organizers for this campaign only.
+              One per purpose (field trip, uniforms, banquet meals). Students
+              join with a shared link and each get a personal pay link for the
+              preset amount due. Single custom-amount pay links stay available
+              on the campaign page.
             </p>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               <div>
@@ -352,13 +354,36 @@ export default function OrgPaymentsClient({
                 />
               </div>
             </div>
-            <div className="mt-2">
-              <Label>Description (optional)</Label>
-              <Input
-                className="mt-1"
-                value={newDesc}
-                onChange={(e) => setNewDesc(e.target.value)}
-              />
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <div>
+                <Label>Amount due per student ($)</Label>
+                <div className="relative mt-1">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                    $
+                  </span>
+                  <Input
+                    className="pl-7"
+                    inputMode="decimal"
+                    value={newAmountDue}
+                    onChange={(e) =>
+                      setNewAmountDue(e.target.value.replace(/[^0-9.]/g, ""))
+                    }
+                    placeholder="75.00"
+                    required
+                  />
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  Locked on every student join / personal pay link.
+                </p>
+              </div>
+              <div>
+                <Label>Description (optional)</Label>
+                <Input
+                  className="mt-1"
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                />
+              </div>
             </div>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <div>
@@ -417,11 +442,16 @@ export default function OrgPaymentsClient({
               disabled={pending}
               onClick={() =>
                 run(async () => {
+                  const amountDue = Number(newAmountDue);
+                  if (!Number.isFinite(amountDue) || amountDue <= 0) {
+                    throw new Error("Enter the amount due per student.");
+                  }
                   const res = await createPaymentCampaign({
                     paymentAccountId,
                     title: newTitle,
                     activityName: newActivityName || null,
                     description: newDesc,
+                    amountDue,
                     startDate: newStartDate || null,
                     endDate: newEndDate || null,
                     payerCoversEpf: newPayerCoversEpf,
@@ -432,6 +462,7 @@ export default function OrgPaymentsClient({
                   setNewTitle("");
                   setNewActivityName("");
                   setNewDesc("");
+                  setNewAmountDue("");
                   setNewStartDate("");
                   setNewEndDate("");
                   setNewCoEmails("");

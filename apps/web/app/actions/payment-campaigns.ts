@@ -136,6 +136,8 @@ export async function createPaymentCampaign(input: {
   description?: string;
   /** Optional team / club / activity name (separate from campaign title). */
   activityName?: string | null;
+  /** Fixed amount each joining student owes on their personal pay link. */
+  amountDue: number;
   startDate?: string | null;
   endDate?: string | null;
   /**
@@ -156,6 +158,12 @@ export async function createPaymentCampaign(input: {
   const title = input.title.trim();
   if (title.length < 1) throw new Error("Enter a campaign name.");
   const activityName = input.activityName?.trim() || null;
+  const amountDue = Number(input.amountDue);
+  if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
+    throw new Error(
+      `Enter the amount due per student (at least $${MIN_DONATION_DOLLARS}).`
+    );
+  }
 
   const startDate = parseOptionalYmd(input.startDate);
   const endDate = parseOptionalYmd(input.endDate);
@@ -182,6 +190,7 @@ export async function createPaymentCampaign(input: {
     payment_account_id: input.paymentAccountId,
     title,
     description: input.description?.trim() || null,
+    amount_due: Math.round(amountDue * 100) / 100,
     start_date: startDate,
     end_date: endDate,
     payer_covers_epf: payerCoversEpf,
@@ -209,7 +218,12 @@ export async function createPaymentCampaign(input: {
       const strip: Record<string, unknown> = { ...baseInsert };
       if (errMsg.includes("join_code")) delete strip.join_code;
       if (errMsg.includes("activity_name")) delete strip.activity_name;
-      if (errMsg.includes("join_code") || errMsg.includes("activity_name")) {
+      if (errMsg.includes("amount_due")) delete strip.amount_due;
+      if (
+        errMsg.includes("join_code") ||
+        errMsg.includes("activity_name") ||
+        errMsg.includes("amount_due")
+      ) {
         const retry = await admin
           .from("payment_campaigns")
           .insert(
@@ -239,6 +253,11 @@ export async function createPaymentCampaign(input: {
   }
 
   if (error || !data) {
+    if (error?.message?.includes("amount_due")) {
+      throw new Error(
+        "Campaign amount-due column is missing. Run the payment campaign amount due migration in Supabase."
+      );
+    }
     if (error?.message?.includes("payer_covers_epf")) {
       throw new Error(
         "Campaign fee setting column is missing. Run the payment campaign EPF migration in Supabase."
@@ -323,13 +342,14 @@ export async function createPaymentCampaign(input: {
   };
 }
 
-/** Update campaign name, description, or optional dates (account admin only). */
+/** Update campaign name, description, amount due, or optional dates (account admin only). */
 export async function updatePaymentCampaign(input: {
   paymentAccountId: string;
   campaignId: string;
   title: string;
   description?: string | null;
   activityName?: string | null;
+  amountDue?: number | null;
   startDate?: string | null;
   endDate?: string | null;
   payerCoversEpf?: boolean;
@@ -358,6 +378,15 @@ export async function updatePaymentCampaign(input: {
   if (input.activityName !== undefined) {
     patch.activity_name = input.activityName?.trim() || null;
   }
+  if (input.amountDue !== undefined && input.amountDue !== null) {
+    const amountDue = Number(input.amountDue);
+    if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
+      throw new Error(
+        `Amount due per student must be at least $${MIN_DONATION_DOLLARS}.`
+      );
+    }
+    patch.amount_due = Math.round(amountDue * 100) / 100;
+  }
   if (typeof input.payerCoversEpf === "boolean") {
     patch.payer_covers_epf = input.payerCoversEpf;
   }
@@ -367,6 +396,11 @@ export async function updatePaymentCampaign(input: {
     .eq("id", input.campaignId)
     .eq("payment_account_id", input.paymentAccountId);
   if (error) {
+    if (error.message.includes("amount_due")) {
+      throw new Error(
+        "Campaign amount-due column is missing. Run the payment campaign amount due migration in Supabase."
+      );
+    }
     if (error.message.includes("payer_covers_epf")) {
       throw new Error(
         "Campaign fee setting column is missing. Run the payment campaign EPF migration in Supabase."

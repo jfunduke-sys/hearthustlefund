@@ -43,6 +43,7 @@ export default async function PayJoinPage({
         campaignTitle={null}
         organizationName={null}
         programName={null}
+        amountDue={null}
       />
     );
   }
@@ -54,6 +55,7 @@ export default async function PayJoinPage({
       campaignTitle={looked.campaignTitle}
       organizationName={looked.organizationName}
       programName={looked.programName}
+      amountDue={looked.amountDue}
     />
   );
 }

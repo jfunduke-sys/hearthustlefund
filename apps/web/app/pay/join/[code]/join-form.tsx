@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BRAND, MIN_DONATION_DOLLARS } from "@/lib/brand";
+import { BRAND } from "@/lib/brand";
 import { joinPaymentCampaignAndCreatePayLink } from "@/app/actions/payment-campaign-participants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ type Props = {
   campaignTitle: string | null;
   organizationName: string | null;
   programName: string | null;
+  amountDue: number | null;
 };
 
 export default function JoinPaymentCampaignForm({
@@ -23,15 +24,15 @@ export default function JoinPaymentCampaignForm({
   campaignTitle,
   organizationName,
   programName,
+  amountDue,
 }: Props) {
   const router = useRouter();
   const [studentName, setStudentName] = useState("");
-  const [amount, setAmount] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
-  const closed = Boolean(initialError) || !campaignTitle;
+  const closed = Boolean(initialError) || !campaignTitle || amountDue == null;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,7 +43,6 @@ export default function JoinPaymentCampaignForm({
       const res = await joinPaymentCampaignAndCreatePayLink({
         joinCode,
         studentName,
-        amount: Number(amount),
         email: email.trim() || null,
         phone: phone.trim() || null,
       });
@@ -75,6 +75,11 @@ export default function JoinPaymentCampaignForm({
             {organizationName}
           </p>
         ) : null}
+        {amountDue != null && !closed ? (
+          <p className="text-lg font-semibold tabular-nums text-hh-dark">
+            Amount due: ${amountDue.toFixed(2)}
+          </p>
+        ) : null}
         <p className="text-xs text-slate-500">Powered by {BRAND.name}</p>
 
         {closed ? (
@@ -87,8 +92,8 @@ export default function JoinPaymentCampaignForm({
             className="space-y-4 rounded-xl border bg-white p-5"
           >
             <p className="text-sm text-slate-600">
-              Enter the student name and amount due. You&apos;ll get a personal
-              pay link credited to this campaign.
+              Enter the student name to get a personal pay link for the preset
+              amount. Payment is credited to this student on the campaign.
             </p>
             <div>
               <Label htmlFor="studentName">Student name</Label>
@@ -102,23 +107,13 @@ export default function JoinPaymentCampaignForm({
               />
             </div>
             <div>
-              <Label htmlFor="amount">Amount due ($)</Label>
-              <div className="relative mt-1">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
-                  $
-                </span>
-                <Input
-                  id="amount"
-                  className="pl-7"
-                  inputMode="decimal"
-                  value={amount}
-                  onChange={(e) =>
-                    setAmount(e.target.value.replace(/[^0-9.]/g, ""))
-                  }
-                  placeholder={String(MIN_DONATION_DOLLARS)}
-                  required
-                />
-              </div>
+              <Label>Amount due</Label>
+              <p className="mt-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold tabular-nums text-hh-dark">
+                ${amountDue!.toFixed(2)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Set by the organizer for every student on this campaign.
+              </p>
             </div>
             <div>
               <Label htmlFor="email">Email (optional)</Label>
@@ -150,7 +145,7 @@ export default function JoinPaymentCampaignForm({
               className="w-full bg-hh-primary text-white hover:bg-hh-primary/90"
               disabled={loading}
             >
-              {loading ? "Creating pay link…" : "Create my pay link"}
+              {loading ? "Creating pay link…" : "Create My Pay Link"}
             </Button>
           </form>
         )}
