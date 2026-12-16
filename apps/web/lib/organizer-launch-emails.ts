@@ -193,10 +193,6 @@ export type PaymentCampaignCoOrganizerInviteEmailInput = {
 export function buildPaymentCampaignCoOrganizerInviteEmail(
   input: PaymentCampaignCoOrganizerInviteEmailInput
 ): { subject: string; text: string } {
-  const webBase = appBaseUrl();
-  const loginUrl = `${webBase}/coach/login?next=${encodeURIComponent(
-    input.invitePath
-  )}`;
   const programLine = input.programName?.trim()
     ? `Program: ${input.programName.trim()}\n`
     : "";
@@ -204,29 +200,23 @@ export function buildPaymentCampaignCoOrganizerInviteEmail(
     ? `Invited by: ${input.invitedByEmail.trim()}\n`
     : "";
 
-  const subject = `${APP_NAME} — you're invited as a co-organizer (${input.campaignTitle})`;
+  const subject = `${APP_NAME} — join as co-organizer (${input.campaignTitle})`;
   const text = `Hello,
 
-You've been invited to help collect payments for a campaign on Heart & Hustle.
+You've been invited to help collect payments on Heart & Hustle.
 
 Organization: ${input.organizationName}
 ${programLine}Campaign: ${input.campaignTitle}
-${invitedByLine}
-This is for invoices, dues, and payment requests — not charitable fundraising. You will only have access to this campaign (not every campaign on the account).
+${invitedByLine}Your login email: ${input.inviteeEmail}
 
-What to do next
+This is for invoices, dues, and payment requests — not charitable fundraising. You only get access to this campaign.
 
-1) Use this email address
-Sign in with the same email this invite was sent to: ${input.inviteeEmail}
+Do this next (one link)
 
-2) Accept the invite
+Open the invite and create your account on that page:
 ${input.inviteUrl}
-If you're not signed in yet, open Organizer login first:
-${loginUrl}
-Then open the invite link above and choose Accept invite.
 
-3) Create pay links
-On the payments dashboard, open this campaign and create payment links / QR flyers for parents or payers.
+You'll confirm your name, create a password (or enter it if you already have one), then go straight to the campaign dashboard to make pay links / QR flyers.
 
 You cannot set up bank transfer, request payouts, or close campaigns — only the account admin can do those.
 

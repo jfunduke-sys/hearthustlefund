@@ -231,6 +231,102 @@ export async function activatePaymentAccount(input: {
   return { accountId: account.id as string };
 }
 
+export type PaymentInvitePreview =
+  | {
+      ok: true;
+      kind: "campaign" | "account";
+      email: string;
+      campaignId: string | null;
+      campaignTitle: string | null;
+      organizationName: string | null;
+      programName: string | null;
+    }
+  | { ok: false; error: string };
+
+/** Public: load invite details for the join page (no auth required). */
+export async function getPaymentInvitePreview(
+  tokenRaw: string
+): Promise<PaymentInvitePreview> {
+  const token = String(tokenRaw || "").trim();
+  if (!token) return { ok: false, error: "Invite link is missing." };
+
+  const admin = createAdminClient();
+  const { data: campaignInvite } = await admin
+    .from("payment_campaign_invites")
+    .select(
+      "email, accepted_at, expires_at, payment_campaign_id, payment_account_id"
+    )
+    .eq("token", token)
+    .maybeSingle();
+
+  if (campaignInvite) {
+    if (campaignInvite.accepted_at) {
+      return { ok: false, error: "This invite was already used." };
+    }
+    if (new Date(campaignInvite.expires_at).getTime() < Date.now()) {
+      return { ok: false, error: "This invite has expired." };
+    }
+    const [{ data: campaign }, { data: account }] = await Promise.all([
+      admin
+        .from("payment_campaigns")
+        .select("id, title")
+        .eq("id", campaignInvite.payment_campaign_id)
+        .maybeSingle(),
+      admin
+        .from("payment_accounts")
+        .select("organization_name, program_name")
+        .eq("id", campaignInvite.payment_account_id)
+        .maybeSingle(),
+    ]);
+    return {
+      ok: true,
+      kind: "campaign",
+      email: String(campaignInvite.email || "")
+        .toLowerCase()
+        .trim(),
+      campaignId: (campaign?.id as string | undefined) ?? null,
+      campaignTitle: (campaign?.title as string | null | undefined) ?? null,
+      organizationName:
+        (account?.organization_name as string | null | undefined) ?? null,
+      programName: (account?.program_name as string | null | undefined) ?? null,
+    };
+  }
+
+  const { data: accountInvite } = await admin
+    .from("payment_account_invites")
+    .select("email, accepted_at, expires_at, payment_account_id")
+    .eq("token", token)
+    .maybeSingle();
+
+  if (!accountInvite) {
+    return { ok: false, error: "Invite not found." };
+  }
+  if (accountInvite.accepted_at) {
+    return { ok: false, error: "This invite was already used." };
+  }
+  if (new Date(accountInvite.expires_at).getTime() < Date.now()) {
+    return { ok: false, error: "This invite has expired." };
+  }
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select("organization_name, program_name")
+    .eq("id", accountInvite.payment_account_id)
+    .maybeSingle();
+
+  return {
+    ok: true,
+    kind: "account",
+    email: String(accountInvite.email || "")
+      .toLowerCase()
+      .trim(),
+    campaignId: null,
+    campaignTitle: null,
+    organizationName:
+      (account?.organization_name as string | null | undefined) ?? null,
+    programName: (account?.program_name as string | null | undefined) ?? null,
+  };
+}
+
 export async function invitePaymentCoOrganizer(input: {
   paymentAccountId: string;
   email: string;
