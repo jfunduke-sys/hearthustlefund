@@ -67,3 +67,7 @@ export function paymentEntitiesLikelyMatch(
 
 export const PAYMENT_ACCOUNT_DUPLICATE_PUBLIC_MESSAGE =
   "A payment collection account (or open request) already exists for this organization. Ask your account admin for an invite link instead of creating a second account. If you need help, contact Heart & Hustle at jason.fundukian@hearthustlefund.com or 708-845-0885.";
+
+/** Same Main Organizer email already tied to an active account or open request. */
+export const PAYMENT_ACCOUNT_EMAIL_IN_USE_PUBLIC_MESSAGE =
+  "This email is already registered for an Organization Account (or has an open registration request). Sign in with Organizer Login, or contact Heart & Hustle if that account should be closed first: jason.fundukian@hearthustlefund.com or 708-845-0885.";

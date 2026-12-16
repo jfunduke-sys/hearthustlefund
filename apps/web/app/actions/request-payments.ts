@@ -6,10 +6,13 @@ import { PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION } from "@/lib/payment-collecti
 import {
   isUsStateCode,
   PAYMENT_ACCOUNT_DUPLICATE_PUBLIC_MESSAGE,
+  PAYMENT_ACCOUNT_EMAIL_IN_USE_PUBLIC_MESSAGE,
 } from "@heart-and-hustle/shared";
 import {
+  findPaymentEmailConflicts,
   findPaymentEntityDuplicates,
   hasBlockingPaymentDuplicate,
+  hasBlockingPaymentEmailConflict,
 } from "@/lib/payment-account-duplicates";
 
 export type PaymentRequestInput = {
@@ -85,6 +88,12 @@ export async function submitPaymentCollectionRequest(
   const district = clean(input.school_district);
   const state = clean(input.school_state);
   const city = clean(input.school_city);
+  const adminEmail = clean(input.admin_email).toLowerCase();
+
+  const emailConflicts = await findPaymentEmailConflicts(adminEmail);
+  if (hasBlockingPaymentEmailConflict(emailConflicts)) {
+    return { ok: false, error: PAYMENT_ACCOUNT_EMAIL_IN_USE_PUBLIC_MESSAGE };
+  }
 
   const duplicates = await findPaymentEntityDuplicates({
     organizationName: orgName,

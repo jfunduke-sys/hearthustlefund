@@ -11,8 +11,10 @@ import {
 } from "@/lib/organizer-launch-emails";
 import { sendTransactionalEmail } from "@/lib/send-transactional-email";
 import {
+  findPaymentEmailConflicts,
   findPaymentEntityDuplicates,
   hasBlockingPaymentDuplicate,
+  hasBlockingPaymentEmailConflict,
 } from "@/lib/payment-account-duplicates";
 
 export async function assertSuperAdmin() {
@@ -175,6 +177,23 @@ export async function approvePaymentRequest(
   const email = req.admin_email?.trim().toLowerCase();
   if (!email) {
     throw new Error("Payment request has no contact email.");
+  }
+
+  const emailConflicts = await findPaymentEmailConflicts(email, {
+    excludeRequestId: requestId,
+  });
+  if (
+    hasBlockingPaymentEmailConflict(emailConflicts) &&
+    !opts?.forceDespiteDuplicate
+  ) {
+    const labels = emailConflicts
+      .map((c) => `${c.organizationName} (${c.kind}/${c.status})`)
+      .join("; ");
+    throw new Error(
+      `This email already has an Organization Account or open registration` +
+        (labels ? ` — ${labels}` : "") +
+        `. Close/cancel the other account first, or use Approve anyway.`
+    );
   }
 
   const duplicates = await findPaymentEntityDuplicates(

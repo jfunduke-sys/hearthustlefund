@@ -163,3 +163,87 @@ export async function findPaymentEntityDuplicates(
 export function hasBlockingPaymentDuplicate(match: PaymentDuplicateMatch) {
   return match.accounts.length > 0 || match.requests.length > 0;
 }
+
+export type PaymentEmailConflict = {
+  kind: "account" | "request";
+  id: string;
+  organizationName: string;
+  status: string;
+  email: string;
+};
+
+/**
+ * One Main Organizer email may only have one live Organization Account (or open
+ * registration). Cancelled / rejected rows do not block.
+ */
+export async function findPaymentEmailConflicts(
+  emailRaw: string,
+  opts?: { excludeRequestId?: string }
+): Promise<PaymentEmailConflict[]> {
+  const email = emailRaw.trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return [];
+
+  const admin = createAdminClient();
+  const hits: PaymentEmailConflict[] = [];
+
+  const { data: openRequests } = await admin
+    .from("payment_requests")
+    .select("id, organization_name, status, admin_email")
+    .ilike("admin_email", email)
+    .in("status", ["pending", "approved"]);
+
+  for (const r of openRequests ?? []) {
+    if (opts?.excludeRequestId && r.id === opts.excludeRequestId) continue;
+    const rowEmail = String(r.admin_email ?? "")
+      .trim()
+      .toLowerCase();
+    if (rowEmail !== email) continue;
+    hits.push({
+      kind: "request",
+      id: r.id as string,
+      organizationName: (r.organization_name as string) || "Organization",
+      status: r.status as string,
+      email: rowEmail,
+    });
+  }
+
+  const { data: ownerMembers } = await admin
+    .from("payment_account_members")
+    .select("payment_account_id, email, role")
+    .eq("role", "owner")
+    .ilike("email", email);
+
+  const accountIds = Array.from(
+    new Set(
+      (ownerMembers ?? [])
+        .map((m) => m.payment_account_id as string)
+        .filter(Boolean)
+    )
+  );
+
+  if (accountIds.length > 0) {
+    const { data: accounts } = await admin
+      .from("payment_accounts")
+      .select("id, organization_name, status")
+      .in("id", accountIds)
+      .in("status", ["active", "suspended"]);
+
+    for (const a of accounts ?? []) {
+      hits.push({
+        kind: "account",
+        id: a.id as string,
+        organizationName: (a.organization_name as string) || "Organization",
+        status: a.status as string,
+        email,
+      });
+    }
+  }
+
+  return hits;
+}
+
+export function hasBlockingPaymentEmailConflict(
+  conflicts: PaymentEmailConflict[]
+) {
+  return conflicts.length > 0;
+}

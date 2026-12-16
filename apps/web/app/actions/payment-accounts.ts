@@ -124,6 +124,20 @@ export async function activatePaymentAccount(input: {
     .maybeSingle();
   if (existing) return { accountId: existing.id as string };
 
+  const { findPaymentEmailConflicts, hasBlockingPaymentEmailConflict } =
+    await import("@/lib/payment-account-duplicates");
+  const emailConflicts = await findPaymentEmailConflicts(email, {
+    excludeRequestId: (row.payment_request_id as string | null) ?? undefined,
+  });
+  // Allow activating this code if the only "conflict" is this request itself;
+  // still block if they already own another live Organization Account.
+  const otherLiveAccounts = emailConflicts.filter((c) => c.kind === "account");
+  if (hasBlockingPaymentEmailConflict(otherLiveAccounts)) {
+    throw new Error(
+      "This email already owns an active Organization Account. Close that account before activating another, or sign in to your existing organizer dashboard."
+    );
+  }
+
   let organization_name = "Organization";
   let program_name = input.programName?.trim() || "Payments";
   let school_state: string | null = null;
