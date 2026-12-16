@@ -128,17 +128,19 @@ export function buildPaymentLaunchEmail(input: PaymentLaunchEmailInput): {
     input.adminName?.trim().split(/\s+/)[0] ||
     "";
 
-  const subject = `${APP_NAME} — your payment collection account is approved`;
+  const organizerUrl = `${webBase}/organizer`;
+  const requestFundraiserUrl = `${webBase}/request-fundraiser`;
+
+  const subject = `${APP_NAME} — your school organization account is approved`;
   const text = `Hello${first ? ` ${first}` : ""},
 
-Your payment collection account is approved.
+Your school organization account is approved. You are the Main Organizer for payment collection.
 
 Organization: ${input.organizationName}
-${programLine}Payment setup code: ${input.code}
+${programLine}Setup code: ${input.code}
 (Use with this email only: ${input.email})
 
-This is for invoices, dues, and payment requests — not charitable fundraising.
-Your code starts with PP- (not HH-). HH- codes are for fundraisers only.
+Your code starts with PP- (not HH-). HH- codes are for fundraisers only and are issued separately after a fundraiser request is approved.
 
 What to do next
 
@@ -147,25 +149,20 @@ ${loginUrl}
 Choose “Start with my code.”
 
 2) Enter this email + your PP- code
-Create a password (or sign in if you already have one). That activates payment collection and opens your payments dashboard.
+Create a password (or sign in if you already have one). That activates your school account and opens the organizer dashboard.
 
 Alternate (if already signed in): ${activateUrl}
 
-3) Create a payment campaign
-Example: field trip, team dues, banquet. No end date is required.
+3) Start payment collection (anytime)
+Create a payment campaign (field trip, team dues, banquet, etc.), share pay links / QR, invite co-organizers, and request payouts from the payments tools.
 
-4) Create pay links and share QR / flyer
-Parents or payers open the link and pay. Card fee is 3.9% + $0.30 (ACH 1%). This is not a donation.
-
-5) Invite co-organizers (optional)
-From the payments dashboard, invite teachers or coaches by email. They can create campaigns and links. Only the account admin can set up bank transfer, request payouts, or close campaigns.
-
-6) Get payout
-When you have a balance: Get payout → Check (no electronic fee) or Bank transfer (fee taken from payout). Bank transfer needs a one-time Stripe Connect setup on that page. Only that campaign’s current net is paid out — not other campaigns, and not fundraising donations.
+4) Request a fundraiser when needed
+Fundraising uses a separate agreement and HH code. From your dashboard, use Account → Request a fundraiser (or ${requestFundraiserUrl}). Heart & Hustle reviews each fundraiser request.
 
 Links
 Organizer login (Start with my code): ${loginUrl}
-Payments dashboard: ${paymentsUrl}
+Organizer dashboard: ${organizerUrl}
+Payments: ${paymentsUrl}
 
 ${supportContactBlock()}
 `;

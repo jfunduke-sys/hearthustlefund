@@ -50,6 +50,7 @@ export default function RequestPaymentsPage() {
       signer_name: String(fd.get("signer_name") || ""),
       signer_title: String(fd.get("signer_title") || ""),
       sales_tax_org_acknowledged: taxOk,
+      request_source: "payment_collection",
     });
     setLoading(false);
     if (!res.ok) {
@@ -67,18 +68,26 @@ export default function RequestPaymentsPage() {
           Payment collection — not fundraising
         </p>
         <h1 className="mt-2 text-3xl font-extrabold text-hh-dark">
-          Request a payments account
+          Collect payments
         </h1>
         <p className="mt-2 text-slate-600">
-          Invoices, dues, and payment requests. Separate agreement from
-          charitable campaigns. After approval, the account admin can invite
-          coaches as co-organizers. One payment account per school or district —
-          if your school already has an account, ask that admin for an invite
-          instead of submitting again.
+          Individual request for invoices, dues, and payment campaigns. You sign
+          the Payment Collection Services Agreement here. After Heart &amp;
+          Hustle approves, the contact email receives a PP- setup code and
+          becomes the account admin.
         </p>
-        <p className="mt-2 text-sm">
-          <Link href="/start" className="text-hh-primary underline">
-            ← Need a fundraiser instead?
+        <p className="mt-2 text-sm text-slate-600">
+          Registering the whole school instead?{" "}
+          <Link
+            href="/register-organization"
+            className="text-hh-primary underline"
+          >
+            Register my organization
+          </Link>
+          {" · "}
+          Need a fundraiser?{" "}
+          <Link href="/request-fundraiser" className="text-hh-primary underline">
+            Request a fundraiser
           </Link>
         </p>
 

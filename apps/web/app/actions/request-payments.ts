@@ -25,6 +25,11 @@ export type PaymentRequestInput = {
   signer_name: string;
   signer_title: string;
   sales_tax_org_acknowledged: boolean;
+  /**
+   * organization_registration = school Main Organizer signup (homepage Register).
+   * payment_collection = individual payment-collection request.
+   */
+  request_source?: "organization_registration" | "payment_collection";
 };
 
 function clean(v: unknown): string {
@@ -114,6 +119,17 @@ export async function submitPaymentCollectionRequest(
     .filter(Boolean)
     .join(" ");
 
+  const source =
+    input.request_source === "organization_registration"
+      ? "organization_registration"
+      : "payment_collection";
+  const noteParts = [input.notes?.trim() || ""].filter(Boolean);
+  if (source === "organization_registration") {
+    noteParts.unshift(
+      "Source: Organization registration (Main Organizer). Payment Collection Services Agreement signed at intake. Fundraising agreements are separate and signed when a fundraiser is requested."
+    );
+  }
+
   const { data: requestRow, error: insertError } = await admin
     .from("payment_requests")
     .insert({
@@ -124,13 +140,15 @@ export async function submitPaymentCollectionRequest(
       school_state: state,
       school_zip: zip,
       school_address: `${street}, ${city}, ${state} ${zip}`,
-      program_name: clean(input.program_name) || null,
+      program_name:
+        clean(input.program_name) ||
+        (source === "organization_registration" ? "School account" : null),
       admin_name: adminFull,
       admin_first_name: clean(input.admin_first_name),
       admin_last_name: clean(input.admin_last_name),
       admin_email: clean(input.admin_email),
       admin_phone: clean(input.admin_phone),
-      notes: input.notes?.trim() || null,
+      notes: noteParts.length ? noteParts.join("\n\n") : null,
       status: "pending",
       payment_agreement_id: agreement.id,
       signer_name: clean(input.signer_name),

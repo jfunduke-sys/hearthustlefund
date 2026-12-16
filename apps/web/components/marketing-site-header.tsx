@@ -75,14 +75,26 @@ export function MarketingSiteHeader({
             : "border-hh-dark/25 text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
         )}
       >
-        Collect Fees and Payments
+        Collect payments
       </Link>
       <Link
         href="/request-fundraiser"
         onClick={close}
-        className="inline-flex items-center justify-center bg-hh-primary px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
+        className={cn(
+          "inline-flex items-center justify-center border px-4 py-2 text-[13px] font-medium tracking-[0.04em]",
+          overlay
+            ? "border-white/55 text-white hover:border-white hover:bg-white/10"
+            : "border-hh-dark/25 text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
+        )}
       >
         Request fundraiser
+      </Link>
+      <Link
+        href="/register-organization"
+        onClick={close}
+        className="inline-flex items-center justify-center bg-hh-primary px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
+      >
+        Register my organization
       </Link>
     </>
   );
@@ -146,14 +158,21 @@ export function MarketingSiteHeader({
                 onClick={close}
                 className="inline-flex items-center justify-center border border-hh-dark/25 px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
               >
-                Collect Fees and Payments
+                Collect payments
               </Link>
               <Link
                 href="/request-fundraiser"
                 onClick={close}
-                className="inline-flex items-center justify-center bg-hh-primary px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
+                className="inline-flex items-center justify-center border border-hh-dark/25 px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
               >
                 Request fundraiser
+              </Link>
+              <Link
+                href="/register-organization"
+                onClick={close}
+                className="inline-flex items-center justify-center bg-hh-primary px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
+              >
+                Register my organization
               </Link>
             </div>
           </nav>

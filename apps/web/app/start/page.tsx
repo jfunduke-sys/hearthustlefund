@@ -15,38 +15,58 @@ export default function StartPage() {
           What do you want to set up?
         </h1>
         <p className="mt-3 text-slate-600">
-          Fundraising and payment collection are separate products, with
-          separate agreements. Pick one path. You can add the other later.
+          Most schools start by registering the organization (Main Organizer).
+          You can also request payment collection or a fundraiser on their own.
+          Fundraising and payment collection stay separate products with
+          separate agreements.
         </p>
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
+        <div className="mt-8 grid gap-4">
           <Link
-            href="/request-fundraiser"
-            className="rounded-2xl border bg-white p-6 shadow-sm hover:border-hh-primary"
+            href="/register-organization"
+            className="rounded-2xl border border-hh-primary/40 bg-white p-6 shadow-sm hover:border-hh-primary"
           >
-            <p className="text-sm font-semibold text-hh-primary">Fundraising</p>
+            <p className="text-sm font-semibold text-hh-primary">Recommended</p>
             <h2 className="mt-1 text-xl font-bold text-hh-dark">
-              Run a campaign
+              Register my organization
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Charitable donations, participant donate links, Illinois
-              fundraising agreement, optional Heart &amp; Hustle Support.
+              Main Organizer account for your school. Signs the Payment
+              Collection Services Agreement at registration. After Heart &amp;
+              Hustle approves, run payments and request fundraisers from your
+              dashboard. Fundraiser agreements are signed separately when you
+              request one.
             </p>
           </Link>
-          <Link
-            href="/request-payments"
-            className="rounded-2xl border bg-white p-6 shadow-sm hover:border-hh-primary"
-          >
-            <p className="text-sm font-semibold text-hh-primary">
-              Invoicing / payments
-            </p>
-            <h2 className="mt-1 text-xl font-bold text-hh-dark">
-              Collect program payments
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Invoices, dues, and payment requests. Not donations. Account
-              admin can invite coaches as co-organizers.
-            </p>
-          </Link>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Link
+              href="/request-payments"
+              className="rounded-2xl border bg-white p-6 shadow-sm hover:border-hh-primary"
+            >
+              <p className="text-sm font-semibold text-hh-primary">
+                Payment collection
+              </p>
+              <h2 className="mt-1 text-xl font-bold text-hh-dark">
+                Collect payments
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Individual request for invoices, dues, and payment campaigns —
+                not donations.
+              </p>
+            </Link>
+            <Link
+              href="/request-fundraiser"
+              className="rounded-2xl border bg-white p-6 shadow-sm hover:border-hh-primary"
+            >
+              <p className="text-sm font-semibold text-hh-primary">Fundraising</p>
+              <h2 className="mt-1 text-xl font-bold text-hh-dark">
+                Request a fundraiser
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Charitable donation campaign. Includes its own fundraising
+                agreement and HH code after approval.
+              </p>
+            </Link>
+          </div>
         </div>
         <p className="mt-8 text-sm text-slate-500">
           Already approved?{" "}

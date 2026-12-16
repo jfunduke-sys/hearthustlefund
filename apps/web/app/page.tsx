@@ -67,16 +67,22 @@ export default function HomePage() {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3 sm:mt-10">
               <Link
-                href="/request-fundraiser"
+                href="/register-organization"
                 className="inline-flex items-center bg-hh-primary px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
               >
-                Request fundraiser
+                Register my organization
               </Link>
               <Link
                 href="/request-payments"
                 className="inline-flex items-center border border-white/55 bg-transparent px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
               >
-                Collect Fees and Payments
+                Collect payments
+              </Link>
+              <Link
+                href="/request-fundraiser"
+                className="inline-flex items-center border border-white/55 bg-transparent px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
+              >
+                Request fundraiser
               </Link>
             </div>
           </div>
@@ -240,16 +246,22 @@ export default function HomePage() {
           <div className="relative z-[2] flex min-h-[22rem] max-w-xl flex-col justify-end px-4 py-12 sm:min-h-[28rem] sm:px-8 lg:min-h-[36rem] lg:px-10 lg:py-16">
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/request-fundraiser"
+                href="/register-organization"
                 className="inline-flex w-fit items-center bg-hh-primary px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
               >
-                Request Fundraiser
+                Register my organization
               </Link>
               <Link
                 href="/request-payments"
                 className="inline-flex w-fit items-center border border-white/55 bg-transparent px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
               >
-                Collect Fees and Payments
+                Collect payments
+              </Link>
+              <Link
+                href="/request-fundraiser"
+                className="inline-flex w-fit items-center border border-white/55 bg-transparent px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
+              >
+                Request fundraiser
               </Link>
             </div>
           </div>
