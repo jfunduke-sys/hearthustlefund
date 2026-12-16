@@ -63,30 +63,30 @@ export default function RegisterOrganizationPage() {
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <MarketingSiteHeader />
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-12 sm:px-6 lg:max-w-4xl lg:px-8">
         <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
           Organization Account
         </p>
         <h1 className="mt-2 text-3xl font-extrabold text-hh-dark">
           Register My Organization
         </h1>
-        <p className="mt-2 text-slate-600">
+        <p className="mt-2 max-w-3xl text-slate-600">
           Create a Main Organizer account for your organization — schools,
           booster clubs, youth sports, park district programs, and similar
           groups. Heart &amp; Hustle reviews every registration. After approval,
           you can run payment collection and request fundraisers from your
           organizer dashboard.
         </p>
-        <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-600">
-          <li>
+        <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-snug text-slate-600 sm:space-y-1.5">
+          <li className="sm:whitespace-nowrap">
             Payment Collection Services Agreement is signed here (required for
             the Organization Account).
           </li>
-          <li>
-            Fundraising uses a separate agreement — you sign that only when you
-            request a fundraiser.
+          <li className="sm:whitespace-nowrap">
+            Fundraising uses a separate agreement — signed only when you request
+            a fundraiser.
           </li>
-          <li>
+          <li className="lg:whitespace-nowrap">
             One Main Organizer account per organization. If yours already has an
             account, ask that admin for an invite instead of registering again.
           </li>
