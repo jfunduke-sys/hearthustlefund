@@ -197,7 +197,7 @@ export async function approvePaymentRequest(
       .map((r) => `${r.organizationName} (${r.status})`)
       .join("; ");
     throw new Error(
-      `Possible duplicate payment account/request for this school or district` +
+      `Possible duplicate payment account/request for this organization` +
         (accountNames ? ` — accounts: ${accountNames}` : "") +
         (requestNames ? ` — requests: ${requestNames}` : "") +
         `. Invite this contact onto the existing account, reject as duplicate, or use Approve anyway.`

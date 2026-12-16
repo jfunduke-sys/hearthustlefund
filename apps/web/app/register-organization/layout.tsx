@@ -5,7 +5,7 @@ import { BRAND } from "@/lib/brand";
 
 const title = `Register My Organization | ${BRAND.name}`;
 const description =
-  "Register your school or organization for a Heart & Hustle Main Organizer account. Payment Collection agreement at signup; fundraisers use a separate agreement when requested.";
+  "Register your organization for a Heart & Hustle Main Organizer account. Payment Collection agreement at signup; fundraisers use a separate agreement when requested.";
 
 export const metadata: Metadata = {
   title,

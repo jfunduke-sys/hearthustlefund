@@ -26,7 +26,7 @@ export type PaymentRequestInput = {
   signer_title: string;
   sales_tax_org_acknowledged: boolean;
   /**
-   * organization_registration = school Main Organizer signup (homepage Register).
+   * organization_registration = Organization Account / Main Organizer signup.
    * payment_collection = individual payment-collection request.
    */
   request_source?: "organization_registration" | "payment_collection";
@@ -142,7 +142,7 @@ export async function submitPaymentCollectionRequest(
       school_address: `${street}, ${city}, ${state} ${zip}`,
       program_name:
         clean(input.program_name) ||
-        (source === "organization_registration" ? "School account" : null),
+        (source === "organization_registration" ? "Organization Account" : null),
       admin_name: adminFull,
       admin_first_name: clean(input.admin_first_name),
       admin_last_name: clean(input.admin_last_name),

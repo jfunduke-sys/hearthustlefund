@@ -131,10 +131,10 @@ export function buildPaymentLaunchEmail(input: PaymentLaunchEmailInput): {
   const organizerUrl = `${webBase}/organizer`;
   const requestFundraiserUrl = `${webBase}/request-fundraiser`;
 
-  const subject = `${APP_NAME} — your school organization account is approved`;
+  const subject = `${APP_NAME} — your Organization Account is approved`;
   const text = `Hello${first ? ` ${first}` : ""},
 
-Your school organization account is approved. You are the Main Organizer for payment collection.
+Your Organization Account is approved. You are the Main Organizer for payment collection.
 
 Organization: ${input.organizationName}
 ${programLine}Setup code: ${input.code}
@@ -144,24 +144,24 @@ Your code starts with PP- (not HH-). HH- codes are for fundraisers only and are 
 
 What to do next
 
-1) Open Organizer login
+1) Open Organizer Login
 ${loginUrl}
-Choose “Start with my code.”
+Choose “Start With My Code.”
 
 2) Enter this email + your PP- code
-Create a password (or sign in if you already have one). That activates your school account and opens the organizer dashboard.
+Create a password (or sign in if you already have one). That activates your Organization Account and opens the organizer dashboard.
 
 Alternate (if already signed in): ${activateUrl}
 
 3) Start payment collection (anytime)
 Create a payment campaign (field trip, team dues, banquet, etc.), share pay links / QR, invite co-organizers, and request payouts from the payments tools.
 
-4) Request a fundraiser when needed
-Fundraising uses a separate agreement and HH code. From your dashboard, use Account → Request a fundraiser (or ${requestFundraiserUrl}). Heart & Hustle reviews each fundraiser request.
+4) Request a Fundraiser when needed
+Fundraising uses a separate agreement and HH code. From your dashboard, use Account → Request a Fundraiser (or ${requestFundraiserUrl}). Heart & Hustle reviews each fundraiser request.
 
 Links
-Organizer login (Start with my code): ${loginUrl}
-Organizer dashboard: ${organizerUrl}
+Organizer Login (Start With My Code): ${loginUrl}
+Organizer Dashboard: ${organizerUrl}
 Payments: ${paymentsUrl}
 
 ${supportContactBlock()}

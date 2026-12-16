@@ -77,7 +77,7 @@ export default function RequestPaymentsPage() {
           becomes the account admin.
         </p>
         <p className="mt-2 text-sm text-slate-600">
-          Registering the whole school instead?{" "}
+          Registering the Organization Account instead?{" "}
           <Link
             href="/register-organization"
             className="text-hh-primary underline"
@@ -99,7 +99,7 @@ export default function RequestPaymentsPage() {
         ) : (
           <form className="mt-8 space-y-4" onSubmit={(e) => void onSubmit(e)}>
             <div>
-              <Label>School / Organization Name</Label>
+              <Label>Organization Name</Label>
               <Input className="mt-1" name="organization_name" required />
             </div>
             <div>

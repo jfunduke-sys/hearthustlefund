@@ -66,4 +66,4 @@ export function paymentEntitiesLikelyMatch(
 }
 
 export const PAYMENT_ACCOUNT_DUPLICATE_PUBLIC_MESSAGE =
-  "A payment collection account (or open request) already exists for this school or district. Ask your account admin for an invite link instead of creating a second account. If you need help, contact Heart & Hustle at jason.fundukian@hearthustlefund.com or 708-845-0885.";
+  "A payment collection account (or open request) already exists for this organization. Ask your account admin for an invite link instead of creating a second account. If you need help, contact Heart & Hustle at jason.fundukian@hearthustlefund.com or 708-845-0885.";

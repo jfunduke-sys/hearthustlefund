@@ -104,7 +104,7 @@ export default function OrganizerDashboardClient({
         const raw = e instanceof Error ? e.message : "Could not update logo.";
         setLogoErr(
           raw.includes("Server Components render") || raw.includes("digest")
-            ? "Could not update logo. If this keeps happening, confirm the organization logo migration ran in Supabase, then try again."
+            ? "Could not update logo. If this keeps happening, confirm the Organization Logo migration ran in Supabase, then try again."
             : raw
         );
       }
@@ -147,7 +147,7 @@ export default function OrganizerDashboardClient({
         paymentAccountId,
         logoUrl: pub.publicUrl,
       });
-      return "School logo updated.";
+      return "Organization logo updated.";
     });
   }
 
@@ -212,7 +212,7 @@ export default function OrganizerDashboardClient({
                 className="absolute right-0 z-20 mt-2 w-64 border border-slate-200 bg-white py-1 shadow-sm"
               >
                 <p className="border-b border-slate-100 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                  School &amp; account
+                  Organization &amp; Account
                 </p>
                 {canEditLogo && paymentAccountId ? (
                   <>
@@ -225,7 +225,9 @@ export default function OrganizerDashboardClient({
                         logoInputRef.current?.click();
                       }}
                     >
-                      {logoUrl ? "Change School Logo" : "Upload School Logo"}
+                      {logoUrl
+                        ? "Change Organization Logo"
+                        : "Upload Organization Logo"}
                     </button>
                     {logoUrl ? (
                       <button
@@ -240,11 +242,11 @@ export default function OrganizerDashboardClient({
                               paymentAccountId,
                               logoUrl: null,
                             });
-                            return "School logo removed.";
+                            return "Organization logo removed.";
                           });
                         }}
                       >
-                        Remove School Logo
+                        Remove Organization Logo
                       </button>
                     ) : null}
                   </>

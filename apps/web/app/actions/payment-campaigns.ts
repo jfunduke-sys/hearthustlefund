@@ -855,7 +855,7 @@ export async function startPaymentAccountConnectOnboarding(
       business_profile: {
         name: account.organization_name,
         product_description:
-          "School / organization program payments (not charitable donations)",
+          "Organization program payments (not charitable donations)",
       },
       capabilities: {
         transfers: { requested: true },

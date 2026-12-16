@@ -15,10 +15,10 @@ export default function StartPage() {
           What Do You Want to Set Up?
         </h1>
         <p className="mt-3 text-slate-600">
-          Most schools start by registering the organization (Main Organizer).
-          You can also request payment collection or a fundraiser on their own.
-          Fundraising and payment collection stay separate products with
-          separate agreements.
+          Most groups start by registering an Organization Account (Main
+          Organizer). You can also request payment collection or a fundraiser on
+          their own. Fundraising and payment collection stay separate products
+          with separate agreements.
         </p>
         <div className="mt-8 grid gap-4">
           <Link
@@ -30,9 +30,10 @@ export default function StartPage() {
               Register My Organization
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Main Organizer account for your school. Signs the Payment
-              Collection Services Agreement at registration. After Heart &amp;
-              Hustle approves, run payments and request fundraisers from your
+              Organization Account for schools, youth sports, park districts,
+              booster clubs, and similar programs. Signs the Payment Collection
+              Services Agreement at registration. After Heart &amp; Hustle
+              approves, run payments and request fundraisers from your
               dashboard. Fundraiser agreements are signed separately when you
               request one.
             </p>

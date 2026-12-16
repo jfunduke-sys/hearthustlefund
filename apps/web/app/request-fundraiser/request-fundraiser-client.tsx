@@ -233,7 +233,7 @@ export default function RequestFundraiserClient({
                 {BRAND.name}
               </p>
               <h1 className="mt-2 font-display text-3xl font-medium tracking-tight text-white sm:text-4xl lg:text-5xl">
-                Request a School Fundraiser
+                Request a Fundraiser
               </h1>
             </div>
           </div>
@@ -256,8 +256,8 @@ export default function RequestFundraiserClient({
               <div className="mb-6 border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
                 <p className="font-semibold text-hh-dark">
                   {prefill.isPaymentAccountOwner
-                    ? "School details filled from your payment account."
-                    : "School details filled from your school’s payment account."}
+                    ? "Organization details filled from your Organization Account."
+                    : "Organization details filled from your organization’s payment account."}
                 </p>
                 <p className="mt-1 leading-relaxed">
                   Coaches and sponsors can still request on their own. If this
@@ -286,7 +286,7 @@ export default function RequestFundraiserClient({
               <form className="space-y-5 sm:space-y-6" onSubmit={onSubmit}>
                 <div className="space-y-2">
                   <Label htmlFor="school_name" className="text-base">
-                    School/Organization Name
+                    Organization Name
                   </Label>
                   <Input
                     id="school_name"
@@ -314,7 +314,7 @@ export default function RequestFundraiserClient({
                 </div>
                 <div className="space-y-3">
                   <p className="text-base font-semibold text-hh-dark">
-                    School/Organization Address
+                    Organization Address
                   </p>
                   <div className="space-y-2">
                     <Label htmlFor="school_street" className="text-base">

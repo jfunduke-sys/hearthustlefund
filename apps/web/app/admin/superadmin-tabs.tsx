@@ -332,7 +332,7 @@ export function SuperadminTabs({
                 <strong className="font-semibold">Reminder:</strong> Before you
                 approve a request, confirm you have a{" "}
                 <strong className="font-semibold">W-9</strong> on file from the
-                school or district (tax ID for payments). Open the request to
+                organization (tax ID for payments). Open the request to
                 view the <strong>signed campaign agreement</strong>, countersign
                 for Heart &amp; Hustle, and print/save the PDF for state filing
                 before the campaign starts.

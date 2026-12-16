@@ -41,7 +41,7 @@ export default function RegisterOrganizationPage() {
       school_city: String(fd.get("school_city") || ""),
       school_state: String(fd.get("school_state") || "IL"),
       school_zip: String(fd.get("school_zip") || ""),
-      program_name: String(fd.get("program_name") || "") || "School account",
+      program_name: String(fd.get("program_name") || "") || "Organization Account",
       admin_first_name: String(fd.get("admin_first_name") || ""),
       admin_last_name: String(fd.get("admin_last_name") || ""),
       admin_email: String(fd.get("admin_email") || ""),
@@ -65,30 +65,30 @@ export default function RegisterOrganizationPage() {
       <MarketingSiteHeader />
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12">
         <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
-          School organization account
+          Organization Account
         </p>
         <h1 className="mt-2 text-3xl font-extrabold text-hh-dark">
           Register My Organization
         </h1>
         <p className="mt-2 text-slate-600">
-          Create a Main Organizer account for your school or organization.
-          Heart &amp; Hustle reviews every registration. After approval, you can
-          run payment collection and request fundraisers from your organizer
-          dashboard.
+          Create a Main Organizer account for your organization — schools,
+          booster clubs, youth sports, park district programs, and similar
+          groups. Heart &amp; Hustle reviews every registration. After approval,
+          you can run payment collection and request fundraisers from your
+          organizer dashboard.
         </p>
         <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-600">
           <li>
             Payment Collection Services Agreement is signed here (required for
-            the school account).
+            the Organization Account).
           </li>
           <li>
             Fundraising uses a separate agreement — you sign that only when you
             request a fundraiser.
           </li>
           <li>
-            One Main Organizer account per school or district. If your school
-            already has an account, ask that admin for an invite instead of
-            registering again.
+            One Main Organizer account per organization. If yours already has an
+            account, ask that admin for an invite instead of registering again.
           </li>
         </ul>
         <p className="mt-3 text-sm text-slate-600">
@@ -117,15 +117,15 @@ export default function RegisterOrganizationPage() {
         ) : (
           <form className="mt-8 space-y-4" onSubmit={(e) => void onSubmit(e)}>
             <div>
-              <Label>School / Organization Name</Label>
+              <Label>Organization Name</Label>
               <Input className="mt-1" name="organization_name" required />
             </div>
             <div>
               <Label>District or Legal Entity</Label>
               <Input className="mt-1" name="school_district" required />
               <p className="mt-1 text-xs text-slate-500">
-                If a booster club or private school has no district, enter your
-                organization&apos;s legal name.
+                School district, park district, or legal entity name. If none
+                applies, enter your organization&apos;s legal name.
               </p>
             </div>
             <div>
@@ -133,7 +133,7 @@ export default function RegisterOrganizationPage() {
               <Input
                 className="mt-1"
                 name="program_name"
-                placeholder="Athletics, activities, booster club…"
+                placeholder="Athletics, youth sports, park district club…"
               />
             </div>
             <div>
@@ -170,8 +170,8 @@ export default function RegisterOrganizationPage() {
                 Main Organizer Contact
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                This person receives the setup code and administers the school
-                account.
+                This person receives the setup code and administers the
+                Organization Account.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -202,8 +202,8 @@ export default function RegisterOrganizationPage() {
                 Payment Collection Services Agreement
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Required to open the school payment account. Fundraising
-                agreements are not signed on this form.
+                Required to open the Organization Account for payment
+                collection. Fundraising agreements are not signed on this form.
               </p>
               <div className="mt-3 max-h-64 overflow-y-auto pr-2">
                 <PaymentCollectionAgreementBody />

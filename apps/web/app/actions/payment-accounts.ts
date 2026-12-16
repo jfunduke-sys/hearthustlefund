@@ -380,7 +380,7 @@ export async function acceptPaymentInvite(input: {
 
 const LOGO_URL_MAX = 2048;
 
-/** Set or clear the school/organization logo on a payment account (owner only). */
+/** Set or clear the organization logo on a payment account (owner only). */
 export async function setPaymentAccountOrganizationLogo(input: {
   paymentAccountId: string;
   logoUrl: string | null;
@@ -388,7 +388,7 @@ export async function setPaymentAccountOrganizationLogo(input: {
   const user = await requireUser();
   const membership = await getPaymentMembership(user.id, input.paymentAccountId);
   if (!membership || membership.role !== "owner") {
-    throw new Error("Only the account admin can update the school logo.");
+    throw new Error("Only the account admin can update the organization logo.");
   }
 
   let logoUrl: string | null = null;
@@ -410,7 +410,7 @@ export async function setPaymentAccountOrganizationLogo(input: {
   if (error) {
     if (error.message.includes("organization_logo_url")) {
       throw new Error(
-        "School logo column is missing. Run the payment account organization logo migration in Supabase."
+        "Organization logo column is missing. Run the payment account organization logo migration in Supabase."
       );
     }
     throw new Error(error.message);

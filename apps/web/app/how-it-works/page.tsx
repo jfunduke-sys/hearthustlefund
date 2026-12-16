@@ -129,12 +129,13 @@ export default function HowItWorksPage() {
             End-to-end overview
           </p>
           <h1 className="mt-3 font-display text-4xl font-medium tracking-tight text-white sm:text-6xl">
-            How a School Fundraiser Works
+            How Fundraising Works
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/85 sm:text-lg">
-            From your first school request through the day we hand off your
-            program’s share, here is the full path for {BRAND.name} campaigns in
-            Illinois school programs.
+            From your first request through the day we hand off your program’s
+            share, here is the full path for {BRAND.name} campaigns — built for
+            schools, youth sports, park districts, and similar Illinois
+            programs.
           </p>
         </div>
       </section>
