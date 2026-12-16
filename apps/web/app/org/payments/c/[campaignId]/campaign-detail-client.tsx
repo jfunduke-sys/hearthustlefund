@@ -8,7 +8,7 @@ import {
   SALES_TAX_ORG_ACKNOWLEDGMENT,
   SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING,
   formatProgramBillStatus,
-  formatShortUsDate,
+  formatShortUsDateRange,
   programPaymentCardFeeDescription,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
@@ -273,7 +273,7 @@ export default function CampaignDetailClient({
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 {campaign.startDate || campaign.endDate
-                  ? `${formatShortUsDate(campaign.startDate)} → ${formatShortUsDate(campaign.endDate)}`
+                  ? formatShortUsDateRange(campaign.startDate, campaign.endDate)
                   : "No start/end dates"}
               </p>
               {campaign.description ? (

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  formatShortUsDate,
+  formatShortUsDateRange,
   programPaymentCardFeeDescription,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
@@ -241,7 +241,7 @@ export default function OrgPaymentsClient({
                         </td>
                         <td className="px-2 py-2 text-xs text-slate-600">
                           {c.startDate || c.endDate
-                            ? `${formatShortUsDate(c.startDate)} → ${formatShortUsDate(c.endDate)}`
+                            ? formatShortUsDateRange(c.startDate, c.endDate)
                             : "—"}
                         </td>
                         <td className="px-2 py-2 tabular-nums">

@@ -3,7 +3,10 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatShortUsDate, type PaymentCampaignStatus } from "@heart-and-hustle/shared";
+import {
+  formatShortUsDateRange,
+  type PaymentCampaignStatus,
+} from "@heart-and-hustle/shared";
 import { createClient } from "@/lib/supabase/client";
 import { setPaymentAccountOrganizationLogo } from "@/app/actions/payment-accounts";
 import { BRAND } from "@/lib/brand";
@@ -182,12 +185,6 @@ export default function OrganizerDashboardClient({
                 Remove
               </button>
             ) : null}
-            <Link
-              href="/start"
-              className="text-sm text-slate-500 hover:text-slate-800"
-            >
-              Setup options
-            </Link>
           </div>
         </div>
         {logoErr ? (
@@ -286,9 +283,7 @@ export default function OrganizerDashboardClient({
                         {c.coOrganizersLabel}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
-                        {c.startDate || c.endDate
-                          ? `${formatShortUsDate(c.startDate)} – ${formatShortUsDate(c.endDate)}`
-                          : "—"}
+                        {formatShortUsDateRange(c.startDate, c.endDate)}
                       </td>
                       <td className="px-4 py-3.5 tabular-nums text-slate-800">
                         ${c.campaignTotal.toFixed(2)}
@@ -327,6 +322,8 @@ export default function OrganizerDashboardClient({
               </h2>
               <p className="mt-1 max-w-xl text-sm text-slate-600">
                 Charitable donation campaigns. Separate from payment collection.
+                Use New fundraiser when you already have an approved HH code.
+                Need approval first? Request a fundraiser.
               </p>
             </div>
             <Link
@@ -397,9 +394,7 @@ export default function OrganizerDashboardClient({
                           {f.status}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
-                          {f.startDate || f.endDate
-                            ? `${formatShortUsDate(f.startDate)} – ${formatShortUsDate(f.endDate)}`
-                            : "—"}
+                          {formatShortUsDateRange(f.startDate, f.endDate)}
                         </td>
                         <td className="px-4 py-3.5 tabular-nums text-slate-800">
                           ${f.raised.toFixed(2)}

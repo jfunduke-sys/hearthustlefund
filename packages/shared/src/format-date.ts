@@ -5,7 +5,7 @@ const usDateOnly: Intl.DateTimeFormatOptions = {
 };
 
 /**
- * Renders `YYYY-MM-DD` (or Date) as `MM-DD-YYYY` for compact US lists.
+ * Renders `YYYY-MM-DD` (or Date) as `MM/DD/YYYY` for compact US lists.
  * Uses UTC for date-only strings so the calendar day does not shift.
  */
 export function formatShortUsDate(
@@ -14,14 +14,26 @@ export function formatShortUsDate(
   if (input == null || input === "") return "—";
   if (typeof input === "string") {
     const m = input.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (m) return `${m[2]}-${m[3]}-${m[1]}`;
+    if (m) return `${m[2]}/${m[3]}/${m[1]}`;
   }
   const d = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(d.getTime())) return typeof input === "string" ? input : "—";
   const mo = String(d.getUTCMonth() + 1).padStart(2, "0");
   const day = String(d.getUTCDate()).padStart(2, "0");
   const y = d.getUTCFullYear();
-  return `${mo}-${day}-${y}`;
+  return `${mo}/${day}/${y}`;
+}
+
+/** e.g. `03/28/2026 - 04/15/2026`, or a single date, or `—`. */
+export function formatShortUsDateRange(
+  start: string | Date | null | undefined,
+  end: string | Date | null | undefined
+): string {
+  const a = start == null || start === "" ? null : formatShortUsDate(start);
+  const b = end == null || end === "" ? null : formatShortUsDate(end);
+  if (!a && !b) return "—";
+  if (a && b) return `${a} - ${b}`;
+  return (a ?? b) as string;
 }
 
 /**

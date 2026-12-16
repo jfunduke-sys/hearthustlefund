@@ -214,7 +214,7 @@ export default async function OrganizerHubPage() {
         .in("payment_campaign_id", campaignIds),
       admin
         .from("payment_campaign_members")
-        .select("payment_campaign_id, email")
+        .select("payment_campaign_id, email, first_name, last_name")
         .in("payment_campaign_id", campaignIds),
       admin
         .from("payment_campaign_invites")
@@ -227,10 +227,30 @@ export default async function OrganizerHubPage() {
       participantCountByCampaign[id] =
         (participantCountByCampaign[id] ?? 0) + 1;
     }
-    for (const m of membersRes.error ? [] : membersRes.data ?? []) {
+    let memberRows = membersRes.error ? [] : membersRes.data ?? [];
+    if (membersRes.error) {
+      const basic = await admin
+        .from("payment_campaign_members")
+        .select("payment_campaign_id, email")
+        .in("payment_campaign_id", campaignIds);
+      memberRows = basic.error ? [] : basic.data ?? [];
+    }
+    for (const m of memberRows) {
       const id = m.payment_campaign_id as string;
-      const email = (m.email as string | null) ?? null;
-      if (email) (coOrgsByCampaign[id] ??= []).push(email);
+      const email = ((m.email as string | null) ?? "").trim();
+      const first = String(
+        (m as { first_name?: string | null }).first_name ?? ""
+      ).trim();
+      const last = String(
+        (m as { last_name?: string | null }).last_name ?? ""
+      ).trim();
+      const name = [first, last].filter(Boolean).join(" ");
+      const label = name
+        ? email
+          ? `${name} (${email})`
+          : name
+        : email || null;
+      if (label) (coOrgsByCampaign[id] ??= []).push(label);
     }
     for (const inv of invitesRes.error ? [] : invitesRes.data ?? []) {
       const id = inv.payment_campaign_id as string;

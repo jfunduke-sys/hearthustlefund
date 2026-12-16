@@ -149,7 +149,7 @@ export default async function OrgPaymentCampaignPage({
   ] = await Promise.all([
       admin
         .from("payment_campaign_members")
-        .select("user_id, email")
+        .select("user_id, email, first_name, last_name")
         .eq("payment_campaign_id", campaignId),
       admin
         .from("payment_campaign_invites")
@@ -313,15 +313,42 @@ export default async function OrgPaymentCampaignPage({
       }))
     : null;
 
-  const coOrganizerRows = membersRes.error ? [] : membersRes.data ?? [];
+  let coOrganizerRows: Array<{
+    user_id: string;
+    email: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+  }> = membersRes.error
+    ? []
+    : ((membersRes.data as Array<{
+        user_id: string;
+        email: string | null;
+        first_name?: string | null;
+        last_name?: string | null;
+      }> | null) ?? []);
+  if (membersRes.error) {
+    const basic = await admin
+      .from("payment_campaign_members")
+      .select("user_id, email")
+      .eq("payment_campaign_id", campaignId);
+    coOrganizerRows =
+      (basic.data as Array<{
+        user_id: string;
+        email: string | null;
+      }> | null) ?? [];
+  }
   const coOrganizers = await Promise.all(
     coOrganizerRows.map(async (m) => {
+      const storedName = [m.first_name, m.last_name]
+        .map((s) => String(s ?? "").trim())
+        .filter(Boolean)
+        .join(" ");
       const person = await resolvePersonName(
         m.user_id as string,
         (m.email as string | null) ?? null
       );
       return {
-        name: person.name,
+        name: storedName || person.name,
         email: person.email,
         role: "Co-organizer" as const,
       };

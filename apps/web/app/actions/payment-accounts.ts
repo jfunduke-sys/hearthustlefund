@@ -213,17 +213,31 @@ export async function invitePaymentCoOrganizer(input: {
   return { token: invite.token as string };
 }
 
-export async function acceptPaymentInvite(token: string) {
+export async function acceptPaymentInvite(input: {
+  token: string;
+  firstName: string;
+  lastName: string;
+}) {
   const user = await requireUser();
   const email = user.email?.toLowerCase().trim();
   if (!email) throw new Error("Your account has no email.");
+
+  const firstName = input.firstName.trim();
+  const lastName = input.lastName.trim();
+  if (!firstName) throw new Error("Enter your first name.");
+  if (!lastName) throw new Error("Enter your last name.");
+  if (firstName.length > 80 || lastName.length > 80) {
+    throw new Error("Name is too long.");
+  }
+
   const admin = createAdminClient();
+  const fullName = `${firstName} ${lastName}`.trim();
 
   // Prefer campaign-scoped invites (new model).
   const { data: campaignInvite } = await admin
     .from("payment_campaign_invites")
     .select("*")
-    .eq("token", token)
+    .eq("token", input.token)
     .maybeSingle();
 
   if (campaignInvite) {
@@ -260,13 +274,41 @@ export async function acceptPaymentInvite(token: string) {
       .eq("user_id", user.id)
       .maybeSingle();
     if (!existingCamp) {
-      const { error } = await admin.from("payment_campaign_members").insert({
+      const withNames = await admin.from("payment_campaign_members").insert({
         payment_campaign_id: campaignInvite.payment_campaign_id,
         payment_account_id: campaignInvite.payment_account_id,
         user_id: user.id,
         email,
+        first_name: firstName,
+        last_name: lastName,
       });
-      if (error) throw new Error(error.message);
+      if (withNames.error) {
+        if (
+          withNames.error.message.includes("first_name") ||
+          withNames.error.message.includes("last_name")
+        ) {
+          throw new Error(
+            "Co-organizer name columns are missing. Run the payment campaign member names migration in Supabase."
+          );
+        }
+        throw new Error(withNames.error.message);
+      }
+    } else {
+      const { error: nameErr } = await admin
+        .from("payment_campaign_members")
+        .update({ first_name: firstName, last_name: lastName, email })
+        .eq("id", existingCamp.id);
+      if (nameErr) {
+        if (
+          nameErr.message.includes("first_name") ||
+          nameErr.message.includes("last_name")
+        ) {
+          throw new Error(
+            "Co-organizer name columns are missing. Run the payment campaign member names migration in Supabase."
+          );
+        }
+        throw new Error(nameErr.message);
+      }
     }
 
     await admin
@@ -274,8 +316,16 @@ export async function acceptPaymentInvite(token: string) {
       .update({ accepted_at: new Date().toISOString() })
       .eq("id", campaignInvite.id);
 
-    revalidatePath("/organizer");
-    revalidatePath("/org/payments");
+    // Best-effort: keep auth display name in sync for campaign detail views.
+    try {
+      await admin.auth.admin.updateUserById(user.id, {
+        user_metadata: { full_name: fullName, first_name: firstName, last_name: lastName },
+      });
+    } catch {
+      /* ignore */
+    }
+
+    // Client navigates/refreshes after accept — avoid nested revalidate digests.
     return {
       accountId: campaignInvite.payment_account_id as string,
       campaignId: campaignInvite.payment_campaign_id as string,
@@ -286,7 +336,7 @@ export async function acceptPaymentInvite(token: string) {
   const { data: invite } = await admin
     .from("payment_account_invites")
     .select("*")
-    .eq("token", token)
+    .eq("token", input.token)
     .maybeSingle();
   if (!invite) throw new Error("Invite not found.");
   if (invite.accepted_at) throw new Error("This invite was already used.");
@@ -317,8 +367,14 @@ export async function acceptPaymentInvite(token: string) {
     .update({ accepted_at: new Date().toISOString() })
     .eq("id", invite.id);
 
-  revalidatePath("/organizer");
-  revalidatePath("/org/payments");
+  try {
+    await admin.auth.admin.updateUserById(user.id, {
+      user_metadata: { full_name: fullName, first_name: firstName, last_name: lastName },
+    });
+  } catch {
+    /* ignore */
+  }
+
   return { accountId: invite.payment_account_id as string };
 }
 
