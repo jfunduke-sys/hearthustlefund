@@ -227,23 +227,29 @@ export default async function OrganizerHubPage() {
       participantCountByCampaign[id] =
         (participantCountByCampaign[id] ?? 0) + 1;
     }
-    let memberRows = membersRes.error ? [] : membersRes.data ?? [];
+    type MemberRow = {
+      payment_campaign_id: string;
+      email: string | null;
+      first_name?: string | null;
+      last_name?: string | null;
+    };
+    let memberRows: MemberRow[] = membersRes.error
+      ? []
+      : ((membersRes.data as MemberRow[] | null) ?? []);
     if (membersRes.error) {
       const basic = await admin
         .from("payment_campaign_members")
         .select("payment_campaign_id, email")
         .in("payment_campaign_id", campaignIds);
-      memberRows = basic.error ? [] : basic.data ?? [];
+      memberRows = basic.error
+        ? []
+        : ((basic.data as MemberRow[] | null) ?? []);
     }
     for (const m of memberRows) {
-      const id = m.payment_campaign_id as string;
-      const email = ((m.email as string | null) ?? "").trim();
-      const first = String(
-        (m as { first_name?: string | null }).first_name ?? ""
-      ).trim();
-      const last = String(
-        (m as { last_name?: string | null }).last_name ?? ""
-      ).trim();
+      const id = m.payment_campaign_id;
+      const email = (m.email ?? "").trim();
+      const first = String(m.first_name ?? "").trim();
+      const last = String(m.last_name ?? "").trim();
       const name = [first, last].filter(Boolean).join(" ");
       const label = name
         ? email
