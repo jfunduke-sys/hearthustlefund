@@ -39,7 +39,9 @@ export default function RegisterOrganizationPage() {
       school_district: String(fd.get("school_district") || ""),
       school_street: String(fd.get("school_street") || ""),
       school_city: String(fd.get("school_city") || ""),
-      school_state: String(fd.get("school_state") || "IL"),
+      school_state: String(fd.get("school_state") || "")
+        .trim()
+        .toUpperCase(),
       school_zip: String(fd.get("school_zip") || ""),
       program_name: String(fd.get("program_name") || "") || "Organization Account",
       admin_first_name: String(fd.get("admin_first_name") || ""),
@@ -148,12 +150,14 @@ export default function RegisterOrganizationPage() {
               <div>
                 <Label>State</Label>
                 <Input
-                  className="mt-1"
+                  className="mt-1 uppercase"
                   name="school_state"
                   required
-                  readOnly
-                  defaultValue="IL"
-                  title="Currently available in Illinois only."
+                  maxLength={2}
+                  minLength={2}
+                  autoComplete="address-level1"
+                  placeholder="e.g. IL"
+                  title="Two-letter state code"
                 />
               </div>
               <div>
@@ -162,7 +166,8 @@ export default function RegisterOrganizationPage() {
               </div>
             </div>
             <p className="text-xs text-slate-500">
-              Illinois only — state is set to IL.
+              Payment collection is available nationwide. Fundraising campaigns
+              remain Illinois only and use a separate request form.
             </p>
 
             <div className="border-t border-slate-200 pt-4">

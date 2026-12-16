@@ -43,6 +43,9 @@ function validate(input: PaymentRequestInput): string | null {
   if (!clean(input.school_street)) return "Street address is required.";
   if (!clean(input.school_city)) return "City is required.";
   if (!clean(input.school_state)) return "State is required.";
+  if (!/^[A-Za-z]{2}$/.test(clean(input.school_state))) {
+    return "Enter a two-letter state code (e.g. IL).";
+  }
   if (clean(input.school_zip).replace(/\D/g, "").length < 5)
     return "ZIP code must include at least 5 digits.";
   if (!clean(input.admin_first_name)) return "First Name is required.";
