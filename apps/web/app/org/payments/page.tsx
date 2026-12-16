@@ -118,11 +118,15 @@ export default async function OrgPaymentsPage({
           .select(baseSelect)
           .eq("payment_account_id", account.id)
           .order("created_at", { ascending: false });
-        if (fallback.error) throw new Error(fallback.error.message);
-        campaignRows = (fallback.data as CampaignDbRow[] | null) ?? null;
+        if (fallback.error) {
+          campaignRows = [];
+        } else {
+          campaignRows = (fallback.data as CampaignDbRow[] | null) ?? null;
+        }
       }
     } else {
-      throw new Error(full.error.message);
+      // Prefer an empty dashboard over a production RSC digest.
+      campaignRows = [];
     }
   }
 

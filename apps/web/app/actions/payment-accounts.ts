@@ -114,7 +114,6 @@ export async function activatePaymentAccount(input: {
     .eq("code", code)
     .maybeSingle();
   if (!row) throw new Error("That code was not found.");
-  if (row.used) throw new Error("That code was already used.");
   const assigned = String(row.assigned_to_email || "").toLowerCase().trim();
   if (assigned !== email) {
     throw new Error(
@@ -122,12 +121,40 @@ export async function activatePaymentAccount(input: {
     );
   }
 
+  // Idempotent: if this PP code already created an account, reopen it.
   const { data: existing } = await admin
     .from("payment_accounts")
     .select("id")
     .eq("code_used", code)
     .maybeSingle();
-  if (existing) return { accountId: existing.id as string };
+  if (existing) {
+    await detachUserFromCancelledPaymentAccounts(user.id);
+    const { data: mem } = await admin
+      .from("payment_account_members")
+      .select("id")
+      .eq("payment_account_id", existing.id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!mem) {
+      const { error: memErr } = await admin
+        .from("payment_account_members")
+        .insert({
+          payment_account_id: existing.id,
+          user_id: user.id,
+          email,
+          role: "owner",
+        });
+      if (memErr) throw new Error(memErr.message);
+    }
+    // Client does a full navigation — do not revalidatePath (RSC digests).
+    return { accountId: existing.id as string };
+  }
+
+  if (row.used) {
+    throw new Error(
+      "This code was already used. Sign in as Returning Organizer, then open Payment Collection from Organizer Home."
+    );
+  }
 
   const emailConflicts = await findPaymentEmailConflicts(email, {
     excludeRequestId: (row.payment_request_id as string | null) ?? undefined,
@@ -198,8 +225,9 @@ export async function activatePaymentAccount(input: {
     })
     .eq("id", row.id);
 
-  revalidatePath("/organizer");
-  revalidatePath("/org/payments");
+  // Client uses window.location.assign("/org/payments") — skip revalidatePath.
+  // Revalidating here re-renders RSC routes inside the action and surfaces as
+  // opaque "Server Components render" digests in production.
   return { accountId: account.id as string };
 }
 

@@ -214,9 +214,18 @@ export default function CoachLoginInner() {
         return;
       } catch (err) {
         setLoading(false);
-        setActivationError(
-          err instanceof Error ? err.message : "Could not activate payment account."
-        );
+        const raw =
+          err instanceof Error ? err.message : "Could not activate payment account.";
+        // Production RSC failures omit the real message; activation often still
+        // succeeded — send them to payments so a retry can open the new account.
+        if (
+          raw.includes("Server Components render") ||
+          raw.includes("digest")
+        ) {
+          window.location.assign("/org/payments");
+          return;
+        }
+        setActivationError(raw);
         return;
       }
     }
