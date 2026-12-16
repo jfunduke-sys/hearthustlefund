@@ -46,7 +46,8 @@ export default function JoinPaymentCampaignForm({
         email: email.trim() || null,
         phone: phone.trim() || null,
       });
-      router.push(`/pay/${encodeURIComponent(res.token)}`);
+      // Share page (link + QR) — not the payer checkout page.
+      router.push(`/pay/${encodeURIComponent(res.token)}/share`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not join.");
       setLoading(false);
@@ -92,8 +93,9 @@ export default function JoinPaymentCampaignForm({
             className="space-y-4 rounded-xl border bg-white p-5"
           >
             <p className="text-sm text-slate-600">
-              Enter the student name to get a personal pay link for the preset
-              amount. Payment is credited to this student on the campaign.
+              Enter the student name to get a personal pay link and QR code for
+              the preset amount. Send that link to a parent or payer — payment
+              is credited to this student on the campaign.
             </p>
             <div>
               <Label htmlFor="studentName">Student name</Label>
@@ -145,7 +147,7 @@ export default function JoinPaymentCampaignForm({
               className="w-full bg-hh-primary text-white hover:bg-hh-primary/90"
               disabled={loading}
             >
-              {loading ? "Creating pay link…" : "Create My Pay Link"}
+              {loading ? "Creating pay link…" : "Get My Link & QR"}
             </Button>
           </form>
         )}
