@@ -5,7 +5,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { BRAND } from "@/lib/brand";
 import {
   computePaymentCampaignBalance,
-  type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
 } from "@heart-and-hustle/shared";
 import OrgPaymentsClient from "./org-payments-client";
