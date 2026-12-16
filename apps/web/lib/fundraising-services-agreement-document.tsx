@@ -10,7 +10,7 @@ export const FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION = "15" as const;
 
 type Props = {
   pfrReg: string;
-  /** When set (e.g. "/privacy"), Section 9 links to the public Privacy policy. */
+  /** When set (e.g. "/privacy"), Section 9 links to the public Privacy Policy. */
   privacyPolicyHref?: string;
   /**
    * Campaign-specific structure from the signed request. Omit on public /terms
@@ -215,7 +215,7 @@ export function FundraisingServicesAgreementBody({
           Organization is solely responsible for the lawful collection, use, and
           sharing of participant and Organization information in connection with its
           programs, except as otherwise expressly handled by Company as described
-          in this Agreement and the Privacy policy.
+          in this Agreement and the Privacy Policy.
         </p>
       </section>
 
@@ -332,14 +332,14 @@ export function FundraisingServicesAgreementBody({
               href={privacyPolicyHref}
               className="font-semibold text-hh-primary underline underline-offset-2"
             >
-              Privacy policy
+              Privacy Policy
             </Link>
           ) : (
-            <strong>Privacy policy</strong>
+            <strong>Privacy Policy</strong>
           )}{" "}
           for {BRAND.name} is <strong>incorporated by reference</strong> into this
           Agreement. If there is a conflict between this Section and the Privacy
-          policy as to data practices, the Privacy policy controls as to privacy
+          policy as to data practices, the Privacy Policy controls as to privacy
           matters; this Agreement controls as to commercial and program terms.
         </p>
         <p className="mt-2">Company does not sell personal data.</p>
@@ -353,7 +353,7 @@ export function FundraisingServicesAgreementBody({
           Company shares personal data with service providers (including, without
           limitation, payment processors such as Stripe, hosting, authentication,
           and messaging vendors) only as needed to operate the platform and as
-          described in the Privacy policy. Company retains only data necessary to
+          described in the Privacy Policy. Company retains only data necessary to
           meet legal and financial obligations.
         </p>
         <p className="mt-2">
