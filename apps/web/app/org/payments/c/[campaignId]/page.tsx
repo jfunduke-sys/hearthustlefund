@@ -480,6 +480,8 @@ export default async function OrgPaymentCampaignPage({
     unique_link_token: b.unique_link_token as string,
     due: dueBy[b.id as string] ?? 0,
     paid: paidByBill[b.id as string] ?? 0,
+    participantId:
+      (b.payment_campaign_participant_id as string | null | undefined) ?? null,
   }));
 
   const base = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "";

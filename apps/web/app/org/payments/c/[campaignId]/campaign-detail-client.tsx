@@ -100,6 +100,8 @@ type BillRow = {
   unique_link_token: string;
   due: number;
   paid: number;
+  /** Set when this bill belongs to a joined student (not a single-payee link). */
+  participantId: string | null;
 };
 
 export default function CampaignDetailClient({
@@ -165,6 +167,14 @@ export default function CampaignDetailClient({
   const [copiedParticipantId, setCopiedParticipantId] = useState<string | null>(
     null
   );
+
+  const singlePayeeBills = bills.filter((b) => !b.participantId);
+  const studentsPaidCount = campaign.participants.filter((p) => {
+    if (campaign.amountDue != null && campaign.amountDue > 0) {
+      return p.paid + 1e-9 >= campaign.amountDue;
+    }
+    return p.paid > 0;
+  }).length;
 
   useEffect(() => {
     setEditTitle(campaign.title);
@@ -412,6 +422,194 @@ export default function CampaignDetailClient({
         </section>
 
         <section className="rounded-xl border bg-white p-5">
+          <h2 className="font-semibold text-hh-dark">Student Join Link</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Share this so each student/parent gets a personal pay link for the
+            preset amount due, credited to their name on this campaign.
+          </p>
+          {campaign.amountDue != null ? (
+            <p className="mt-2 text-sm font-semibold tabular-nums text-hh-dark">
+              Amount due per student: ${campaign.amountDue.toFixed(2)}
+            </p>
+          ) : (
+            <p className="mt-2 text-sm text-amber-800">
+              Set an amount due in Edit Campaign before students can join.
+            </p>
+          )}
+          {campaign.joinCode ? (
+            <div className="mt-3 space-y-2">
+              <p className="font-mono text-lg font-semibold tracking-wider text-hh-dark">
+                {campaign.joinCode}
+              </p>
+              <p className="break-all text-sm text-slate-700">
+                {joinUrl(campaign.joinCode)}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() =>
+                    void navigator.clipboard
+                      .writeText(joinUrl(campaign.joinCode!))
+                      .then(() => {
+                        setJoinCopied(true);
+                        setTimeout(() => setJoinCopied(false), 2000);
+                      })
+                  }
+                >
+                  {joinCopied ? "Copied" : "Copy Join Link"}
+                </Button>
+                <a
+                  className="inline-flex items-center text-sm text-hh-primary underline"
+                  href={joinUrl(campaign.joinCode)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open
+                </a>
+              </div>
+            </div>
+          ) : (
+            <Button
+              className="mt-3"
+              type="button"
+              variant="secondary"
+              disabled={pending}
+              onClick={() =>
+                run(async () => {
+                  await ensurePaymentCampaignHasJoinCode({
+                    paymentAccountId,
+                    campaignId: campaign.id,
+                  });
+                  router.refresh();
+                  return "Join Code created.";
+                })
+              }
+            >
+              Generate join code
+            </Button>
+          )}
+        </section>
+
+        <section className="rounded-xl border bg-white p-5">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="font-semibold text-hh-dark">
+                Student Payment Links
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Students who joined via the campaign link, with their personal
+                pay link and payment status.
+              </p>
+            </div>
+            <p className="text-sm tabular-nums text-slate-600">
+              {campaign.participants.length}{" "}
+              {campaign.participants.length === 1 ? "student" : "students"}
+              {" · "}
+              Paid ({studentsPaidCount})
+            </p>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-2 py-2">Student</th>
+                  <th className="px-2 py-2">Contact</th>
+                  <th className="px-2 py-2">Paid ({studentsPaidCount})</th>
+                  <th className="px-2 py-2">Personal pay link</th>
+                </tr>
+              </thead>
+              <tbody>
+                {campaign.participants.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-2 py-5 text-slate-500">
+                      No students have joined yet. Share the student join link
+                      above.
+                    </td>
+                  </tr>
+                ) : (
+                  campaign.participants.map((p) => (
+                    <tr key={p.id} className="border-t align-top">
+                      <td className="px-2 py-3">
+                        <p className="font-medium text-hh-dark">{p.fullName}</p>
+                        {p.createdAt ? (
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            Joined {new Date(p.createdAt).toLocaleDateString()}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-2 py-3 text-xs text-slate-600">
+                        {p.email || p.phone ? (
+                          <>
+                            {p.email ? <p>{p.email}</p> : null}
+                            {p.phone ? <p>{p.phone}</p> : null}
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="px-2 py-3 tabular-nums">
+                        ${p.paid.toFixed(2)}
+                      </td>
+                      <td className="px-2 py-3">
+                        {p.billToken ? (
+                          <div className="space-y-1.5">
+                            <p className="max-w-xs break-all font-mono text-xs text-slate-700">
+                              {payUrl(p.billToken)}
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                className="text-hh-primary underline"
+                                disabled={pending}
+                                onClick={() =>
+                                  void navigator.clipboard
+                                    .writeText(payUrl(p.billToken!))
+                                    .then(() => {
+                                      setCopiedParticipantId(p.id);
+                                      setTimeout(
+                                        () => setCopiedParticipantId(null),
+                                        2000
+                                      );
+                                    })
+                                }
+                              >
+                                {copiedParticipantId === p.id
+                                  ? "Copied"
+                                  : "Copy"}
+                              </button>
+                              <a
+                                className="text-hh-primary underline"
+                                href={`/pay/${encodeURIComponent(p.billToken)}/share`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Share / QR
+                              </a>
+                              <a
+                                className="text-hh-primary underline"
+                                href={`/pay/${encodeURIComponent(p.billToken)}/print`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Flyer
+                              </a>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">No link</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="rounded-xl border bg-white p-5">
           <h2 className="font-semibold text-hh-dark">Payments</h2>
           <p className="mt-1 text-sm text-slate-600">
             Each payment shows the student and who paid. Multiple students can
@@ -481,190 +679,6 @@ export default function CampaignDetailClient({
                 )}
               </tbody>
             </table>
-          </div>
-        </section>
-
-        <section className="rounded-xl border bg-white p-5">
-          <h2 className="font-semibold text-hh-dark">Student Join Link</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Share this so each student/parent gets a personal pay link for the
-            preset amount due, credited to their name on this campaign.
-          </p>
-          {campaign.amountDue != null ? (
-            <p className="mt-2 text-sm font-semibold tabular-nums text-hh-dark">
-              Amount due per student: ${campaign.amountDue.toFixed(2)}
-            </p>
-          ) : (
-            <p className="mt-2 text-sm text-amber-800">
-              Set an amount due in Edit Campaign before students can join.
-            </p>
-          )}
-          {campaign.joinCode ? (
-            <div className="mt-3 space-y-2">
-              <p className="font-mono text-lg font-semibold tracking-wider text-hh-dark">
-                {campaign.joinCode}
-              </p>
-              <p className="break-all text-sm text-slate-700">
-                {joinUrl(campaign.joinCode)}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={() =>
-                    void navigator.clipboard
-                      .writeText(joinUrl(campaign.joinCode!))
-                      .then(() => {
-                        setJoinCopied(true);
-                        setTimeout(() => setJoinCopied(false), 2000);
-                      })
-                  }
-                >
-                  {joinCopied ? "Copied" : "Copy Join Link"}
-                </Button>
-                <a
-                  className="inline-flex items-center text-sm text-hh-primary underline"
-                  href={joinUrl(campaign.joinCode)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open
-                </a>
-              </div>
-            </div>
-          ) : (
-            <Button
-              className="mt-3"
-              type="button"
-              variant="secondary"
-              disabled={pending}
-              onClick={() =>
-                run(async () => {
-                  await ensurePaymentCampaignHasJoinCode({
-                    paymentAccountId,
-                    campaignId: campaign.id,
-                  });
-                  router.refresh();
-                  return "Join Code created.";
-                })
-              }
-            >
-              Generate join code
-            </Button>
-          )}
-
-          <div className="mt-6 border-t border-slate-100 pt-5">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-hh-dark">
-                  Joined Students
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Everyone who used the join link, with their personal pay link.
-                </p>
-              </div>
-              <p className="text-xs tabular-nums text-slate-500">
-                {campaign.participants.length}{" "}
-                {campaign.participants.length === 1 ? "student" : "students"}
-              </p>
-            </div>
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-2 py-2">Student</th>
-                    <th className="px-2 py-2">Contact</th>
-                    <th className="px-2 py-2">Paid</th>
-                    <th className="px-2 py-2">Personal pay link</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {campaign.participants.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="px-2 py-5 text-slate-500">
-                        No students have joined yet. Share the join link above.
-                      </td>
-                    </tr>
-                  ) : (
-                    campaign.participants.map((p) => (
-                      <tr key={p.id} className="border-t align-top">
-                        <td className="px-2 py-3">
-                          <p className="font-medium text-hh-dark">{p.fullName}</p>
-                          {p.createdAt ? (
-                            <p className="mt-0.5 text-xs text-slate-500">
-                              Joined {new Date(p.createdAt).toLocaleDateString()}
-                            </p>
-                          ) : null}
-                        </td>
-                        <td className="px-2 py-3 text-xs text-slate-600">
-                          {p.email || p.phone ? (
-                            <>
-                              {p.email ? <p>{p.email}</p> : null}
-                              {p.phone ? <p>{p.phone}</p> : null}
-                            </>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td className="px-2 py-3 tabular-nums">
-                          ${p.paid.toFixed(2)}
-                        </td>
-                        <td className="px-2 py-3">
-                          {p.billToken ? (
-                            <div className="space-y-1.5">
-                              <p className="max-w-xs break-all font-mono text-xs text-slate-700">
-                                {payUrl(p.billToken)}
-                              </p>
-                              <div className="flex flex-wrap gap-2">
-                                <button
-                                  type="button"
-                                  className="text-hh-primary underline"
-                                  disabled={pending}
-                                  onClick={() =>
-                                    void navigator.clipboard
-                                      .writeText(payUrl(p.billToken!))
-                                      .then(() => {
-                                        setCopiedParticipantId(p.id);
-                                        setTimeout(
-                                          () => setCopiedParticipantId(null),
-                                          2000
-                                        );
-                                      })
-                                  }
-                                >
-                                  {copiedParticipantId === p.id
-                                    ? "Copied"
-                                    : "Copy"}
-                                </button>
-                                <a
-                                  className="text-hh-primary underline"
-                                  href={payUrl(p.billToken)}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  Open
-                                </a>
-                                <a
-                                  className="text-hh-primary underline"
-                                  href={`/pay/${encodeURIComponent(p.billToken)}/print`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  Flyer / QR
-                                </a>
-                              </div>
-                            </div>
-                          ) : (
-                            <span className="text-slate-400">No link</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
           </div>
         </section>
 
@@ -859,7 +873,9 @@ export default function CampaignDetailClient({
           )}
 
           <div className="mt-6 overflow-x-auto">
-            <h3 className="mb-2 text-sm font-semibold">Payment Links</h3>
+            <h3 className="mb-2 text-sm font-semibold">
+              Single-Payee Payment Links
+            </h3>
             <table className="w-full text-left text-sm">
               <thead className="border-b text-xs uppercase text-slate-500">
                 <tr>
@@ -871,23 +887,22 @@ export default function CampaignDetailClient({
                 </tr>
               </thead>
               <tbody>
-                {bills.length === 0 ? (
+                {singlePayeeBills.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-2 py-4 text-slate-500">
-                      No payment links in this campaign yet.
+                      No single-payee links yet. Student join links appear in
+                      Student Payment Links above.
                     </td>
                   </tr>
                 ) : (
-                  bills.map((b) => (
+                  singlePayeeBills.map((b) => (
                     <tr key={b.id} className="border-t">
                       <td className="px-2 py-2">
                         <p className="font-medium">{b.title}</p>
                         <p className="text-xs text-slate-500">
-                          {b.student_name
-                            ? `Student: ${b.student_name}`
-                            : b.payer_name
-                              ? `Payer: ${b.payer_name}`
-                              : "—"}
+                          {b.payer_name
+                            ? `Payer: ${b.payer_name}`
+                            : "—"}
                         </p>
                       </td>
                       <td className="px-2 py-2">
