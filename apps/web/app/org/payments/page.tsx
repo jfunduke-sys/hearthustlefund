@@ -79,6 +79,7 @@ export default async function OrgPaymentsPage({
     status: string;
     start_date: string | null;
     end_date: string | null;
+    activity_name?: string | null;
     logo_url?: string | null;
     payer_covers_epf?: boolean | null;
     join_code?: string | null;
@@ -88,9 +89,9 @@ export default async function OrgPaymentsPage({
     created_at: string;
   };
   const fullSelect =
-    "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, created_at";
+    "id, title, description, status, start_date, end_date, activity_name, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, created_at";
   const midSelect =
-    "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, last_payout_amount, last_payout_at, closed_at, created_at";
+    "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, created_at";
   const baseSelect =
     "id, title, description, status, start_date, end_date, last_payout_amount, last_payout_at, closed_at, created_at";
   let campaignRows: CampaignDbRow[] | null = null;
@@ -102,7 +103,12 @@ export default async function OrgPaymentsPage({
       .order("created_at", { ascending: false });
     if (!full.error) {
       campaignRows = (full.data as CampaignDbRow[] | null) ?? null;
-    } else if (full.error.message.includes("join_code")) {
+    } else if (
+      full.error.message.includes("activity_name") ||
+      full.error.message.includes("join_code") ||
+      full.error.message.includes("logo_url") ||
+      full.error.message.includes("payer_covers_epf")
+    ) {
       const mid = await admin
         .from("payment_campaigns")
         .select(midSelect)
@@ -110,10 +116,7 @@ export default async function OrgPaymentsPage({
         .order("created_at", { ascending: false });
       if (!mid.error) {
         campaignRows = (mid.data as CampaignDbRow[] | null) ?? null;
-      } else if (
-        mid.error.message.includes("logo_url") ||
-        mid.error.message.includes("payer_covers_epf")
-      ) {
+      } else {
         const fallback = await admin
           .from("payment_campaigns")
           .select(baseSelect)
@@ -121,20 +124,7 @@ export default async function OrgPaymentsPage({
           .order("created_at", { ascending: false });
         if (fallback.error) throw new Error(fallback.error.message);
         campaignRows = (fallback.data as CampaignDbRow[] | null) ?? null;
-      } else {
-        throw new Error(mid.error.message);
       }
-    } else if (
-      full.error.message.includes("logo_url") ||
-      full.error.message.includes("payer_covers_epf")
-    ) {
-      const fallback = await admin
-        .from("payment_campaigns")
-        .select(baseSelect)
-        .eq("payment_account_id", account.id)
-        .order("created_at", { ascending: false });
-      if (fallback.error) throw new Error(fallback.error.message);
-      campaignRows = (fallback.data as CampaignDbRow[] | null) ?? null;
     } else {
       throw new Error(full.error.message);
     }
@@ -248,6 +238,19 @@ export default async function OrgPaymentsPage({
     }
   }
 
+  const participantCountByCampaign: Record<string, number> = {};
+  if (campaignIds.length > 0) {
+    const partRes = await admin
+      .from("payment_campaign_participants")
+      .select("payment_campaign_id")
+      .in("payment_campaign_id", campaignIds);
+    for (const p of partRes.error ? [] : partRes.data ?? []) {
+      const id = p.payment_campaign_id as string;
+      participantCountByCampaign[id] =
+        (participantCountByCampaign[id] ?? 0) + 1;
+    }
+  }
+
   const campaigns = visibleCampaignRows.map((c) => {
     const bal = computePaymentCampaignBalance({
       collectedAmounts: collectedBy[c.id] ?? [],
@@ -259,6 +262,7 @@ export default async function OrgPaymentsPage({
       id: c.id as string,
       title: c.title as string,
       description: c.description as string | null,
+      activityName: (c.activity_name as string | null | undefined) ?? null,
       status: c.status as PaymentCampaignStatus,
       startDate: (c.start_date as string | null) ?? null,
       endDate: (c.end_date as string | null) ?? null,
@@ -268,6 +272,7 @@ export default async function OrgPaymentsPage({
       lastPayoutAt: bal.lastPayoutAt,
       closedAt: c.closed_at as string | null,
       joinCode: (c.join_code as string | null | undefined) ?? null,
+      participantCount: participantCountByCampaign[c.id] ?? 0,
       coOrganizers: coOrgsByCampaign[c.id] ?? [],
       pendingInvites: pendingByCampaign[c.id] ?? [],
       latestPayLinkToken: latestPayLinkByCampaign[c.id] ?? null,

@@ -61,6 +61,7 @@ export default async function OrganizerHubPage() {
     id: string;
     payment_account_id: string;
     title: string;
+    activity_name?: string | null;
     status: string;
     start_date: string | null;
     end_date: string | null;
@@ -74,7 +75,7 @@ export default async function OrganizerHubPage() {
     const full = await admin
       .from("payment_campaigns")
       .select(
-        "id, payment_account_id, title, status, start_date, end_date, last_payout_amount, last_payout_at, created_at"
+        "id, payment_account_id, title, activity_name, status, start_date, end_date, last_payout_amount, last_payout_at, created_at"
       )
       .in("payment_account_id", accountIds)
       .order("created_at", { ascending: false });
@@ -84,15 +85,28 @@ export default async function OrganizerHubPage() {
       const basic = await admin
         .from("payment_campaigns")
         .select(
-          "id, payment_account_id, title, status, last_payout_amount, last_payout_at, created_at"
+          "id, payment_account_id, title, status, start_date, end_date, last_payout_amount, last_payout_at, created_at"
         )
         .in("payment_account_id", accountIds)
         .order("created_at", { ascending: false });
-      campaignRows = ((basic.data as CampaignDbRow[] | null) ?? []).map((c) => ({
-        ...c,
-        start_date: null,
-        end_date: null,
-      }));
+      if (!basic.error) {
+        campaignRows = (basic.data as CampaignDbRow[] | null) ?? [];
+      } else {
+        const bare = await admin
+          .from("payment_campaigns")
+          .select(
+            "id, payment_account_id, title, status, last_payout_amount, last_payout_at, created_at"
+          )
+          .in("payment_account_id", accountIds)
+          .order("created_at", { ascending: false });
+        campaignRows = ((bare.data as CampaignDbRow[] | null) ?? []).map(
+          (c) => ({
+            ...c,
+            start_date: null,
+            end_date: null,
+          })
+        );
+      }
     }
   }
 
@@ -153,6 +167,41 @@ export default async function OrganizerHubPage() {
     (paidOutBy[id] ??= []).push(Number(p.amount));
   }
 
+  const participantCountByCampaign: Record<string, number> = {};
+  const coOrgsByCampaign: Record<string, string[]> = {};
+  const pendingByCampaign: Record<string, string[]> = {};
+  if (campaignIds.length > 0) {
+    const [partRes, membersRes, invitesRes] = await Promise.all([
+      admin
+        .from("payment_campaign_participants")
+        .select("payment_campaign_id")
+        .in("payment_campaign_id", campaignIds),
+      admin
+        .from("payment_campaign_members")
+        .select("payment_campaign_id, email")
+        .in("payment_campaign_id", campaignIds),
+      admin
+        .from("payment_campaign_invites")
+        .select("payment_campaign_id, email")
+        .in("payment_campaign_id", campaignIds)
+        .is("accepted_at", null),
+    ]);
+    for (const p of partRes.error ? [] : partRes.data ?? []) {
+      const id = p.payment_campaign_id as string;
+      participantCountByCampaign[id] =
+        (participantCountByCampaign[id] ?? 0) + 1;
+    }
+    for (const m of membersRes.error ? [] : membersRes.data ?? []) {
+      const id = m.payment_campaign_id as string;
+      const email = (m.email as string | null) ?? null;
+      if (email) (coOrgsByCampaign[id] ??= []).push(email);
+    }
+    for (const inv of invitesRes.error ? [] : invitesRes.data ?? []) {
+      const id = inv.payment_campaign_id as string;
+      (pendingByCampaign[id] ??= []).push(`${inv.email as string} (pending)`);
+    }
+  }
+
   const paymentCampaigns = visibleCampaigns.map((c) => {
     const bal = computePaymentCampaignBalance({
       collectedAmounts: collectedBy[c.id] ?? [],
@@ -161,15 +210,22 @@ export default async function OrganizerHubPage() {
       lastPayoutAt: c.last_payout_at,
     });
     const acct = accountById[c.payment_account_id];
+    const coLabels = [
+      ...(coOrgsByCampaign[c.id] ?? []),
+      ...(pendingByCampaign[c.id] ?? []),
+    ];
     return {
       id: c.id,
       title: c.title,
+      activityName: (c.activity_name as string | null | undefined) ?? null,
       status: c.status as PaymentCampaignStatus,
       startDate: c.start_date,
       endDate: c.end_date,
       campaignTotal: bal.campaignTotal,
       netBalance: bal.netBalance,
       lastPayoutAmount: bal.lastPayoutAmount,
+      participantCount: participantCountByCampaign[c.id] ?? 0,
+      coOrganizersLabel: coLabels.length > 0 ? coLabels.join(", ") : "—",
       programName: acct?.program_name ?? "Program",
       organizationName: acct?.organization_name ?? "Organization",
     };
@@ -263,16 +319,19 @@ export default async function OrganizerHubPage() {
                 <tr>
                   <th className="px-2 py-2">Campaign</th>
                   <th className="px-2 py-2">Status</th>
+                  <th className="px-2 py-2">Students</th>
+                  <th className="px-2 py-2">Co-organizers</th>
                   <th className="px-2 py-2">Dates</th>
                   <th className="px-2 py-2">Campaign total</th>
                   <th className="px-2 py-2">Current net</th>
                   <th className="px-2 py-2">Last payout</th>
+                  <th className="px-2 py-2">Records</th>
                 </tr>
               </thead>
               <tbody>
                 {paymentCampaigns.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-2 py-6 text-slate-500">
+                    <td colSpan={9} className="px-2 py-6 text-slate-500">
                       {accountIds.length === 0
                         ? "No payment account yet. Start with New Payment Collection or activate your code."
                         : "No payment campaigns yet. Open New Payment Collection to create one."}
@@ -289,10 +348,19 @@ export default async function OrganizerHubPage() {
                           {c.title}
                         </Link>
                         <p className="mt-0.5 text-xs text-slate-500">
+                          {c.activityName
+                            ? `${c.activityName} · `
+                            : ""}
                           {c.programName} · {c.organizationName}
                         </p>
                       </td>
                       <td className="px-2 py-3 capitalize">{c.status}</td>
+                      <td className="px-2 py-3 tabular-nums">
+                        {c.participantCount}
+                      </td>
+                      <td className="px-2 py-3 text-xs text-slate-600">
+                        {c.coOrganizersLabel}
+                      </td>
                       <td className="px-2 py-3 text-xs text-slate-600">
                         {c.startDate || c.endDate
                           ? `${formatShortUsDate(c.startDate)} → ${formatShortUsDate(c.endDate)}`
@@ -310,6 +378,14 @@ export default async function OrganizerHubPage() {
                         {c.lastPayoutAmount != null
                           ? `$${c.lastPayoutAmount.toFixed(2)}`
                           : "—"}
+                      </td>
+                      <td className="px-2 py-3">
+                        <a
+                          className="text-hh-primary underline"
+                          href={`/api/org/payment-campaign-export?campaignId=${encodeURIComponent(c.id)}`}
+                        >
+                          CSV
+                        </a>
                       </td>
                     </tr>
                   ))

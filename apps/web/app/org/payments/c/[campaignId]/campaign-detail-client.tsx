@@ -22,7 +22,7 @@ import { cancelProgramBill, createProgramBill } from "@/app/actions/program-bill
 import {
   closePaymentCampaign,
   ensurePaymentCampaignHasJoinCode,
-  invitePaymentCampaignCoOrganizer,
+  invitePaymentCampaignCoOrganizers,
   reopenPaymentCampaign,
   requestCampaignPayout,
   setPaymentCampaignLogo,
@@ -42,6 +42,7 @@ type Campaign = {
   id: string;
   title: string;
   description: string | null;
+  activityName: string | null;
   status: PaymentCampaignStatus;
   startDate: string | null;
   endDate: string | null;
@@ -132,13 +133,16 @@ export default function CampaignDetailClient({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState(campaign.title);
+  const [editActivityName, setEditActivityName] = useState(
+    campaign.activityName ?? ""
+  );
   const [editDesc, setEditDesc] = useState(campaign.description ?? "");
   const [editStartDate, setEditStartDate] = useState(campaign.startDate ?? "");
   const [editEndDate, setEditEndDate] = useState(campaign.endDate ?? "");
   const [editPayerCoversEpf, setEditPayerCoversEpf] = useState(
     campaign.payerCoversEpf !== false
   );
-  const [shareEmail, setShareEmail] = useState("");
+  const [shareEmails, setShareEmails] = useState("");
   const [taxOk, setTaxOk] = useState(false);
   const [kind, setKind] = useState<ProgramBillKind>("payment_request");
   const [billTitle, setBillTitle] = useState("");
@@ -159,6 +163,7 @@ export default function CampaignDetailClient({
 
   useEffect(() => {
     setEditTitle(campaign.title);
+    setEditActivityName(campaign.activityName ?? "");
     setEditDesc(campaign.description ?? "");
     setEditStartDate(campaign.startDate ?? "");
     setEditEndDate(campaign.endDate ?? "");
@@ -166,6 +171,7 @@ export default function CampaignDetailClient({
   }, [
     campaign.id,
     campaign.title,
+    campaign.activityName,
     campaign.description,
     campaign.startDate,
     campaign.endDate,
@@ -234,6 +240,11 @@ export default function CampaignDetailClient({
               Payment campaign
             </p>
             <h1 className="text-2xl font-extrabold">{campaign.title}</h1>
+            {campaign.activityName ? (
+              <p className="mt-1 text-base text-white/90">
+                {campaign.activityName}
+              </p>
+            ) : null}
             <p className="mt-1 text-sm text-white/80">
               {teamName} · {schoolName}
             </p>
@@ -272,6 +283,12 @@ export default function CampaignDetailClient({
               ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
+              <a
+                className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
+                href={`/api/org/payment-campaign-export?campaignId=${encodeURIComponent(campaign.id)}`}
+              >
+                Download CSV
+              </a>
               {isAdmin && campaign.netBalance > 0 ? (
                 <Button
                   className="bg-hh-primary text-white"
@@ -923,6 +940,15 @@ export default function CampaignDetailClient({
                 />
               </div>
               <div>
+                <Label>Team / club / activity (optional)</Label>
+                <Input
+                  className="mt-1"
+                  value={editActivityName}
+                  onChange={(e) => setEditActivityName(e.target.value)}
+                  placeholder="Varsity Soccer"
+                />
+              </div>
+              <div>
                 <Label>Description (optional)</Label>
                 <Input
                   className="mt-1"
@@ -967,15 +993,16 @@ export default function CampaignDetailClient({
                 disabled={pending}
                 onClick={() =>
                   run(async () => {
-                    await updatePaymentCampaign({
-                      paymentAccountId,
-                      campaignId: campaign.id,
-                      title: editTitle,
-                      description: editDesc,
-                      startDate: editStartDate || null,
-                      endDate: editEndDate || null,
-                      payerCoversEpf: editPayerCoversEpf,
-                    });
+                      await updatePaymentCampaign({
+                        paymentAccountId,
+                        campaignId: campaign.id,
+                        title: editTitle,
+                        activityName: editActivityName || null,
+                        description: editDesc,
+                        startDate: editStartDate || null,
+                        endDate: editEndDate || null,
+                        payerCoversEpf: editPayerCoversEpf,
+                      });
                     router.refresh();
                     return "Campaign updated.";
                   })
@@ -1102,47 +1129,59 @@ export default function CampaignDetailClient({
                 ))}
               </ul>
             )}
-            <div className="mt-3 flex flex-wrap items-end gap-2">
-              <div className="grow">
-                <Label>Email</Label>
-                <Input
-                  className="mt-1"
-                  type="email"
-                  value={shareEmail}
-                  onChange={(e) => setShareEmail(e.target.value)}
-                  placeholder="coach@school.edu"
+            <div className="mt-3 space-y-2">
+              <div>
+                <Label>Emails</Label>
+                <textarea
+                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
+                  rows={3}
+                  value={shareEmails}
+                  onChange={(e) => setShareEmails(e.target.value)}
+                  placeholder={"coach@school.edu\nteacher@school.edu"}
                 />
+                <p className="mt-1 text-xs text-slate-500">
+                  Invite multiple people at once — commas or new lines.
+                </p>
               </div>
               <Button
                 variant="secondary"
                 disabled={pending}
                 onClick={() =>
                   run(async () => {
-                    const email = shareEmail.trim();
-                    if (!email) {
-                      throw new Error("Enter an email to send the invite.");
+                    const emails = shareEmails
+                      .split(/[\n,;]+/)
+                      .map((e) => e.trim())
+                      .filter(Boolean);
+                    if (emails.length < 1) {
+                      throw new Error("Enter at least one email.");
                     }
-                    const res = await invitePaymentCampaignCoOrganizer({
+                    const res = await invitePaymentCampaignCoOrganizers({
                       paymentAccountId,
                       campaignId: campaign.id,
-                      email,
+                      emails,
                     });
-                    await navigator.clipboard
-                      .writeText(res.inviteUrl)
-                      .catch(() => undefined);
-                    setShareEmail("");
+                    if (res.inviteUrls[0]) {
+                      await navigator.clipboard
+                        .writeText(res.inviteUrls[0])
+                        .catch(() => undefined);
+                    }
+                    setShareEmails("");
                     router.refresh();
+                    const failed =
+                      res.failedEmails.length > 0
+                        ? ` Failed: ${res.failedEmails.join(", ")}.`
+                        : "";
                     if (res.emailSent) {
-                      return `Invite emailed to ${email}. Link also copied.`;
+                      return `Invited ${res.invitedCount} co-organizer(s).${failed}`;
                     }
                     if (res.emailSkipped) {
-                      return `Invite created (email not configured on server). Link copied: ${res.inviteUrl}`;
+                      return `Created ${res.invitedCount} invite(s) (email not configured on server).${failed}`;
                     }
-                    return `Invite created. Link copied: ${res.inviteUrl}`;
+                    return `Created ${res.invitedCount} invite(s).${failed}`;
                   })
                 }
               >
-                Send invite email
+                Send invite emails
               </Button>
             </div>
           </section>

@@ -70,6 +70,7 @@ export default async function OrgPaymentCampaignPage({
     status: string;
     start_date: string | null;
     end_date: string | null;
+    activity_name?: string | null;
     logo_url?: string | null;
     payer_covers_epf?: boolean | null;
     join_code?: string | null;
@@ -80,9 +81,9 @@ export default async function OrgPaymentCampaignPage({
   };
 
   const fullSelect =
-    "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, payment_account_id";
+    "id, title, description, activity_name, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, payment_account_id";
   const midSelect =
-    "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, last_payout_amount, last_payout_at, closed_at, payment_account_id";
+    "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, payment_account_id";
   const baseSelect =
     "id, title, description, status, start_date, end_date, last_payout_amount, last_payout_at, closed_at, payment_account_id";
 
@@ -96,7 +97,12 @@ export default async function OrgPaymentCampaignPage({
       .maybeSingle();
     if (!full.error) {
       campaign = (full.data as CampaignDbRow | null) ?? null;
-    } else if (full.error.message.includes("join_code")) {
+    } else if (
+      full.error.message.includes("activity_name") ||
+      full.error.message.includes("join_code") ||
+      full.error.message.includes("logo_url") ||
+      full.error.message.includes("payer_covers_epf")
+    ) {
       const mid = await admin
         .from("payment_campaigns")
         .select(midSelect)
@@ -105,10 +111,7 @@ export default async function OrgPaymentCampaignPage({
         .maybeSingle();
       if (!mid.error) {
         campaign = (mid.data as CampaignDbRow | null) ?? null;
-      } else if (
-        mid.error.message.includes("logo_url") ||
-        mid.error.message.includes("payer_covers_epf")
-      ) {
+      } else {
         const basic = await admin
           .from("payment_campaigns")
           .select(baseSelect)
@@ -117,21 +120,7 @@ export default async function OrgPaymentCampaignPage({
           .maybeSingle();
         if (basic.error) throw new Error(basic.error.message);
         campaign = (basic.data as CampaignDbRow | null) ?? null;
-      } else {
-        throw new Error(mid.error.message);
       }
-    } else if (
-      full.error.message.includes("logo_url") ||
-      full.error.message.includes("payer_covers_epf")
-    ) {
-      const basic = await admin
-        .from("payment_campaigns")
-        .select(baseSelect)
-        .eq("id", campaignId)
-        .eq("payment_account_id", paymentAccountId)
-        .maybeSingle();
-      if (basic.error) throw new Error(basic.error.message);
-      campaign = (basic.data as CampaignDbRow | null) ?? null;
     } else {
       throw new Error(full.error.message);
     }
@@ -485,6 +474,7 @@ export default async function OrgPaymentCampaignPage({
         id: campaign.id,
         title: campaign.title,
         description: campaign.description,
+        activityName: (campaign.activity_name as string | null | undefined) ?? null,
         status: campaign.status as PaymentCampaignStatus,
         startDate: campaign.start_date,
         endDate: campaign.end_date,

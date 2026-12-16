@@ -105,10 +105,37 @@ async function assertCampaignAccess(
   }
 }
 
+function parseCoOrganizerEmails(
+  emails: string[] | null | undefined,
+  legacySingle: string | null | undefined
+): string[] {
+  const raw = [
+    ...(emails ?? []),
+    ...(legacySingle ? [legacySingle] : []),
+  ];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    for (const part of item.split(/[\s,;]+/)) {
+      const email = part.trim().toLowerCase();
+      if (!email) continue;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new Error(`Enter a valid co-organizer email (${email}).`);
+      }
+      if (seen.has(email)) continue;
+      seen.add(email);
+      out.push(email);
+    }
+  }
+  return out;
+}
+
 export async function createPaymentCampaign(input: {
   paymentAccountId: string;
   title: string;
   description?: string;
+  /** Optional team / club / activity name (separate from campaign title). */
+  activityName?: string | null;
   startDate?: string | null;
   endDate?: string | null;
   /**
@@ -116,7 +143,9 @@ export async function createPaymentCampaign(input: {
    * When false, fee is deducted from the amount due.
    */
   payerCoversEpf?: boolean;
-  /** Optional coach/teacher email to invite as co-organizer on this campaign only. */
+  /** Optional coach/teacher emails to invite as co-organizers on this campaign only. */
+  coOrganizerEmails?: string[] | null;
+  /** @deprecated Prefer coOrganizerEmails */
   coOrganizerEmail?: string | null;
 }) {
   const user = await requireUser();
@@ -126,6 +155,7 @@ export async function createPaymentCampaign(input: {
   }
   const title = input.title.trim();
   if (title.length < 1) throw new Error("Enter a campaign name.");
+  const activityName = input.activityName?.trim() || null;
 
   const startDate = parseOptionalYmd(input.startDate);
   const endDate = parseOptionalYmd(input.endDate);
@@ -133,10 +163,10 @@ export async function createPaymentCampaign(input: {
     throw new Error("End date must be on or after the start date.");
   }
 
-  const coEmail = input.coOrganizerEmail?.trim().toLowerCase() || "";
-  if (coEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(coEmail)) {
-    throw new Error("Enter a valid co-organizer email, or leave it blank.");
-  }
+  const coEmails = parseCoOrganizerEmails(
+    input.coOrganizerEmails,
+    input.coOrganizerEmail
+  );
 
   const payerCoversEpf = input.payerCoversEpf !== false;
 
@@ -148,7 +178,7 @@ export async function createPaymentCampaign(input: {
     joinCode = null;
   }
 
-  const baseInsert = {
+  const baseInsert: Record<string, unknown> = {
     payment_account_id: input.paymentAccountId,
     title,
     description: input.description?.trim() || null,
@@ -158,30 +188,53 @@ export async function createPaymentCampaign(input: {
     status: "open" as const,
     created_by: user.id,
   };
+  if (activityName) baseInsert.activity_name = activityName;
 
   let data: { id: string; join_code: string | null } | null = null;
   let error: { message?: string } | null = null;
 
   {
+    const withJoin = joinCode
+      ? { ...baseInsert, join_code: joinCode }
+      : baseInsert;
     const first = await admin
       .from("payment_campaigns")
-      .insert(joinCode ? { ...baseInsert, join_code: joinCode } : baseInsert)
+      .insert(withJoin)
       .select("id, join_code")
       .single();
     data = first.data;
     error = first.error;
-    if (
-      error?.message?.includes("join_code") &&
-      joinCode &&
-      !first.data
-    ) {
-      const retry = await admin
-        .from("payment_campaigns")
-        .insert(baseInsert)
-        .select("id, join_code")
-        .single();
-      data = retry.data;
-      error = retry.error;
+    if (error && !first.data) {
+      const errMsg = error.message ?? "";
+      const strip: Record<string, unknown> = { ...baseInsert };
+      if (errMsg.includes("join_code")) delete strip.join_code;
+      if (errMsg.includes("activity_name")) delete strip.activity_name;
+      if (errMsg.includes("join_code") || errMsg.includes("activity_name")) {
+        const retry = await admin
+          .from("payment_campaigns")
+          .insert(
+            joinCode && !errMsg.includes("join_code")
+              ? { ...strip, join_code: joinCode }
+              : strip
+          )
+          .select("id, join_code")
+          .single();
+        data = retry.data;
+        error = retry.error;
+        if (
+          error?.message?.includes("activity_name") &&
+          strip.activity_name != null
+        ) {
+          delete strip.activity_name;
+          const retry2 = await admin
+            .from("payment_campaigns")
+            .insert(strip)
+            .select("id, join_code")
+            .single();
+          data = retry2.data;
+          error = retry2.error;
+        }
+      }
     }
   }
 
@@ -189,6 +242,11 @@ export async function createPaymentCampaign(input: {
     if (error?.message?.includes("payer_covers_epf")) {
       throw new Error(
         "Campaign fee setting column is missing. Run the payment campaign EPF migration in Supabase."
+      );
+    }
+    if (error?.message?.includes("activity_name")) {
+      throw new Error(
+        "Team/club/activity column is missing. Run the payment campaign activity name migration in Supabase."
       );
     }
     throw new Error(error?.message ?? "Could not create campaign.");
@@ -199,43 +257,57 @@ export async function createPaymentCampaign(input: {
   let emailSent = false;
   let emailError: string | null = null;
   let emailSkipped = false;
-  if (coEmail) {
-    const { data: invite, error: invErr } = await admin
-      .from("payment_campaign_invites")
-      .insert({
-        payment_campaign_id: data.id,
-        payment_account_id: input.paymentAccountId,
-        email: coEmail,
-        invited_by: user.id,
-      })
-      .select("token")
-      .single();
-    if (invErr || !invite) {
-      throw new Error(
-        invErr?.message ??
-          "Campaign created, but co-organizer invite failed. Invite them from the campaign."
-      );
-    }
-    inviteToken = invite.token as string;
+  let invitesSent = 0;
+  if (coEmails.length > 0) {
     const { data: account } = await admin
       .from("payment_accounts")
       .select("organization_name, program_name")
       .eq("id", input.paymentAccountId)
       .maybeSingle();
-    const sent = await sendCampaignCoOrganizerInviteEmail({
-      token: inviteToken,
-      inviteeEmail: coEmail,
-      campaignTitle: title,
-      organizationName:
-        (account?.organization_name as string | undefined) || "Your organization",
-      programName: (account?.program_name as string | null | undefined) ?? null,
-      invitedByEmail: user.email ?? null,
-    });
-    inviteUrl = sent.inviteUrl;
-    emailSent = sent.emailResult.ok;
-    emailSkipped =
-      !sent.emailResult.ok && Boolean(sent.emailResult.skipped);
-    emailError = sent.emailResult.ok ? null : sent.emailResult.error;
+    const orgName =
+      (account?.organization_name as string | undefined) || "Your organization";
+    const programName =
+      (account?.program_name as string | null | undefined) ?? null;
+    const inviteErrors: string[] = [];
+    for (const coEmail of coEmails) {
+      const { data: invite, error: invErr } = await admin
+        .from("payment_campaign_invites")
+        .insert({
+          payment_campaign_id: data.id,
+          payment_account_id: input.paymentAccountId,
+          email: coEmail,
+          invited_by: user.id,
+        })
+        .select("token")
+        .single();
+      if (invErr || !invite) {
+        inviteErrors.push(coEmail);
+        continue;
+      }
+      inviteToken = invite.token as string;
+      const sent = await sendCampaignCoOrganizerInviteEmail({
+        token: inviteToken,
+        inviteeEmail: coEmail,
+        campaignTitle: title,
+        organizationName: orgName,
+        programName,
+        invitedByEmail: user.email ?? null,
+      });
+      inviteUrl = sent.inviteUrl;
+      if (sent.emailResult.ok) {
+        invitesSent += 1;
+        emailSent = true;
+      } else if (sent.emailResult.skipped) {
+        emailSkipped = true;
+      } else {
+        emailError = sent.emailResult.error;
+      }
+    }
+    if (inviteErrors.length === coEmails.length) {
+      throw new Error(
+        "Campaign created, but co-organizer invites failed. Invite them from the campaign."
+      );
+    }
   }
 
   // Client refreshes after create to avoid nested revalidate digests.
@@ -246,6 +318,8 @@ export async function createPaymentCampaign(input: {
     emailSent,
     emailError,
     emailSkipped,
+    invitesSent,
+    inviteCount: coEmails.length,
   };
 }
 
@@ -255,6 +329,7 @@ export async function updatePaymentCampaign(input: {
   campaignId: string;
   title: string;
   description?: string | null;
+  activityName?: string | null;
   startDate?: string | null;
   endDate?: string | null;
   payerCoversEpf?: boolean;
@@ -280,6 +355,9 @@ export async function updatePaymentCampaign(input: {
     start_date: startDate,
     end_date: endDate,
   };
+  if (input.activityName !== undefined) {
+    patch.activity_name = input.activityName?.trim() || null;
+  }
   if (typeof input.payerCoversEpf === "boolean") {
     patch.payer_covers_epf = input.payerCoversEpf;
   }
@@ -292,6 +370,11 @@ export async function updatePaymentCampaign(input: {
     if (error.message.includes("payer_covers_epf")) {
       throw new Error(
         "Campaign fee setting column is missing. Run the payment campaign EPF migration in Supabase."
+      );
+    }
+    if (error.message.includes("activity_name")) {
+      throw new Error(
+        "Team/club/activity column is missing. Run the payment campaign activity name migration in Supabase."
       );
     }
     throw new Error(error.message);
@@ -344,21 +427,39 @@ export async function setPaymentCampaignLogo(input: {
   // Client refreshes after logo save.
 }
 
-/** Invite a co-organizer to an existing payment campaign (account admin only). */
+/** Invite one or more co-organizers to an existing payment campaign (account admin only). */
 export async function invitePaymentCampaignCoOrganizer(input: {
   paymentAccountId: string;
   campaignId: string;
   email: string;
+}) {
+  const res = await invitePaymentCampaignCoOrganizers({
+    paymentAccountId: input.paymentAccountId,
+    campaignId: input.campaignId,
+    emails: [input.email],
+  });
+  return {
+    token: res.tokens[0] ?? null,
+    inviteUrl: res.inviteUrls[0] ?? null,
+    emailSent: res.emailSent,
+    emailSkipped: res.emailSkipped,
+    emailError: res.emailError,
+  };
+}
+
+export async function invitePaymentCampaignCoOrganizers(input: {
+  paymentAccountId: string;
+  campaignId: string;
+  emails: string[];
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
   if (membership.role !== "owner") {
     throw new Error("Only the account admin can invite campaign co-organizers.");
   }
-  const email = input.email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new Error("Enter a valid email.");
-  }
+  const emails = parseCoOrganizerEmails(input.emails, null);
+  if (emails.length < 1) throw new Error("Enter at least one email.");
+
   const admin = createAdminClient();
   const { data: campaign } = await admin
     .from("payment_campaigns")
@@ -374,43 +475,66 @@ export async function invitePaymentCampaignCoOrganizer(input: {
     .eq("id", input.paymentAccountId)
     .maybeSingle();
 
-  const { data: invite, error } = await admin
-    .from("payment_campaign_invites")
-    .insert({
-      payment_campaign_id: input.campaignId,
-      payment_account_id: input.paymentAccountId,
-      email,
-      invited_by: user.id,
-    })
-    .select("token")
-    .single();
-  if (error || !invite) throw new Error(error?.message ?? "Could not invite.");
+  const orgName =
+    (account?.organization_name as string | undefined) || "Your organization";
+  const programName =
+    (account?.program_name as string | null | undefined) ?? null;
 
-  const token = invite.token as string;
-  const sent = await sendCampaignCoOrganizerInviteEmail({
-    token,
-    inviteeEmail: email,
-    campaignTitle: (campaign.title as string) || "Payment campaign",
-    organizationName:
-      (account?.organization_name as string | undefined) || "Your organization",
-    programName: (account?.program_name as string | null | undefined) ?? null,
-    invitedByEmail: user.email ?? null,
-  });
+  const tokens: string[] = [];
+  const inviteUrls: string[] = [];
+  let emailSent = false;
+  let emailSkipped = false;
+  let emailError: string | null = null;
+  const failed: string[] = [];
 
-  if (!sent.emailResult.ok && !sent.emailResult.skipped) {
+  for (const email of emails) {
+    const { data: invite, error } = await admin
+      .from("payment_campaign_invites")
+      .insert({
+        payment_campaign_id: input.campaignId,
+        payment_account_id: input.paymentAccountId,
+        email,
+        invited_by: user.id,
+      })
+      .select("token")
+      .single();
+    if (error || !invite) {
+      failed.push(email);
+      continue;
+    }
+    const token = invite.token as string;
+    tokens.push(token);
+    const sent = await sendCampaignCoOrganizerInviteEmail({
+      token,
+      inviteeEmail: email,
+      campaignTitle: (campaign.title as string) || "Payment campaign",
+      organizationName: orgName,
+      programName,
+      invitedByEmail: user.email ?? null,
+    });
+    inviteUrls.push(sent.inviteUrl);
+    if (sent.emailResult.ok) emailSent = true;
+    else if (sent.emailResult.skipped) emailSkipped = true;
+    else emailError = sent.emailResult.error;
+  }
+
+  if (tokens.length < 1) {
     throw new Error(
-      `Invite was created, but the email could not be sent: ${sent.emailResult.error}. Share this link instead: ${sent.inviteUrl}`
+      failed.length
+        ? `Could not invite: ${failed.join(", ")}`
+        : "Could not invite."
     );
   }
 
   // Client refreshes after invite to avoid nested revalidate digests.
   return {
-    token,
-    inviteUrl: sent.inviteUrl,
-    emailSent: sent.emailResult.ok,
-    emailSkipped:
-      !sent.emailResult.ok && Boolean(sent.emailResult.skipped),
-    emailError: sent.emailResult.ok ? null : sent.emailResult.error,
+    tokens,
+    inviteUrls,
+    invitedCount: tokens.length,
+    failedEmails: failed,
+    emailSent,
+    emailSkipped,
+    emailError,
   };
 }
 

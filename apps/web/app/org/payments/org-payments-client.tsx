@@ -28,6 +28,7 @@ type CampaignRow = {
   id: string;
   title: string;
   description: string | null;
+  activityName: string | null;
   status: PaymentCampaignStatus;
   startDate: string | null;
   endDate: string | null;
@@ -37,6 +38,7 @@ type CampaignRow = {
   lastPayoutAt: string | null;
   closedAt: string | null;
   joinCode: string | null;
+  participantCount: number;
   coOrganizers: { email: string | null }[];
   pendingInvites: { email: string }[];
   latestPayLinkToken: string | null;
@@ -46,7 +48,6 @@ export default function OrgPaymentsClient({
   paymentAccountId,
   schoolName,
   teamName,
-  appBase,
   brand,
   role,
   campaigns,
@@ -55,7 +56,7 @@ export default function OrgPaymentsClient({
   paymentAccountId: string;
   schoolName: string;
   teamName: string;
-  appBase: string;
+  appBase?: string;
   brand: string;
   role: PaymentAccountMemberRole;
   campaigns: CampaignRow[];
@@ -72,16 +73,13 @@ export default function OrgPaymentsClient({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState("");
+  const [newActivityName, setNewActivityName] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newStartDate, setNewStartDate] = useState("");
   const [newEndDate, setNewEndDate] = useState("");
-  const [newCoEmail, setNewCoEmail] = useState("");
+  const [newCoEmails, setNewCoEmails] = useState("");
   const [newPayerCoversEpf, setNewPayerCoversEpf] = useState(true);
   const [payoutFor, setPayoutFor] = useState<CampaignRow | null>(null);
-
-  function payUrl(token: string) {
-    return `${appBase}/pay/${encodeURIComponent(token)}`;
-  }
 
   function campaignHref(id: string) {
     return `/org/payments/c/${encodeURIComponent(id)}`;
@@ -102,12 +100,6 @@ export default function OrgPaymentsClient({
         );
       }
     });
-  }
-
-  async function copyPayLink(token: string) {
-    const url = payUrl(token);
-    await navigator.clipboard.writeText(url).catch(() => undefined);
-    return `Pay link copied: ${url}`;
   }
 
   return (
@@ -200,19 +192,20 @@ export default function OrgPaymentsClient({
                 <tr>
                   <th className="px-2 py-2">Campaign</th>
                   <th className="px-2 py-2">Status</th>
-                  <th className="px-2 py-2">Dates</th>
+                  <th className="px-2 py-2">Students</th>
                   <th className="px-2 py-2">Co-organizers</th>
-                  <th className="px-2 py-2">Pay link</th>
+                  <th className="px-2 py-2">Dates</th>
                   <th className="px-2 py-2">Campaign total</th>
                   <th className="px-2 py-2">Current net</th>
                   <th className="px-2 py-2">Last payout</th>
+                  <th className="px-2 py-2">Records</th>
                   <th className="px-2 py-2" />
                 </tr>
               </thead>
               <tbody>
                 {campaigns.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-2 py-6 text-slate-500">
+                    <td colSpan={10} className="px-2 py-6 text-slate-500">
                       {isAdmin
                         ? "No campaigns yet. Create one below."
                         : "No campaigns have been shared with you yet."}
@@ -233,65 +226,23 @@ export default function OrgPaymentsClient({
                           >
                             {c.title}
                           </Link>
+                          {c.activityName ? (
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              {c.activityName}
+                            </p>
+                          ) : null}
                         </td>
                         <td className="px-2 py-2 capitalize">{c.status}</td>
+                        <td className="px-2 py-2 tabular-nums">
+                          {c.participantCount}
+                        </td>
+                        <td className="px-2 py-2 text-xs text-slate-600">
+                          {coLabels.length > 0 ? coLabels.join(", ") : "—"}
+                        </td>
                         <td className="px-2 py-2 text-xs text-slate-600">
                           {c.startDate || c.endDate
                             ? `${formatShortUsDate(c.startDate)} → ${formatShortUsDate(c.endDate)}`
                             : "—"}
-                        </td>
-                        <td className="px-2 py-2 text-xs text-slate-600">
-                          {isAdmin ? (
-                            <span>
-                              Account admin
-                              {coLabels.length > 0
-                                ? `; ${coLabels.join(", ")}`
-                                : ""}
-                            </span>
-                          ) : coLabels.length > 0 ? (
-                            coLabels.join(", ")
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td className="px-2 py-2">
-                          {c.status === "open" ? (
-                            <div className="flex flex-wrap gap-2">
-                              {c.latestPayLinkToken ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="text-hh-primary underline"
-                                    disabled={pending}
-                                    onClick={() =>
-                                      run(() =>
-                                        copyPayLink(c.latestPayLinkToken!)
-                                      )
-                                    }
-                                  >
-                                    Copy
-                                  </button>
-                                  <a
-                                    className="text-hh-primary underline"
-                                    href={payUrl(c.latestPayLinkToken)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                  >
-                                    Open
-                                  </a>
-                                </>
-                              ) : (
-                                <Link
-                                  href={campaignHref(c.id)}
-                                  className="text-hh-primary underline"
-                                >
-                                  Open
-                                </Link>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-slate-400">—</span>
-                          )}
                         </td>
                         <td className="px-2 py-2 tabular-nums">
                           ${c.campaignTotal.toFixed(2)}
@@ -305,6 +256,14 @@ export default function OrgPaymentsClient({
                           {c.lastPayoutAmount != null
                             ? `$${c.lastPayoutAmount.toFixed(2)}`
                             : "—"}
+                        </td>
+                        <td className="px-2 py-2">
+                          <a
+                            className="text-hh-primary underline"
+                            href={`/api/org/payment-campaign-export?campaignId=${encodeURIComponent(c.id)}`}
+                          >
+                            CSV
+                          </a>
                         </td>
                         <td className="px-2 py-2">
                           <div className="flex flex-wrap gap-2">
@@ -369,11 +328,11 @@ export default function OrgPaymentsClient({
           <section className="rounded-xl border bg-white p-5">
             <h2 className="font-semibold text-hh-dark">Create a Campaign</h2>
             <p className="mt-1 text-sm text-slate-600">
-              One per purpose (field trip, dues, banquet). Built for multiple
-              students/payees. Optionally invite a coach as co-organizer for this
-              campaign only.
+              One per purpose (field trip, uniforms, banquet meals). Built for
+              multiple students/payees. Invite coaches or teachers as
+              co-organizers for this campaign only.
             </p>
-            <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]">
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
               <div>
                 <Label>Campaign name</Label>
                 <Input
@@ -383,47 +342,15 @@ export default function OrgPaymentsClient({
                   placeholder="Spring field trip"
                 />
               </div>
-              <Button
-                className="sm:mt-6"
-                disabled={pending}
-                onClick={() =>
-                  run(async () => {
-                    const res = await createPaymentCampaign({
-                      paymentAccountId,
-                      title: newTitle,
-                      description: newDesc,
-                      startDate: newStartDate || null,
-                      endDate: newEndDate || null,
-                      payerCoversEpf: newPayerCoversEpf,
-                      coOrganizerEmail: newCoEmail || null,
-                    });
-                    setNewTitle("");
-                    setNewDesc("");
-                    setNewStartDate("");
-                    setNewEndDate("");
-                    setNewCoEmail("");
-                    setNewPayerCoversEpf(true);
-                    if (res.inviteUrl) {
-                      await navigator.clipboard
-                        .writeText(res.inviteUrl)
-                        .catch(() => undefined);
-                    }
-                    router.push(campaignHref(res.id));
-                    if (res.inviteUrl) {
-                      if (res.emailSent) {
-                        return "Campaign created. Co-organizer invite emailed.";
-                      }
-                      if (res.emailSkipped) {
-                        return `Campaign created. Invite email not configured — link copied.`;
-                      }
-                      return `Campaign created. Invite link copied.`;
-                    }
-                    return "Campaign created.";
-                  })
-                }
-              >
-                Create campaign
-              </Button>
+              <div>
+                <Label>Team / club / activity (optional)</Label>
+                <Input
+                  className="mt-1"
+                  value={newActivityName}
+                  onChange={(e) => setNewActivityName(e.target.value)}
+                  placeholder="Varsity Soccer"
+                />
+              </div>
             </div>
             <div className="mt-2">
               <Label>Description (optional)</Label>
@@ -460,14 +387,18 @@ export default function OrgPaymentsClient({
               </div>
             </div>
             <div className="mt-3">
-              <Label>Co-organizer email (optional)</Label>
-              <Input
-                className="mt-1"
-                type="email"
-                value={newCoEmail}
-                onChange={(e) => setNewCoEmail(e.target.value)}
-                placeholder="coach@school.edu"
+              <Label>Co-organizer emails (optional)</Label>
+              <textarea
+                className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
+                rows={3}
+                value={newCoEmails}
+                onChange={(e) => setNewCoEmails(e.target.value)}
+                placeholder={"coach@school.edu\nteacher@school.edu"}
               />
+              <p className="mt-1 text-xs text-slate-500">
+                One or more emails, separated by commas or new lines. Each gets
+                access to this campaign only.
+              </p>
             </div>
             <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
               <Checkbox
@@ -481,6 +412,46 @@ export default function OrgPaymentsClient({
                 recommended default).
               </span>
             </label>
+            <Button
+              className="mt-4"
+              disabled={pending}
+              onClick={() =>
+                run(async () => {
+                  const res = await createPaymentCampaign({
+                    paymentAccountId,
+                    title: newTitle,
+                    activityName: newActivityName || null,
+                    description: newDesc,
+                    startDate: newStartDate || null,
+                    endDate: newEndDate || null,
+                    payerCoversEpf: newPayerCoversEpf,
+                    coOrganizerEmails: newCoEmails
+                      ? newCoEmails.split(/[\n,;]+/)
+                      : [],
+                  });
+                  setNewTitle("");
+                  setNewActivityName("");
+                  setNewDesc("");
+                  setNewStartDate("");
+                  setNewEndDate("");
+                  setNewCoEmails("");
+                  setNewPayerCoversEpf(true);
+                  router.push(campaignHref(res.id));
+                  if (res.inviteCount && res.inviteCount > 0) {
+                    if (res.emailSent) {
+                      return `Campaign created. Invited ${res.invitesSent ?? res.inviteCount} co-organizer(s).`;
+                    }
+                    if (res.emailSkipped) {
+                      return "Campaign created. Co-organizer invites created (email not configured on server).";
+                    }
+                    return "Campaign created. Co-organizer invites created.";
+                  }
+                  return "Campaign created.";
+                })
+              }
+            >
+              Create campaign
+            </Button>
           </section>
         ) : null}
 
