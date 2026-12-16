@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -60,9 +67,31 @@ export default function OrganizerDashboardClient({
   fundraiserRows: FundraiserRow[];
 }) {
   const router = useRouter();
+  const menuId = useId();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [pending, start] = useTransition();
   const [logoErr, setLogoErr] = useState<string | null>(null);
   const [logoMsg, setLogoMsg] = useState<string | null>(null);
+
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointerDown(e: MouseEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) closeMenu();
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") closeMenu();
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen, closeMenu]);
 
   function runLogo(fn: () => Promise<string>) {
     setLogoErr(null);
@@ -82,12 +111,55 @@ export default function OrganizerDashboardClient({
     });
   }
 
+  async function signOut() {
+    closeMenu();
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.replace("/");
+    router.refresh();
+  }
+
+  function uploadLogoFile(file: File | null) {
+    if (!file || !paymentAccountId) return;
+    runLogo(async () => {
+      if (!file.type.startsWith("image/")) {
+        throw new Error("Choose a PNG, JPG, or WebP image.");
+      }
+      if (file.size > MAX_LOGO_BYTES) {
+        throw new Error(`Logo must be ${MAX_LOGO_MB} MB or smaller.`);
+      }
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Not signed in.");
+      const safeName = file.name.replace(/[^\w.-]/g, "");
+      const path = `${user.id}/payment-accounts/${paymentAccountId}-${Date.now()}-${safeName}`;
+      const { error: upErr } = await supabase.storage
+        .from("logos")
+        .upload(path, file, {
+          upsert: false,
+          contentType: file.type || undefined,
+        });
+      if (upErr) throw new Error(upErr.message);
+      const { data: pub } = supabase.storage.from("logos").getPublicUrl(path);
+      await setPaymentAccountOrganizationLogo({
+        paymentAccountId,
+        logoUrl: pub.publicUrl,
+      });
+      return "School logo updated.";
+    });
+  }
+
   const schoolInitials = schoolName
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
+
+  const menuItemClass =
+    "block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
     <div className="min-h-screen bg-[#f4f3f0] text-slate-900">
@@ -118,77 +190,146 @@ export default function OrganizerDashboardClient({
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {canEditLogo && paymentAccountId ? (
-              <label className="cursor-pointer text-sm text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-900">
-                {logoUrl ? "Change school logo" : "Upload school logo"}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  className="sr-only"
-                  disabled={pending}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0] ?? null;
-                    e.target.value = "";
-                    if (!file) return;
-                    runLogo(async () => {
-                      if (!file.type.startsWith("image/")) {
-                        throw new Error("Choose a PNG, JPG, or WebP image.");
-                      }
-                      if (file.size > MAX_LOGO_BYTES) {
-                        throw new Error(
-                          `Logo must be ${MAX_LOGO_MB} MB or smaller.`
-                        );
-                      }
-                      const supabase = createClient();
-                      const {
-                        data: { user },
-                      } = await supabase.auth.getUser();
-                      if (!user) throw new Error("Not signed in.");
-                      const safeName = file.name.replace(/[^\w.-]/g, "");
-                      const path = `${user.id}/payment-accounts/${paymentAccountId}-${Date.now()}-${safeName}`;
-                      const { error: upErr } = await supabase.storage
-                        .from("logos")
-                        .upload(path, file, {
-                          upsert: false,
-                          contentType: file.type || undefined,
-                        });
-                      if (upErr) throw new Error(upErr.message);
-                      const { data: pub } = supabase.storage
-                        .from("logos")
-                        .getPublicUrl(path);
-                      await setPaymentAccountOrganizationLogo({
-                        paymentAccountId,
-                        logoUrl: pub.publicUrl,
-                      });
-                      return "School logo updated.";
-                    });
-                  }}
-                />
-              </label>
-            ) : null}
-            {canEditLogo && paymentAccountId && logoUrl ? (
-              <button
-                type="button"
-                className="text-sm text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-slate-800"
-                disabled={pending}
-                onClick={() =>
-                  runLogo(async () => {
-                    await setPaymentAccountOrganizationLogo({
-                      paymentAccountId,
-                      logoUrl: null,
-                    });
-                    return "School logo removed.";
-                  })
-                }
+
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-controls={menuId}
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              Account
+              <span className="text-slate-400" aria-hidden>
+                ▾
+              </span>
+            </button>
+            {menuOpen ? (
+              <div
+                id={menuId}
+                role="menu"
+                className="absolute right-0 z-20 mt-2 w-64 border border-slate-200 bg-white py-1 shadow-sm"
               >
-                Remove
-              </button>
+                <p className="border-b border-slate-100 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                  School &amp; account
+                </p>
+                {canEditLogo && paymentAccountId ? (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={menuItemClass}
+                      disabled={pending}
+                      onClick={() => {
+                        logoInputRef.current?.click();
+                      }}
+                    >
+                      {logoUrl ? "Change school logo" : "Upload school logo"}
+                    </button>
+                    {logoUrl ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={menuItemClass}
+                        disabled={pending}
+                        onClick={() => {
+                          closeMenu();
+                          runLogo(async () => {
+                            await setPaymentAccountOrganizationLogo({
+                              paymentAccountId,
+                              logoUrl: null,
+                            });
+                            return "School logo removed.";
+                          });
+                        }}
+                      >
+                        Remove school logo
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
+                {ownsPaymentAccount ? (
+                  <Link
+                    href="/org/payments"
+                    role="menuitem"
+                    className={menuItemClass}
+                    onClick={closeMenu}
+                  >
+                    Manage payment account
+                  </Link>
+                ) : (
+                  <Link
+                    href="/org/activate"
+                    role="menuitem"
+                    className={menuItemClass}
+                    onClick={closeMenu}
+                  >
+                    Activate payment-collection code
+                  </Link>
+                )}
+                {!ownsPaymentAccount ? (
+                  <Link
+                    href="/request-payments"
+                    role="menuitem"
+                    className={menuItemClass}
+                    onClick={closeMenu}
+                  >
+                    Request payment collection
+                  </Link>
+                ) : null}
+                <p className="mt-1 border-y border-slate-100 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                  Fundraising
+                </p>
+                <Link
+                  href="/request-fundraiser"
+                  role="menuitem"
+                  className={menuItemClass}
+                  onClick={closeMenu}
+                >
+                  Request a fundraiser
+                </Link>
+                <Link
+                  href="/coach/dashboard"
+                  role="menuitem"
+                  className={menuItemClass}
+                  onClick={closeMenu}
+                >
+                  Fundraiser dashboard
+                </Link>
+                <div className="mt-1 border-t border-slate-100 pt-1">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuItemClass}
+                    onClick={() => void signOut()}
+                  >
+                    Sign out
+                  </button>
+                </div>
+              </div>
             ) : null}
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="sr-only"
+              tabIndex={-1}
+              disabled={pending}
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                e.target.value = "";
+                closeMenu();
+                uploadLogoFile(file);
+              }}
+            />
           </div>
         </div>
         {logoErr ? (
-          <p className="mx-auto max-w-7xl px-6 pb-3 text-sm text-red-700" role="alert">
+          <p
+            className="mx-auto max-w-7xl px-6 pb-3 text-sm text-red-700"
+            role="alert"
+          >
             {logoErr}
           </p>
         ) : null}
@@ -214,17 +355,6 @@ export default function OrganizerDashboardClient({
               New payment collection
             </Link>
           </div>
-          <p className="mb-3 text-xs text-slate-500">
-            {ownsPaymentAccount ? (
-              <Link href="/org/payments" className="underline hover:text-slate-800">
-                Manage payment account
-              </Link>
-            ) : (
-              <Link href="/org/activate" className="underline hover:text-slate-800">
-                Activate a payment-collection code
-              </Link>
-            )}
-          </p>
 
           <div className="overflow-x-auto border border-slate-200 bg-white">
             <table className="w-full min-w-[920px] text-left text-sm">
@@ -247,7 +377,7 @@ export default function OrganizerDashboardClient({
                     <td colSpan={9} className="px-4 py-8 text-slate-500">
                       {ownsPaymentAccount
                         ? "No payment campaigns yet. Create one to get started."
-                        : "No payment account yet. Request payment collection or activate your code."}
+                        : "No payment account yet. Use Account to activate a code or request payment collection."}
                     </td>
                   </tr>
                 ) : (
@@ -329,24 +459,6 @@ export default function OrganizerDashboardClient({
               New fundraiser
             </Link>
           </div>
-          <p className="mb-3 text-xs text-slate-500">
-            <Link
-              href="/request-fundraiser"
-              className="underline hover:text-slate-800"
-            >
-              Request a fundraiser
-            </Link>
-            {ownsPaymentAccount
-              ? " (school details prefill from your payment account)"
-              : ""}
-            {" · "}
-            <Link
-              href="/coach/dashboard"
-              className="underline hover:text-slate-800"
-            >
-              Fundraiser dashboard
-            </Link>
-          </p>
 
           <div className="overflow-x-auto border border-slate-200 bg-white">
             <table className="w-full min-w-[640px] text-left text-sm">
@@ -363,7 +475,7 @@ export default function OrganizerDashboardClient({
                   <tr>
                     <td colSpan={4} className="px-4 py-8 text-slate-500">
                       No fundraisers yet. Use New fundraiser with your approved
-                      code, or submit a request.
+                      HH code, or Request a fundraiser from Account.
                     </td>
                   </tr>
                 ) : (
