@@ -68,7 +68,7 @@ export default function RegisterOrganizationPage() {
           School organization account
         </p>
         <h1 className="mt-2 text-3xl font-extrabold text-hh-dark">
-          Register my organization
+          Register My Organization
         </h1>
         <p className="mt-2 text-slate-600">
           Create a Main Organizer account for your school or organization.
@@ -94,14 +94,14 @@ export default function RegisterOrganizationPage() {
         <p className="mt-3 text-sm text-slate-600">
           Only need one product right now?{" "}
           <Link href="/request-payments" className="text-hh-primary underline">
-            Collect payments
+            Collect Payments
           </Link>
           {" · "}
           <Link
             href="/request-fundraiser"
             className="text-hh-primary underline"
           >
-            Request a fundraiser
+            Request a Fundraiser
           </Link>
         </p>
 
@@ -254,7 +254,7 @@ export default function RegisterOrganizationPage() {
             >
               {loading
                 ? "Submitting…"
-                : `Register organization — ${BRAND.name}`}
+                : `Register Organization — ${BRAND.name}`}
             </Button>
           </form>
         )}

@@ -70,19 +70,19 @@ export default function HomePage() {
                 href="/register-organization"
                 className="inline-flex items-center bg-hh-primary px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
               >
-                Register my organization
+                Register My Organization
               </Link>
               <Link
                 href="/request-payments"
                 className="inline-flex items-center border border-white/55 bg-transparent px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
               >
-                Collect payments
+                Collect Payments
               </Link>
               <Link
                 href="/request-fundraiser"
                 className="inline-flex items-center border border-white/55 bg-transparent px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
               >
-                Request fundraiser
+                Request Fundraiser
               </Link>
             </div>
           </div>
@@ -249,19 +249,19 @@ export default function HomePage() {
                 href="/register-organization"
                 className="inline-flex w-fit items-center bg-hh-primary px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
               >
-                Register my organization
+                Register My Organization
               </Link>
               <Link
                 href="/request-payments"
                 className="inline-flex w-fit items-center border border-white/55 bg-transparent px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
               >
-                Collect payments
+                Collect Payments
               </Link>
               <Link
                 href="/request-fundraiser"
                 className="inline-flex w-fit items-center border border-white/55 bg-transparent px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
               >
-                Request fundraiser
+                Request Fundraiser
               </Link>
             </div>
           </div>

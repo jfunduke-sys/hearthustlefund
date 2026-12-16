@@ -40,7 +40,7 @@ export default function ActivatePaymentAccountClient() {
         className="w-full max-w-md space-y-4 rounded-2xl border bg-white p-6"
       >
         <h1 className="text-xl font-bold text-hh-dark">
-          Activate payment collection
+          Activate Payment Collection
         </h1>
         <p className="text-sm text-slate-600">
           Prefer Organizer portal → <strong>Start with my code</strong> and
@@ -71,7 +71,7 @@ export default function ActivatePaymentAccountClient() {
             href="/coach/login?next=/org/activate"
             className="text-hh-primary underline"
           >
-            Organizer login — Start with my code
+            Organizer Login — Start With My Code
           </Link>
         </p>
       </form>

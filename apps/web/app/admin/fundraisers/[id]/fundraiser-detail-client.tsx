@@ -88,7 +88,7 @@ export function FundraiserDetailClient({
         ) : null}
         <Button variant="outline" asChild>
           <Link href="/coach/login" target="_blank" rel="noreferrer">
-            Organizer login (opens new tab)
+            Organizer Login (Opens New Tab)
           </Link>
         </Button>
         <Button variant="outline" asChild>

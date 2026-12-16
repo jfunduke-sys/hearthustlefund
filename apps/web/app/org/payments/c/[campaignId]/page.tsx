@@ -44,7 +44,7 @@ export default async function OrgPaymentCampaignPage({
         </p>
         <p className="mt-4">
           <Link href="/org/payments" className="text-hh-primary underline">
-            Back to payments
+            Back to Payments
           </Link>
         </p>
       </div>

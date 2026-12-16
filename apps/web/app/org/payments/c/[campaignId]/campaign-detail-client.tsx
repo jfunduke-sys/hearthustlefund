@@ -295,7 +295,7 @@ export default function CampaignDetailClient({
                   disabled={pending}
                   onClick={() => setPayoutOpen(true)}
                 >
-                  Get payout
+                  Get Payout
                 </Button>
               ) : null}
               {isAdmin && campaign.status === "open" ? (
@@ -706,7 +706,7 @@ export default function CampaignDetailClient({
                     disabled={pending}
                     onClick={() => resetPayLinkForm()}
                   >
-                    Create another pay link
+                    Create Another Pay Link
                   </Button>
                 </div>
               ) : (
@@ -828,7 +828,7 @@ export default function CampaignDetailClient({
                       })
                     }
                   >
-                    Create pay link
+                    Create Pay Link
                   </Button>
                 </>
               )}
@@ -1008,7 +1008,7 @@ export default function CampaignDetailClient({
                   })
                 }
               >
-                Save changes
+                Save Changes
               </Button>
             </div>
           </section>
@@ -1195,7 +1195,7 @@ export default function CampaignDetailClient({
         open={payoutOpen}
         onOpenChange={setPayoutOpen}
         grossAmount={campaign.netBalance}
-        title={`Get payout · ${campaign.title}`}
+        title={`Get Payout · ${campaign.title}`}
         connectReady={connect.payoutsEnabled}
         pending={pending}
         onSetupConnect={() =>

@@ -191,13 +191,13 @@ export default function HowItWorksPage() {
               href="/request-fundraiser"
               className="inline-flex items-center bg-hh-primary px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
             >
-              Request a fundraiser
+              Request a Fundraiser
             </Link>
             <Link
               href="/coach/login"
               className="inline-flex items-center border border-hh-dark px-6 py-3 text-sm font-medium tracking-[0.04em] text-hh-dark hover:bg-hh-dark hover:text-white"
             >
-              Organizer login
+              Organizer Login
             </Link>
           </div>
         </section>

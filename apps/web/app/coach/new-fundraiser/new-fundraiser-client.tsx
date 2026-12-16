@@ -342,7 +342,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
         </Link>
         <Card className="mt-6 border-hh-dark/10">
           <CardHeader>
-            <CardTitle className="text-hh-dark">New fundraiser</CardTitle>
+            <CardTitle className="text-hh-dark">New Fundraiser</CardTitle>
             <CardDescription>{BRAND.name}</CardDescription>
           </CardHeader>
           <CardContent>
@@ -385,7 +385,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                   to participate in this fundraising campaign.
                 </p>
                 <Button variant="outline" asChild>
-                  <Link href="/coach/dashboard">Back to dashboard</Link>
+                  <Link href="/coach/dashboard">Back to Dashboard</Link>
                 </Button>
               </div>
             ) : resolvingPending ? (

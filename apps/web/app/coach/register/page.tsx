@@ -63,7 +63,7 @@ export default function CoachRegisterPage() {
           <div className="mb-4 rounded-lg border border-hh-primary/20 bg-hh-primary/5 px-3 py-2 text-sm text-slate-700">
             <strong className="text-hh-dark">Have a fundraiser code?</strong> Use{" "}
             <Link href="/coach/login" className="font-medium text-hh-primary underline">
-              Organizer login
+              Organizer Login
             </Link>{" "}
             → <strong>Start with my code</strong> so you can enter your email,
             code, and password in one flow—then build your campaign.

@@ -122,7 +122,7 @@ export default function OrgPaymentsClient({
             href="/organizer"
             className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
           >
-            ← Organizer home
+            ← Organizer Home
           </Link>
         </div>
       </header>
@@ -274,7 +274,7 @@ export default function OrgPaymentsClient({
                                 disabled={pending}
                                 onClick={() => setPayoutFor(c)}
                               >
-                                Get payout
+                                Get Payout
                               </button>
                             ) : null}
                             {isAdmin && c.status === "open" ? (
@@ -450,7 +450,7 @@ export default function OrgPaymentsClient({
                 })
               }
             >
-              Create campaign
+              Create Campaign
             </Button>
           </section>
         ) : null}
@@ -466,7 +466,7 @@ export default function OrgPaymentsClient({
         }}
         grossAmount={payoutFor?.netBalance ?? 0}
         title={
-          payoutFor ? `Get payout · ${payoutFor.title}` : "Get payout"
+          payoutFor ? `Get Payout · ${payoutFor.title}` : "Get Payout"
         }
         connectReady={connect.payoutsEnabled}
         pending={pending}

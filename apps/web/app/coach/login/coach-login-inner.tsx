@@ -391,7 +391,7 @@ export default function CoachLoginInner() {
           >
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="returning">Returning Organizer</TabsTrigger>
-              <TabsTrigger value="code">Start with my code</TabsTrigger>
+              <TabsTrigger value="code">Start With My Code</TabsTrigger>
             </TabsList>
 
             <TabsContent value="returning" className="mt-4 space-y-4">
@@ -425,7 +425,7 @@ export default function CoachLoginInner() {
                     href="/coach/forgot-password"
                     className="text-hh-primary hover:underline"
                   >
-                    Forgot password?
+                    Forgot Password?
                   </Link>
                 </p>
                 {signInError ? (
@@ -434,7 +434,7 @@ export default function CoachLoginInner() {
                   </p>
                 ) : null}
                 <Button type="submit" className="w-full" disabled={loading}>
-                  {loading ? "Signing in…" : "Sign in"}
+                  {loading ? "Signing In…" : "Sign In"}
                 </Button>
               </form>
             </TabsContent>
@@ -546,8 +546,8 @@ export default function CoachLoginInner() {
                         {loading
                           ? "Working…"
                           : existingAccountMode
-                            ? "Sign in & continue"
-                            : "Create password & continue"}
+                            ? "Sign In & Continue"
+                            : "Create Password & Continue"}
                       </Button>
                       <Button
                         type="button"
@@ -555,7 +555,7 @@ export default function CoachLoginInner() {
                         className="w-full text-slate-600"
                         onClick={resetActivationFlow}
                       >
-                        Back to email & code
+                        Back to Email & Code
                       </Button>
                     </div>
                   </form>
@@ -566,7 +566,7 @@ export default function CoachLoginInner() {
 
           <p className="mt-2 text-center text-sm">
             <Link href="/" className="text-slate-500 hover:underline">
-              Back to home
+              Back to Home
             </Link>
           </p>
         </CardContent>

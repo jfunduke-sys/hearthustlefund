@@ -51,7 +51,7 @@ export function MarketingSiteHeader({
             : "text-hh-dark hover:text-hh-primary"
         )}
       >
-        How it works
+        How It Works
       </Link>
       <Link
         href="/coach/login"
@@ -63,7 +63,7 @@ export function MarketingSiteHeader({
             : "text-hh-dark hover:text-hh-primary"
         )}
       >
-        Organizer login
+        Organizer Login
       </Link>
       <Link
         href="/request-payments"
@@ -75,7 +75,7 @@ export function MarketingSiteHeader({
             : "border-hh-dark/25 text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
         )}
       >
-        Collect payments
+        Collect Payments
       </Link>
       <Link
         href="/request-fundraiser"
@@ -87,14 +87,14 @@ export function MarketingSiteHeader({
             : "border-hh-dark/25 text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
         )}
       >
-        Request fundraiser
+        Request Fundraiser
       </Link>
       <Link
         href="/register-organization"
         onClick={close}
         className="inline-flex items-center justify-center bg-hh-primary px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
       >
-        Register my organization
+        Register My Organization
       </Link>
     </>
   );
@@ -144,35 +144,35 @@ export function MarketingSiteHeader({
                 onClick={close}
                 className="text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:text-hh-primary"
               >
-                How it works
+                How It Works
               </Link>
               <Link
                 href="/coach/login"
                 onClick={close}
                 className="text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:text-hh-primary"
               >
-                Organizer login
+                Organizer Login
               </Link>
               <Link
                 href="/request-payments"
                 onClick={close}
                 className="inline-flex items-center justify-center border border-hh-dark/25 px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
               >
-                Collect payments
+                Collect Payments
               </Link>
               <Link
                 href="/request-fundraiser"
                 onClick={close}
                 className="inline-flex items-center justify-center border border-hh-dark/25 px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
               >
-                Request fundraiser
+                Request Fundraiser
               </Link>
               <Link
                 href="/register-organization"
                 onClick={close}
                 className="inline-flex items-center justify-center bg-hh-primary px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
               >
-                Register my organization
+                Register My Organization
               </Link>
             </div>
           </nav>

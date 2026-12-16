@@ -82,7 +82,7 @@ export default function AdminLoginPage() {
             </Button>
             <p className="text-center text-sm text-slate-500">
               <Link href="/" className="text-hh-primary hover:underline">
-                Back to home
+                Back to Home
               </Link>
             </p>
           </form>

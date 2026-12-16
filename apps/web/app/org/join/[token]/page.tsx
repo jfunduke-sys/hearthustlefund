@@ -96,14 +96,14 @@ export default function JoinPaymentAccountPage({
           disabled={loading || !firstName.trim() || !lastName.trim()}
           onClick={() => void join()}
         >
-          {loading ? "Joining…" : "Accept invite"}
+          {loading ? "Joining…" : "Accept Invite"}
         </Button>
         <p className="text-center text-xs text-slate-500">
           <Link
             href={`/coach/login?next=/org/join/${encodeURIComponent(params.token)}`}
             className="text-hh-primary underline"
           >
-            Organizer login
+            Organizer Login
           </Link>
         </p>
       </div>

@@ -225,7 +225,7 @@ export default function OrganizerDashboardClient({
                         logoInputRef.current?.click();
                       }}
                     >
-                      {logoUrl ? "Change school logo" : "Upload school logo"}
+                      {logoUrl ? "Change School Logo" : "Upload School Logo"}
                     </button>
                     {logoUrl ? (
                       <button
@@ -244,7 +244,7 @@ export default function OrganizerDashboardClient({
                           });
                         }}
                       >
-                        Remove school logo
+                        Remove School Logo
                       </button>
                     ) : null}
                   </>
@@ -256,7 +256,7 @@ export default function OrganizerDashboardClient({
                     className={menuItemClass}
                     onClick={closeMenu}
                   >
-                    Manage payment account
+                    Manage Payment Account
                   </Link>
                 ) : (
                   <Link
@@ -265,7 +265,7 @@ export default function OrganizerDashboardClient({
                     className={menuItemClass}
                     onClick={closeMenu}
                   >
-                    Activate payment-collection code
+                    Activate Payment-Collection Code
                   </Link>
                 )}
                 {!ownsPaymentAccount ? (
@@ -275,7 +275,7 @@ export default function OrganizerDashboardClient({
                     className={menuItemClass}
                     onClick={closeMenu}
                   >
-                    Request payment collection
+                    Request Payment Collection
                   </Link>
                 ) : null}
                 <p className="mt-1 border-y border-slate-100 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-slate-400">
@@ -287,7 +287,7 @@ export default function OrganizerDashboardClient({
                   className={menuItemClass}
                   onClick={closeMenu}
                 >
-                  Request a fundraiser
+                  Request a Fundraiser
                 </Link>
                 <Link
                   href="/coach/dashboard"
@@ -295,7 +295,7 @@ export default function OrganizerDashboardClient({
                   className={menuItemClass}
                   onClick={closeMenu}
                 >
-                  Fundraiser dashboard
+                  Fundraiser Dashboard
                 </Link>
                 <div className="mt-1 border-t border-slate-100 pt-1">
                   <button
@@ -304,7 +304,7 @@ export default function OrganizerDashboardClient({
                     className={menuItemClass}
                     onClick={() => void signOut()}
                   >
-                    Sign out
+                    Sign Out
                   </button>
                 </div>
               </div>
@@ -352,7 +352,7 @@ export default function OrganizerDashboardClient({
               href={newPaymentHref}
               className="inline-flex items-center bg-hh-primary px-3.5 py-2 text-sm font-medium text-white hover:bg-hh-primary/90"
             >
-              New payment collection
+              New Payment Collection
             </Link>
           </div>
 
@@ -456,7 +456,7 @@ export default function OrganizerDashboardClient({
               href="/coach/new-fundraiser"
               className="inline-flex items-center bg-hh-primary px-3.5 py-2 text-sm font-medium text-white hover:bg-hh-primary/90"
             >
-              New fundraiser
+              New Fundraiser
             </Link>
           </div>
 
@@ -474,8 +474,8 @@ export default function OrganizerDashboardClient({
                 {fundraiserRows.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-4 py-8 text-slate-500">
-                      No fundraisers yet. Use New fundraiser with your approved
-                      HH code, or Request a fundraiser from Account.
+                      No fundraisers yet. Use New Fundraiser with your approved
+                      HH code, or Request a Fundraiser from Account.
                     </td>
                   </tr>
                 ) : (

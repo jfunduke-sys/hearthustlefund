@@ -83,7 +83,7 @@ export default function AdminDashboard({
               <Link href="/">Home</Link>
             </Button>
             <Button variant="secondary" onClick={() => signOut()}>
-              Sign out
+              Sign Out
             </Button>
           </div>
         </div>

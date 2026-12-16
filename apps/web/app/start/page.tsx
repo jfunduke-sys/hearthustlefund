@@ -27,7 +27,7 @@ export default function StartPage() {
           >
             <p className="text-sm font-semibold text-hh-primary">Recommended</p>
             <h2 className="mt-1 text-xl font-bold text-hh-dark">
-              Register my organization
+              Register My Organization
             </h2>
             <p className="mt-2 text-sm text-slate-600">
               Main Organizer account for your school. Signs the Payment
@@ -43,10 +43,10 @@ export default function StartPage() {
               className="rounded-2xl border bg-white p-6 shadow-sm hover:border-hh-primary"
             >
               <p className="text-sm font-semibold text-hh-primary">
-                Payment collection
+                Payment Collection
               </p>
               <h2 className="mt-1 text-xl font-bold text-hh-dark">
-                Collect payments
+                Collect Payments
               </h2>
               <p className="mt-2 text-sm text-slate-600">
                 Individual request for invoices, dues, and payment campaigns —
@@ -59,7 +59,7 @@ export default function StartPage() {
             >
               <p className="text-sm font-semibold text-hh-primary">Fundraising</p>
               <h2 className="mt-1 text-xl font-bold text-hh-dark">
-                Request a fundraiser
+                Request a Fundraiser
               </h2>
               <p className="mt-2 text-sm text-slate-600">
                 Charitable donation campaign. Includes its own fundraising
@@ -71,11 +71,11 @@ export default function StartPage() {
         <p className="mt-8 text-sm text-slate-500">
           Already approved?{" "}
           <Link href="/coach/login" className="text-hh-primary underline">
-            Organizer login
+            Organizer Login
           </Link>
           {" · "}
           <Link href="/org/activate" className="text-hh-primary underline">
-            Activate a payment-collection code
+            Activate a Payment-Collection Code
           </Link>
         </p>
       </main>

@@ -244,11 +244,11 @@ export default function RequestFundraiserClient({
             <p className="mb-6 text-sm text-slate-600">
               Collecting invoices or dues instead of donations?{" "}
               <Link href="/organizer" className="text-hh-primary underline">
-                Back to organizer dashboard
+                Back to Organizer Dashboard
               </Link>
               {" · "}
               <Link href="/request-payments" className="text-hh-primary underline">
-                Request payment collection
+                Request Payment Collection
               </Link>
               .
             </p>

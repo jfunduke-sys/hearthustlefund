@@ -68,7 +68,7 @@ export default function RequestPaymentsPage() {
           Payment collection — not fundraising
         </p>
         <h1 className="mt-2 text-3xl font-extrabold text-hh-dark">
-          Collect payments
+          Collect Payments
         </h1>
         <p className="mt-2 text-slate-600">
           Individual request for invoices, dues, and payment campaigns. You sign
@@ -82,12 +82,12 @@ export default function RequestPaymentsPage() {
             href="/register-organization"
             className="text-hh-primary underline"
           >
-            Register my organization
+            Register My Organization
           </Link>
           {" · "}
           Need a fundraiser?{" "}
           <Link href="/request-fundraiser" className="text-hh-primary underline">
-            Request a fundraiser
+            Request a Fundraiser
           </Link>
         </p>
 
@@ -202,7 +202,7 @@ export default function RequestPaymentsPage() {
               disabled={loading}
               type="submit"
             >
-              {loading ? "Submitting…" : `Submit request — ${BRAND.name}`}
+              {loading ? "Submitting…" : `Submit Request — ${BRAND.name}`}
             </Button>
           </form>
         )}

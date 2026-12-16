@@ -61,7 +61,7 @@ export default async function CoachDashboardPage({
           href="/coach/new-fundraiser"
           className="mt-6 inline-block rounded-md bg-hh-primary px-4 py-2 text-white"
         >
-          New fundraiser
+          New Fundraiser
         </Link>
         <p className="mt-8 text-sm text-slate-500">
           <Link href="/" className="underline">

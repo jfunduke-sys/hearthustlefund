@@ -682,7 +682,7 @@ export function SuperadminTabs({
                           <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
                             {row.createHref ? (
                               <Button size="sm" variant="default" asChild>
-                                <Link href={row.createHref}>Create campaign</Link>
+                                <Link href={row.createHref}>Create Campaign</Link>
                               </Button>
                             ) : null}
                             {row.editHref ? (

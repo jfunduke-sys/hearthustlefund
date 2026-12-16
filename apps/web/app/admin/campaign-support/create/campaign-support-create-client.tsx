@@ -402,7 +402,7 @@ export default function CampaignSupportCreateClient({ initialCode }: Props) {
                 ) : null}
 
                 <Button type="submit" disabled={pending || !!codeMeta}>
-                  {pending ? "Creating…" : "Create campaign"}
+                  {pending ? "Creating…" : "Create Campaign"}
                 </Button>
               </form>
             )}

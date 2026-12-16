@@ -79,7 +79,7 @@ export default function CoachForgotPasswordPage() {
           </form>
           <p className="text-center text-sm text-slate-600">
             <Link href="/coach/login" className="text-hh-primary hover:underline">
-              Back to Organizer login
+              Back to Organizer Login
             </Link>
           </p>
         </CardContent>
