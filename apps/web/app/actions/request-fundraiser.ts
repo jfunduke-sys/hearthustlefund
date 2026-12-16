@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION } from "@/lib/fundraising-services-agreement-document";
 import {
   DEFAULT_FEE_MODEL_FOR_NEW_REQUESTS,
@@ -33,6 +34,25 @@ export type FundraiserRequestInput = {
   signer_name: string;
   /** Signer title/role, e.g. Coach, Organizer, Athletic Director. */
   signer_title: string;
+  /** When set, request was started from an existing payment account (Admin). */
+  payment_account_id?: string | null;
+};
+
+export type FundraiserRequestPrefill = {
+  fromPaymentAccount: boolean;
+  isPaymentAccountOwner: boolean;
+  paymentAccountId: string | null;
+  schoolName: string;
+  schoolDistrict: string;
+  schoolStreet: string;
+  schoolCity: string;
+  schoolState: string;
+  schoolZip: string;
+  sportClubActivity: string;
+  adminFirstName: string;
+  adminLastName: string;
+  adminEmail: string;
+  adminPhone: string;
 };
 
 export type FundraiserRequestResult =
@@ -82,6 +102,142 @@ function validate(input: FundraiserRequestInput): string | null {
   if (!clean(input.signer_title))
     return "Enter your title/role (e.g. Coach, Organizer, Athletic Director).";
   return null;
+}
+
+/** Prefill request form from the signed-in user’s payment account (if any). */
+export async function getFundraiserRequestPrefill(): Promise<FundraiserRequestPrefill> {
+  const empty: FundraiserRequestPrefill = {
+    fromPaymentAccount: false,
+    isPaymentAccountOwner: false,
+    paymentAccountId: null,
+    schoolName: "",
+    schoolDistrict: "",
+    schoolStreet: "",
+    schoolCity: "",
+    schoolState: "IL",
+    schoolZip: "",
+    sportClubActivity: "",
+    adminFirstName: "",
+    adminLastName: "",
+    adminEmail: "",
+    adminPhone: "",
+  };
+
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return empty;
+
+  const meta = (user.user_metadata ?? {}) as {
+    full_name?: string;
+    first_name?: string;
+    last_name?: string;
+    name?: string;
+  };
+  let adminFirstName = String(meta.first_name ?? "").trim();
+  let adminLastName = String(meta.last_name ?? "").trim();
+  if (!adminFirstName && !adminLastName) {
+    const full =
+      String(meta.full_name ?? meta.name ?? "").trim() ||
+      "";
+    const parts = full.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      adminFirstName = parts[0]!;
+      adminLastName = parts.slice(1).join(" ");
+    } else if (parts.length === 1) {
+      adminFirstName = parts[0]!;
+    }
+  }
+
+  const admin = createAdminClient();
+  const { data: memberships } = await admin
+    .from("payment_account_members")
+    .select("role, payment_account_id, email")
+    .eq("user_id", user.id);
+
+  const list = memberships ?? [];
+  const owner = list.find((m) => m.role === "owner");
+  const chosen = owner ?? list[0];
+  if (!chosen) {
+    return {
+      ...empty,
+      adminFirstName,
+      adminLastName,
+      adminEmail: user.email?.trim() ?? "",
+    };
+  }
+
+  const accountId = chosen.payment_account_id as string;
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select(
+      "id, organization_name, program_name, school_state, payment_request_id"
+    )
+    .eq("id", accountId)
+    .maybeSingle();
+
+  if (!account) {
+    return {
+      ...empty,
+      adminFirstName,
+      adminLastName,
+      adminEmail: user.email?.trim() ?? "",
+    };
+  }
+
+  let schoolDistrict = "";
+  let schoolStreet = "";
+  let schoolCity = "";
+  let schoolState =
+    String(account.school_state ?? "").trim() || "IL";
+  let schoolZip = "";
+  let adminPhone = "";
+  let reqFirst = "";
+  let reqLast = "";
+  let reqEmail = "";
+
+  if (account.payment_request_id) {
+    const { data: req } = await admin
+      .from("payment_requests")
+      .select(
+        "organization_name, school_district, school_street, school_city, school_state, school_zip, admin_first_name, admin_last_name, admin_email, admin_phone, program_name"
+      )
+      .eq("id", account.payment_request_id)
+      .maybeSingle();
+    if (req) {
+      schoolDistrict = String(req.school_district ?? "").trim();
+      schoolStreet = String(req.school_street ?? "").trim();
+      schoolCity = String(req.school_city ?? "").trim();
+      schoolState = String(req.school_state ?? "").trim() || schoolState;
+      schoolZip = String(req.school_zip ?? "").trim();
+      adminPhone = String(req.admin_phone ?? "").trim();
+      reqFirst = String(req.admin_first_name ?? "").trim();
+      reqLast = String(req.admin_last_name ?? "").trim();
+      reqEmail = String(req.admin_email ?? "").trim();
+      if (!schoolDistrict) {
+        schoolDistrict = String(req.organization_name ?? "").trim();
+      }
+    }
+  }
+
+  const orgName = String(account.organization_name ?? "").trim();
+  return {
+    fromPaymentAccount: true,
+    isPaymentAccountOwner: chosen.role === "owner",
+    paymentAccountId: accountId,
+    schoolName: orgName,
+    schoolDistrict: schoolDistrict || orgName,
+    schoolStreet,
+    schoolCity,
+    schoolState: schoolState || "IL",
+    schoolZip,
+    sportClubActivity: String(account.program_name ?? "").trim(),
+    adminFirstName: adminFirstName || reqFirst,
+    adminLastName: adminLastName || reqLast,
+    adminEmail: user.email?.trim() || reqEmail,
+    adminPhone,
+  };
 }
 
 /**
@@ -154,6 +310,14 @@ export async function submitFundraiserRequest(
     .filter(Boolean)
     .join(" ");
 
+  const paymentAccountId = clean(input.payment_account_id ?? "");
+  const noteParts = [input.notes?.trim() || ""].filter(Boolean);
+  if (paymentAccountId) {
+    noteParts.push(
+      `Linked payment account: ${paymentAccountId} (${schoolName}). Organizer email on this form receives the HH code after approval.`
+    );
+  }
+
   const { data: requestRow, error: insertError } = await admin
     .from("school_requests")
     .insert({
@@ -176,7 +340,7 @@ export async function submitFundraiserRequest(
       fundraiser_start_date: startDate,
       fundraiser_end_date: endDate,
       kickoff_setup_preference: clean(input.kickoff_setup_preference),
-      notes: input.notes?.trim() || null,
+      notes: noteParts.length ? noteParts.join("\n\n") : null,
       status: "pending",
       organization_agreement_id: agreementId,
       signer_name: clean(input.signer_name),

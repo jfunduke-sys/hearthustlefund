@@ -336,6 +336,9 @@ export default function OrganizerDashboardClient({
             >
               Request a fundraiser
             </Link>
+            {ownsPaymentAccount
+              ? " (school details prefill from your payment account)"
+              : ""}
             {" · "}
             <Link
               href="/coach/dashboard"
