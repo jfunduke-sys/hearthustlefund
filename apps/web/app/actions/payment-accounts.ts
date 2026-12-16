@@ -321,3 +321,44 @@ export async function acceptPaymentInvite(token: string) {
   revalidatePath("/org/payments");
   return { accountId: invite.payment_account_id as string };
 }
+
+const LOGO_URL_MAX = 2048;
+
+/** Set or clear the school/organization logo on a payment account (owner only). */
+export async function setPaymentAccountOrganizationLogo(input: {
+  paymentAccountId: string;
+  logoUrl: string | null;
+}) {
+  const user = await requireUser();
+  const membership = await getPaymentMembership(user.id, input.paymentAccountId);
+  if (!membership || membership.role !== "owner") {
+    throw new Error("Only the account admin can update the school logo.");
+  }
+
+  let logoUrl: string | null = null;
+  if (input.logoUrl != null && input.logoUrl.trim()) {
+    logoUrl = input.logoUrl.trim();
+    if (logoUrl.length > LOGO_URL_MAX) {
+      throw new Error("Logo URL is too long.");
+    }
+    if (!/^https:\/\//i.test(logoUrl)) {
+      throw new Error("Logo must be an https URL.");
+    }
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("payment_accounts")
+    .update({ organization_logo_url: logoUrl })
+    .eq("id", input.paymentAccountId);
+  if (error) {
+    if (error.message.includes("organization_logo_url")) {
+      throw new Error(
+        "School logo column is missing. Run the payment account organization logo migration in Supabase."
+      );
+    }
+    throw new Error(error.message);
+  }
+  revalidatePath("/organizer");
+  revalidatePath("/org/payments");
+}

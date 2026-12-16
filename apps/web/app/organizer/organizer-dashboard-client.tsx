@@ -1,0 +1,413 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { formatShortUsDate, type PaymentCampaignStatus } from "@heart-and-hustle/shared";
+import { createClient } from "@/lib/supabase/client";
+import { setPaymentAccountOrganizationLogo } from "@/app/actions/payment-accounts";
+import { BRAND } from "@/lib/brand";
+
+const MAX_LOGO_BYTES = 5 * 1024 * 1024;
+const MAX_LOGO_MB = 5;
+
+type PaymentCampaignRow = {
+  id: string;
+  title: string;
+  activityName: string | null;
+  status: PaymentCampaignStatus;
+  startDate: string | null;
+  endDate: string | null;
+  campaignTotal: number;
+  netBalance: number;
+  lastPayoutAmount: number | null;
+  participantCount: number;
+  coOrganizersLabel: string;
+};
+
+type FundraiserRow = {
+  id: string;
+  teamName: string;
+  schoolName: string;
+  status: string;
+  startDate: string | null;
+  endDate: string | null;
+  raised: number;
+};
+
+export default function OrganizerDashboardClient({
+  schoolName,
+  brandName = BRAND.name,
+  paymentAccountId,
+  canEditLogo,
+  logoUrl,
+  ownsPaymentAccount,
+  newPaymentHref,
+  paymentCampaigns,
+  fundraiserRows,
+}: {
+  schoolName: string;
+  brandName?: string;
+  paymentAccountId: string | null;
+  canEditLogo: boolean;
+  logoUrl: string | null;
+  ownsPaymentAccount: boolean;
+  newPaymentHref: string;
+  paymentCampaigns: PaymentCampaignRow[];
+  fundraiserRows: FundraiserRow[];
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [logoErr, setLogoErr] = useState<string | null>(null);
+  const [logoMsg, setLogoMsg] = useState<string | null>(null);
+
+  function runLogo(fn: () => Promise<string>) {
+    setLogoErr(null);
+    setLogoMsg(null);
+    start(async () => {
+      try {
+        setLogoMsg(await fn());
+        router.refresh();
+      } catch (e) {
+        setLogoErr(e instanceof Error ? e.message : "Could not update logo.");
+      }
+    });
+  }
+
+  const schoolInitials = schoolName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+
+  return (
+    <div className="min-h-screen bg-[#f4f3f0] text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-6 sm:px-8">
+          <div className="flex min-w-0 items-center gap-5">
+            {logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logoUrl}
+                alt={`${schoolName} logo`}
+                className="h-16 w-16 shrink-0 object-contain"
+              />
+            ) : (
+              <div
+                className="flex h-16 w-16 shrink-0 items-center justify-center border border-slate-200 bg-slate-50 text-sm font-semibold tracking-wide text-slate-600"
+                aria-hidden
+              >
+                {schoolInitials || "—"}
+              </div>
+            )}
+            <div className="min-w-0">
+              <h1 className="truncate text-[1.65rem] font-semibold leading-tight tracking-tight text-slate-900">
+                {schoolName}
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">
+                Organizer dashboard · {brandName}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {canEditLogo && paymentAccountId ? (
+              <label className="cursor-pointer text-sm text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-900">
+                {logoUrl ? "Change school logo" : "Upload school logo"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="sr-only"
+                  disabled={pending}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    e.target.value = "";
+                    if (!file) return;
+                    runLogo(async () => {
+                      if (!file.type.startsWith("image/")) {
+                        throw new Error("Choose a PNG, JPG, or WebP image.");
+                      }
+                      if (file.size > MAX_LOGO_BYTES) {
+                        throw new Error(
+                          `Logo must be ${MAX_LOGO_MB} MB or smaller.`
+                        );
+                      }
+                      const supabase = createClient();
+                      const {
+                        data: { user },
+                      } = await supabase.auth.getUser();
+                      if (!user) throw new Error("Not signed in.");
+                      const safeName = file.name.replace(/[^\w.-]/g, "");
+                      const path = `${user.id}/payment-accounts/${paymentAccountId}-${Date.now()}-${safeName}`;
+                      const { error: upErr } = await supabase.storage
+                        .from("logos")
+                        .upload(path, file, {
+                          upsert: false,
+                          contentType: file.type || undefined,
+                        });
+                      if (upErr) throw new Error(upErr.message);
+                      const { data: pub } = supabase.storage
+                        .from("logos")
+                        .getPublicUrl(path);
+                      await setPaymentAccountOrganizationLogo({
+                        paymentAccountId,
+                        logoUrl: pub.publicUrl,
+                      });
+                      return "School logo updated.";
+                    });
+                  }}
+                />
+              </label>
+            ) : null}
+            {canEditLogo && paymentAccountId && logoUrl ? (
+              <button
+                type="button"
+                className="text-sm text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-slate-800"
+                disabled={pending}
+                onClick={() =>
+                  runLogo(async () => {
+                    await setPaymentAccountOrganizationLogo({
+                      paymentAccountId,
+                      logoUrl: null,
+                    });
+                    return "School logo removed.";
+                  })
+                }
+              >
+                Remove
+              </button>
+            ) : null}
+            <Link
+              href="/start"
+              className="text-sm text-slate-500 hover:text-slate-800"
+            >
+              Setup options
+            </Link>
+          </div>
+        </div>
+        {logoErr ? (
+          <p className="mx-auto max-w-7xl px-6 pb-3 text-sm text-red-700" role="alert">
+            {logoErr}
+          </p>
+        ) : null}
+        {logoMsg ? (
+          <p className="mx-auto max-w-7xl px-6 pb-3 text-sm text-emerald-800">
+            {logoMsg}
+          </p>
+        ) : null}
+      </header>
+
+      <main className="mx-auto max-w-7xl space-y-12 px-6 py-10 sm:px-8">
+        <section>
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-4">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Payment collection
+              </h2>
+              <p className="mt-1 max-w-xl text-sm text-slate-600">
+                Field trips, uniforms, meals, and activity dues — not school
+                lunch or enrollment fees.
+              </p>
+            </div>
+            <Link
+              href={newPaymentHref}
+              className="inline-flex items-center bg-hh-primary px-3.5 py-2 text-sm font-medium text-white hover:bg-hh-primary/90"
+            >
+              New payment collection
+            </Link>
+          </div>
+          <p className="mb-3 text-xs text-slate-500">
+            {ownsPaymentAccount ? (
+              <Link href="/org/payments" className="underline hover:text-slate-800">
+                Manage payment account
+              </Link>
+            ) : (
+              <Link href="/org/activate" className="underline hover:text-slate-800">
+                Activate a payment-collection code
+              </Link>
+            )}
+          </p>
+
+          <div className="overflow-x-auto border border-slate-200 bg-white">
+            <table className="w-full min-w-[920px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 font-medium">Campaign</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Students</th>
+                  <th className="px-4 py-3 font-medium">Co-organizers</th>
+                  <th className="px-4 py-3 font-medium">Dates</th>
+                  <th className="px-4 py-3 font-medium">Total</th>
+                  <th className="px-4 py-3 font-medium">Net</th>
+                  <th className="px-4 py-3 font-medium">Last payout</th>
+                  <th className="px-4 py-3 font-medium"> </th>
+                </tr>
+              </thead>
+              <tbody>
+                {paymentCampaigns.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="px-4 py-8 text-slate-500">
+                      {ownsPaymentAccount
+                        ? "No payment campaigns yet. Create one to get started."
+                        : "No payment account yet. Request payment collection or activate your code."}
+                    </td>
+                  </tr>
+                ) : (
+                  paymentCampaigns.map((c) => (
+                    <tr
+                      key={c.id}
+                      className="border-t border-slate-100 hover:bg-slate-50/80"
+                    >
+                      <td className="px-4 py-3.5">
+                        <Link
+                          href={`/org/payments/c/${encodeURIComponent(c.id)}`}
+                          className="font-medium text-slate-900 hover:text-hh-primary"
+                        >
+                          {c.title}
+                        </Link>
+                        {c.activityName ? (
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {c.activityName}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3.5 capitalize text-slate-700">
+                        {c.status}
+                      </td>
+                      <td className="px-4 py-3.5 tabular-nums text-slate-700">
+                        {c.participantCount}
+                      </td>
+                      <td className="max-w-[12rem] truncate px-4 py-3.5 text-xs text-slate-600">
+                        {c.coOrganizersLabel}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
+                        {c.startDate || c.endDate
+                          ? `${formatShortUsDate(c.startDate)} – ${formatShortUsDate(c.endDate)}`
+                          : "—"}
+                      </td>
+                      <td className="px-4 py-3.5 tabular-nums text-slate-800">
+                        ${c.campaignTotal.toFixed(2)}
+                      </td>
+                      <td className="px-4 py-3.5 tabular-nums text-slate-800">
+                        {c.status === "closed" && c.netBalance <= 0
+                          ? "—"
+                          : `$${c.netBalance.toFixed(2)}`}
+                      </td>
+                      <td className="px-4 py-3.5 tabular-nums text-xs text-slate-600">
+                        {c.lastPayoutAmount != null
+                          ? `$${c.lastPayoutAmount.toFixed(2)}`
+                          : "—"}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <a
+                          className="text-xs font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-hh-primary"
+                          href={`/api/org/payment-campaign-export?campaignId=${encodeURIComponent(c.id)}`}
+                        >
+                          CSV
+                        </a>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section>
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-4">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Fundraisers
+              </h2>
+              <p className="mt-1 max-w-xl text-sm text-slate-600">
+                Charitable donation campaigns. Separate from payment collection.
+              </p>
+            </div>
+            <Link
+              href="/coach/new-fundraiser"
+              className="inline-flex items-center bg-hh-primary px-3.5 py-2 text-sm font-medium text-white hover:bg-hh-primary/90"
+            >
+              New fundraiser
+            </Link>
+          </div>
+          <p className="mb-3 text-xs text-slate-500">
+            <Link
+              href="/request-fundraiser"
+              className="underline hover:text-slate-800"
+            >
+              Request a fundraiser
+            </Link>
+            {" · "}
+            <Link
+              href="/coach/dashboard"
+              className="underline hover:text-slate-800"
+            >
+              Fundraiser dashboard
+            </Link>
+          </p>
+
+          <div className="overflow-x-auto border border-slate-200 bg-white">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 font-medium">Campaign</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Dates</th>
+                  <th className="px-4 py-3 font-medium">Raised</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fundraiserRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-slate-500">
+                      No fundraisers yet. Use New fundraiser with your approved
+                      code, or submit a request.
+                    </td>
+                  </tr>
+                ) : (
+                  fundraiserRows.map((f) => {
+                    const showSchool =
+                      f.schoolName.trim().toLowerCase() !==
+                      schoolName.trim().toLowerCase();
+                    return (
+                      <tr
+                        key={f.id}
+                        className="border-t border-slate-100 hover:bg-slate-50/80"
+                      >
+                        <td className="px-4 py-3.5">
+                          <Link
+                            href="/coach/dashboard"
+                            className="font-medium text-slate-900 hover:text-hh-primary"
+                          >
+                            {f.teamName}
+                          </Link>
+                          {showSchool ? (
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              {f.schoolName}
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3.5 capitalize text-slate-700">
+                          {f.status}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
+                          {f.startDate || f.endDate
+                            ? `${formatShortUsDate(f.startDate)} – ${formatShortUsDate(f.endDate)}`
+                            : "—"}
+                        </td>
+                        <td className="px-4 py-3.5 tabular-nums text-slate-800">
+                          ${f.raised.toFixed(2)}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
