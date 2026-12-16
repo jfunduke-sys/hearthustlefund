@@ -108,7 +108,7 @@ export default function OrgPaymentsClient({
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
-              Payment collection
+              Payment Collection
             </p>
             <h1 className="text-2xl font-extrabold">
               {teamName} · {schoolName}
@@ -166,12 +166,12 @@ export default function OrgPaymentsClient({
                           paymentAccountId
                         );
                       return res.ok && res.payoutsEnabled
-                        ? "Bank transfer enabled."
+                        ? "Bank Transfer enabled."
                         : "Stripe status refreshed. Finish onboarding if still off.";
                     })
                   }
                 >
-                  Refresh status
+                  Refresh Status
                 </Button>
               ) : null}
             </div>
@@ -193,11 +193,11 @@ export default function OrgPaymentsClient({
                   <th className="px-2 py-2">Campaign</th>
                   <th className="px-2 py-2">Status</th>
                   <th className="px-2 py-2">Students</th>
-                  <th className="px-2 py-2">Co-organizers</th>
+                  <th className="px-2 py-2">Co-Organizers</th>
                   <th className="px-2 py-2">Dates</th>
                   <th className="px-2 py-2">Campaign total</th>
                   <th className="px-2 py-2">Current net</th>
-                  <th className="px-2 py-2">Last payout</th>
+                  <th className="px-2 py-2">Last Payout</th>
                   <th className="px-2 py-2">Records</th>
                   <th className="px-2 py-2" />
                 </tr>
@@ -387,7 +387,7 @@ export default function OrgPaymentsClient({
               </div>
             </div>
             <div className="mt-3">
-              <Label>Co-organizer emails (optional)</Label>
+              <Label>Co-Organizer Emails (optional)</Label>
               <textarea
                 className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
                 rows={3}
@@ -442,9 +442,9 @@ export default function OrgPaymentsClient({
                       return `Campaign created. Invited ${res.invitesSent ?? res.inviteCount} co-organizer(s).`;
                     }
                     if (res.emailSkipped) {
-                      return "Campaign created. Co-organizer invites created (email not configured on server).";
+                      return "Campaign created. Co-Organizer invites created (email not configured on server).";
                     }
-                    return "Campaign created. Co-organizer invites created.";
+                    return "Campaign created. Co-Organizer invites created.";
                   }
                   return "Campaign created.";
                 })

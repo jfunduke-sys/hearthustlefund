@@ -43,7 +43,7 @@ export default function HomePage() {
             </h1>
             <div className="mt-6 max-w-2xl border-l-[3px] border-white/45 pl-5 sm:mt-8 sm:pl-6">
               <p className="font-display text-[1.65rem] font-medium leading-[1.12] text-white sm:text-3xl lg:text-[2.15rem]">
-                100% back to your program.
+                100% Back to Your Program.
               </p>
               <p
                 className="mt-4 text-base font-semibold leading-snug tracking-[0.03em] text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.65)] sm:text-lg"
@@ -93,35 +93,35 @@ export default function HomePage() {
             <ul className="max-w-md space-y-8 text-base leading-relaxed text-neutral-700 sm:text-lg">
               <li>
                 <strong className="font-semibold text-hh-dark">
-                  100% return to your program
+                  100% Return to Your Program
                 </strong>{" "}
                 — stated donations go to your team, club, or activity. Payment
                 processing is separate at checkout, not taken from the gift.
               </li>
               <li>
                 <strong className="font-semibold text-hh-dark">
-                  Made for high schools
+                  Made for High Schools
                 </strong>{" "}
                 — athletics, activities, and booster clubs first, with the same
                 tools available to other nonprofits.
               </li>
               <li>
                 <strong className="font-semibold text-hh-dark">
-                  Zero data selling
+                  Zero Data Selling
                 </strong>{" "}
                 — student, donor, and participant information stays in your
                 campaign.
               </li>
               <li>
                 <strong className="font-semibold text-hh-dark">
-                  Quick payouts
+                  Quick Payouts
                 </strong>{" "}
                 — after donations clear through Stripe, funds typically reach
                 your program within about 2–3 business days.
               </li>
               <li>
                 <strong className="font-semibold text-hh-dark">
-                  Locally built, community driven.
+                  Locally Built, Community Driven.
                 </strong>
               </li>
             </ul>
@@ -149,7 +149,7 @@ export default function HomePage() {
 
         <section className="mx-auto max-w-3xl px-4 py-16 sm:px-8 sm:py-24 lg:px-10">
           <h2 className="font-display text-3xl font-medium tracking-tight text-hh-dark sm:text-5xl">
-            Why high schools choose {BRAND.name}
+            Why High Schools Choose {BRAND.name}
           </h2>
           <p className="mt-6 max-w-2xl text-base leading-relaxed text-neutral-700 sm:text-lg">
             Most fundraising platforms take a hidden cut, push products nobody
@@ -175,7 +175,7 @@ export default function HomePage() {
           <div className="flex flex-col justify-center gap-12 px-4 py-12 sm:px-8 lg:col-span-5 lg:px-12 lg:py-16">
             <div className="max-w-sm">
               <p className="font-display text-2xl font-medium text-hh-dark">
-                Built for teams, not catalogs
+                Built for Teams, Not Catalogs
               </p>
               <p className="mt-3 text-sm leading-relaxed text-neutral-700 sm:text-base">
                 Personal donation links and optional texting replace order forms,
@@ -185,7 +185,7 @@ export default function HomePage() {
             </div>
             <div className="max-w-sm">
               <p className="font-display text-2xl font-medium text-hh-dark">
-                Privacy you can stand behind
+                Privacy You Can Stand Behind
               </p>
               <p className="mt-3 text-sm leading-relaxed text-neutral-700 sm:text-base">
                 Designed to be FERPA and COPPA compliant. We don&apos;t sell
@@ -200,7 +200,7 @@ export default function HomePage() {
           <div className="order-2 flex flex-col justify-center gap-12 px-4 py-12 sm:px-8 lg:order-1 lg:col-span-5 lg:px-12 lg:py-16">
             <div className="max-w-sm">
               <p className="font-display text-2xl font-medium text-hh-dark">
-                Quick payouts
+                Quick Payouts
               </p>
               <p className="mt-3 text-sm leading-relaxed text-neutral-700 sm:text-base">
                 We initiate disbursement within three business days after
@@ -211,7 +211,7 @@ export default function HomePage() {
             </div>
             <div className="max-w-sm">
               <p className="font-display text-2xl font-medium text-hh-dark">
-                Local, not faceless
+                Local, Not Faceless
               </p>
               <p className="mt-3 text-sm leading-relaxed text-neutral-700 sm:text-base">
                 Heart &amp; Hustle is built and operated in Illinois. You work

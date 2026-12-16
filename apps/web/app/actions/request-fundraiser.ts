@@ -74,8 +74,8 @@ function validate(input: FundraiserRequestInput): string | null {
     return "ZIP code must include at least 5 digits.";
   if (!clean(input.sport_club_activity))
     return "Sport, club, or activity is required.";
-  if (!clean(input.admin_first_name)) return "Organizer first name is required.";
-  if (!clean(input.admin_last_name)) return "Organizer last name is required.";
+  if (!clean(input.admin_first_name)) return "Organizer First Name is required.";
+  if (!clean(input.admin_last_name)) return "Organizer Last Name is required.";
   if (!clean(input.admin_email)) return "Email is required.";
   if (clean(input.admin_phone).replace(/\D/g, "").length < 10)
     return "Phone number must include at least 10 digits.";

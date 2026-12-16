@@ -117,14 +117,14 @@ export function FundraiserDetailClient({
         </p>
         {fundraiser.uses_campaign_groups ? (
           <p className="mt-2 text-sm font-medium text-amber-900">
-            Teams / groups: enabled for this campaign (group setup and group
+            Teams / Groups: enabled for this campaign (group setup and group
             manager app flows in progress). The Lead Organizer can turn this off on
             their dashboard, which deletes all group configuration.
           </p>
         ) : null}
         <p className="mt-2 text-sm text-slate-600">
           Organizers manage the live campaign in{" "}
-          <strong>Organizer login</strong> using{" "}
+          <strong>Organizer Login</strong> using{" "}
           {coachEmail ?? "their registered email"}
           . You cannot open their session from here; use this page to review
           data and internal notes.
@@ -189,7 +189,7 @@ export function FundraiserDetailClient({
 
       <Card className="border-amber-200/80 bg-amber-50/40">
         <CardHeader>
-          <CardTitle>Fee model (SuperAdmin test / Winter prep)</CardTitle>
+          <CardTitle>Fee Model (SuperAdmin Test / Winter Prep)</CardTitle>
           <p className="text-sm font-normal text-slate-600">
             {feeModelLocked ? (
               <>
@@ -272,7 +272,7 @@ export function FundraiserDetailClient({
           <p className="text-sm font-normal text-slate-600">
             {isKeep100
               ? "Organization receives stated donations when fees are covered (or stated minus Electronic Payment Fee when deducted). Heart & Hustle revenue is Electronic Payment Fees + optional Support, minus Stripe processing."
-              : "Four-line summary matching the SuperAdmin closed fundraisers table. Stripe fees in net revenue are the sum of known stripe_fee_cents on donations only."}
+              : "Four-line summary matching the SuperAdmin closed fundraisers table. Stripe Fees in net revenue are the sum of known stripe_fee_cents on donations only."}
           </p>
         </CardHeader>
         <CardContent>
@@ -360,7 +360,7 @@ export function FundraiserDetailClient({
                 ${revenueSplit.netHhRevenue.toFixed(2)}
               </dd>
               <p className="mt-1 text-xs text-slate-500">
-                Stripe fees deducted: $
+                Stripe Fees deducted: $
                 {revenueSplit.stripeFeesDollars.toFixed(2)} (known only)
                 {revenueSplit.electronicTransferFees > 0
                   ? ` · Connect transfer fees kept: $${revenueSplit.electronicTransferFees.toFixed(2)}`
@@ -382,7 +382,7 @@ export function FundraiserDetailClient({
 
       <Card className="border-hh-primary/20">
         <CardHeader>
-          <CardTitle>Payments &amp; Stripe fees</CardTitle>
+          <CardTitle>Payments &amp; Stripe Fees</CardTitle>
           <p className="text-sm font-normal text-slate-600">
             SuperAdmin-only view of donation totals vs Stripe processing fees.
             Does not include your team&apos;s time or other operating costs.
@@ -430,7 +430,7 @@ export function FundraiserDetailClient({
               <dt className="text-slate-600">
                 {stripeBreakdown.unresolvedCount > 0
                   ? "Net (after known fees only)"
-                  : "Gross minus Stripe fees (full amount)"}
+                  : "Gross minus Stripe Fees (full amount)"}
               </dt>
               <dd className="text-lg font-semibold text-emerald-800">
                 ${stripeBreakdown.netAfterStripeFeesDollars.toFixed(2)}
@@ -460,7 +460,7 @@ export function FundraiserDetailClient({
           stripeBreakdown.donationCount > 0 &&
           stripeBreakdown.resolvedFeeCount === 0 ? (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
-              No Stripe fees are stored on these donations yet. The net figure
+              No Stripe Fees are stored on these donations yet. The net figure
               equals gross until you configure{" "}
               <span className="font-mono">STRIPE_SECRET_KEY</span> and reload
               this page (fees are then fetched and saved per payment).
@@ -482,7 +482,7 @@ export function FundraiserDetailClient({
       {schoolRequest ? (
         <Card>
           <CardHeader>
-            <CardTitle>Original school request (intake)</CardTitle>
+            <CardTitle>Original School Request (Intake)</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1 text-sm text-slate-700">
             <p>
@@ -506,7 +506,7 @@ export function FundraiserDetailClient({
               {formatDisplayDate(schoolRequest.fundraiser_end_date)}
             </p>
             <p>
-              <strong>Launch support:</strong>{" "}
+              <strong>Launch Support:</strong>{" "}
               {formatKickoffSetupPreference(
                 schoolRequest.kickoff_setup_preference
               )}
@@ -522,7 +522,7 @@ export function FundraiserDetailClient({
 
       <Card>
         <CardHeader>
-          <CardTitle>Legal / tax & internal compliance</CardTitle>
+          <CardTitle>Legal / Tax & Internal Compliance</CardTitle>
           <p className="text-sm font-normal text-slate-600">
             Store internal references only. This is not legal advice — consult
             counsel for filing obligations. Retain official records per your
@@ -608,7 +608,7 @@ export function FundraiserDetailClient({
 
       <Card>
         <CardHeader>
-          <CardTitle>Fundraiser status</CardTitle>
+          <CardTitle>Fundraiser Status</CardTitle>
           <p className="text-sm font-normal text-slate-600">
             Use closeout when payout and reconciliation are complete. Closeout
             (completed/cancelled) removes participant campaign app access and

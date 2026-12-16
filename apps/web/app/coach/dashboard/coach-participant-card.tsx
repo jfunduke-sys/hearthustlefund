@@ -94,7 +94,7 @@ export default function CoachParticipantCard({
   return (
     <Card className="border-slate-200/90 shadow-md ring-1 ring-slate-900/5">
       <CardHeader className="pb-2">
-        <CardTitle className="text-lg text-hh-dark">Your participation</CardTitle>
+        <CardTitle className="text-lg text-hh-dark">Your Participation</CardTitle>
         <CardDescription className="text-sm leading-relaxed">
           Your personal donate link (same as participants). Copy for email; use the
           app on your phone to text contacts.
@@ -114,7 +114,7 @@ export default function CoachParticipantCard({
             size="sm"
             onClick={() => void copyDonateLink()}
           >
-            {linkCopied ? "Copied!" : "Copy link for email"}
+            {linkCopied ? "Copied!" : "Copy Link for email"}
           </Button>
         </div>
 
@@ -151,7 +151,7 @@ export default function CoachParticipantCard({
         ) : null}
 
         <p className="text-xs text-slate-500">
-          Sign in to the mobile app with the same Organizer email and password as
+          Sign in to the mobile app with the same Organizer Email and password as
           this site to send fundraising texts—you do not need the team join
           code.
         </p>

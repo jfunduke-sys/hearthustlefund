@@ -37,7 +37,7 @@ export default function SupportPage() {
         </p>
 
         <h2 className="mt-12 text-lg font-semibold text-hh-dark">
-          Policies and notices
+          Policies and Notices
         </h2>
         <ul className="mt-4 list-inside list-disc space-y-3 text-base text-slate-700">
           <li>
@@ -45,7 +45,7 @@ export default function SupportPage() {
               href="/privacy"
               className="text-hh-primary underline underline-offset-2 hover:text-hh-primary/90"
             >
-              Privacy policy
+              Privacy Policy
             </Link>
           </li>
           <li>
@@ -53,7 +53,7 @@ export default function SupportPage() {
               href="/terms"
               className="text-hh-primary underline underline-offset-2 hover:text-hh-primary/90"
             >
-              Terms of service
+              Terms of Service
             </Link>
           </li>
           <li>
@@ -61,7 +61,7 @@ export default function SupportPage() {
               href="/sms-reminders"
               className="text-hh-primary underline underline-offset-2 hover:text-hh-primary/90"
             >
-              SMS program — fundraising reminder texts
+              SMS Program — Fundraising Reminder Texts
             </Link>
           </li>
         </ul>

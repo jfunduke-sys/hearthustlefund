@@ -4,7 +4,7 @@ import { BRAND } from "@/lib/brand";
 import { MarketingSiteHeader } from "@/components/marketing-site-header";
 
 export const metadata: Metadata = {
-  title: "Privacy policy",
+  title: "Privacy Policy",
   description:
     "Organization and participant data practices for Heart & Hustle's website and mobile app.",
   alternates: { canonical: "/privacy" },
@@ -18,16 +18,16 @@ export default function PrivacyPage() {
       <Link href="/" className="text-sm text-hh-primary hover:underline">
         ← Home
       </Link>
-      <h1 className="mt-6 font-display text-4xl font-medium tracking-tight text-hh-dark">Privacy policy</h1>
+      <h1 className="mt-6 font-display text-4xl font-medium tracking-tight text-hh-dark">Privacy Policy</h1>
       <p className="mt-2 text-sm text-slate-500">
         {BRAND.name} — operated by <strong>Heart and Hustle Fundraising LLC</strong>
         <span className="text-slate-400"> · </span>
         <Link href="/terms" className="text-hh-primary hover:underline">
-          Terms of service
+          Terms of Service
         </Link>
       </p>
       <p className="mt-2 text-xs text-slate-500">
-        This Privacy policy applies to Company interactions with Organizations,
+        This Privacy Policy applies to Company interactions with Organizations,
         Organizers, and participants on the website and mobile app. Donor-specific
         policies are published on donor-facing pages.
       </p>
@@ -36,25 +36,25 @@ export default function PrivacyPage() {
         <strong>Organizer</strong> means the coach, sponsor, or lead fundraising
         representative authorized by an Organization to manage campaigns. For this
         policy, participant activity is treated as part of Organization activity and
-        responsibilities under our <Link href="/terms" className="text-hh-primary underline">Terms of service</Link>.
+        responsibilities under our <Link href="/terms" className="text-hh-primary underline">Terms of Service</Link>.
       </p>
 
       <section className="mt-8 space-y-4 text-sm leading-relaxed">
-        <h2 className="text-lg font-semibold text-hh-dark">What we collect</h2>
+        <h2 className="text-lg font-semibold text-hh-dark">What We Collect</h2>
         <p>
           We collect information Organizations and participants provide for campaign
           setup and operation: participant names, roster details, contact lists that
           users explicitly choose to upload, campaign metadata, and account login data.
         </p>
 
-        <h2 className="text-lg font-semibold text-hh-dark">How we use data</h2>
+        <h2 className="text-lg font-semibold text-hh-dark">How We Use Data</h2>
         <p>
           We use personal data only to operate the platform, support campaign workflows,
           process payments through service providers, provide security and fraud controls,
           and satisfy legal, accounting, and compliance requirements.
         </p>
 
-        <h2 className="text-lg font-semibold text-hh-dark">What we do not do</h2>
+        <h2 className="text-lg font-semibold text-hh-dark">What We Do Not Do</h2>
         <p>
           We do <strong>not</strong> sell personal data. We do not use Organization or
           participant data for third-party advertising. We share data only with providers
@@ -62,20 +62,20 @@ export default function PrivacyPage() {
           processing) and only as required to perform those services or comply with law.
         </p>
 
-        <h2 className="text-lg font-semibold text-hh-dark">Device contacts</h2>
+        <h2 className="text-lg font-semibold text-hh-dark">Device Contacts</h2>
         <p>
           The mobile app may request access to contacts so participants can choose who to
           message for campaign outreach. Only contacts the user selects are sent to Company
           systems; we do not ingest the entire address book by default.
         </p>
 
-        <h2 className="text-lg font-semibold text-hh-dark">SMS reminders (A2P)</h2>
+        <h2 className="text-lg font-semibold text-hh-dark">SMS Reminders (A2P)</h2>
         <p>
           Heart and Hustle Fundraising LLC may send <strong>optional</strong> automated
           fundraiser reminder text messages only when a participant explicitly opts in
           inside the mobile app. Program details and consent language are published at{" "}
           <Link href="/sms-reminders" className="text-hh-primary underline">
-            SMS reminders
+            SMS Reminders
           </Link>
           .
         </p>
@@ -99,7 +99,7 @@ export default function PrivacyPage() {
           </li>
         </ul>
 
-        <h2 className="text-lg font-semibold text-hh-dark">Student and youth privacy</h2>
+        <h2 className="text-lg font-semibold text-hh-dark">Student and Youth Privacy</h2>
         <p>
           Heart &amp; Hustle is designed to be <strong>FERPA</strong> and{" "}
           <strong>COPPA</strong> compliant. We do not sell student or children&apos;s
@@ -116,7 +116,7 @@ export default function PrivacyPage() {
           may be retained for required periods.
         </p>
 
-        <h2 className="text-lg font-semibold text-hh-dark">Support and requests</h2>
+        <h2 className="text-lg font-semibold text-hh-dark">Support and Requests</h2>
         <p>
           For privacy questions, contact <a className="text-hh-primary underline" href="mailto:privacy@hearthustlefund.com">privacy@hearthustlefund.com</a>. For general support, contact <a className="text-hh-primary underline" href="mailto:support@hearthustlefund.com">support@hearthustlefund.com</a>.
         </p>

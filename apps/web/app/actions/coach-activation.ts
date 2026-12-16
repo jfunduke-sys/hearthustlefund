@@ -26,7 +26,7 @@ export async function verifyAndSetCoachActivationCookie(
     return {
       ok: false,
       error:
-        "That looks like a payment collection (PP-) code. Use Start with my code with your PP- code — it opens payment collection, not fundraising.",
+        "That looks like a payment collection (PP-) code. Use Start With My Code with your PP- code — it opens payment collection, not fundraising.",
     };
   }
   const code = normalizeFundraiserSetupCode(codeRaw);

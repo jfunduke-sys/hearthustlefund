@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Returns the signed-in user's athlete row using the service role after verifying
- * the JWT. Used by the mobile app when direct PostgREST + RLS reads fail (RN auth timing).
+ * the JWT. Used By the mobile app when direct PostgREST + RLS reads fail (RN auth timing).
  */
 export async function GET(request: Request) {
   const auth = request.headers.get("authorization");

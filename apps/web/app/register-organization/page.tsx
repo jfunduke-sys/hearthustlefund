@@ -107,21 +107,21 @@ export default function RegisterOrganizationPage() {
 
         {done ? (
           <div className="mt-8 rounded-xl border bg-white p-6 text-sm text-slate-700">
-            <p className="font-semibold text-hh-dark">Registration received</p>
+            <p className="font-semibold text-hh-dark">Registration Received</p>
             <p className="mt-2 leading-relaxed">
               Heart &amp; Hustle will review your organization. When approved,
-              we email a setup code to the Main Organizer contact you listed.
-              Use Organizer login → Start with my code to activate your account.
+              we email a setup code to the Main Organizer Contact you listed.
+              Use Organizer Login → Start With My Code to activate your account.
             </p>
           </div>
         ) : (
           <form className="mt-8 space-y-4" onSubmit={(e) => void onSubmit(e)}>
             <div>
-              <Label>School / organization name</Label>
+              <Label>School / Organization Name</Label>
               <Input className="mt-1" name="organization_name" required />
             </div>
             <div>
-              <Label>District or legal entity</Label>
+              <Label>District or Legal Entity</Label>
               <Input className="mt-1" name="school_district" required />
               <p className="mt-1 text-xs text-slate-500">
                 If a booster club or private school has no district, enter your
@@ -129,7 +129,7 @@ export default function RegisterOrganizationPage() {
               </p>
             </div>
             <div>
-              <Label>Primary program (optional)</Label>
+              <Label>Primary Program (Optional)</Label>
               <Input
                 className="mt-1"
                 name="program_name"
@@ -167,7 +167,7 @@ export default function RegisterOrganizationPage() {
 
             <div className="border-t border-slate-200 pt-4">
               <p className="text-sm font-semibold text-hh-dark">
-                Main Organizer contact
+                Main Organizer Contact
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 This person receives the setup code and administers the school
@@ -176,16 +176,16 @@ export default function RegisterOrganizationPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label>First name</Label>
+                <Label>First Name</Label>
                 <Input className="mt-1" name="admin_first_name" required />
               </div>
               <div>
-                <Label>Last name</Label>
+                <Label>Last Name</Label>
                 <Input className="mt-1" name="admin_last_name" required />
               </div>
             </div>
             <div>
-              <Label>Email (setup code goes here)</Label>
+              <Label>Email (Setup Code Goes Here)</Label>
               <Input className="mt-1" name="admin_email" type="email" required />
             </div>
             <div>
@@ -193,7 +193,7 @@ export default function RegisterOrganizationPage() {
               <Input className="mt-1" name="admin_phone" required />
             </div>
             <div>
-              <Label>Notes (optional)</Label>
+              <Label>Notes (Optional)</Label>
               <Textarea className="mt-1" name="notes" rows={3} />
             </div>
 
@@ -223,11 +223,11 @@ export default function RegisterOrganizationPage() {
               </label>
             </div>
             <div>
-              <Label>Typed legal name (signature)</Label>
+              <Label>Typed Legal Name (Signature)</Label>
               <Input className="mt-1" name="signer_name" required />
             </div>
             <div>
-              <Label>Title / role</Label>
+              <Label>Title / Role</Label>
               <Input
                 className="mt-1"
                 name="signer_title"

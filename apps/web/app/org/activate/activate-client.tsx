@@ -43,7 +43,7 @@ export default function ActivatePaymentAccountClient() {
           Activate Payment Collection
         </h1>
         <p className="text-sm text-slate-600">
-          Prefer Organizer portal → <strong>Start with my code</strong> and
+          Prefer Organizer Portal → <strong>Start With My Code</strong> and
           enter your <span className="font-mono">PP-</span> code (same email as
           the approval). Or sign in below and activate here. You become the
           account admin and can invite co-organizers.

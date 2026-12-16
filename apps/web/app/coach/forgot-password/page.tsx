@@ -44,7 +44,7 @@ export default function CoachForgotPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <Card className="w-full max-w-md border-hh-dark/10">
         <CardHeader>
-          <CardTitle className="text-hh-dark">Organizer password recovery</CardTitle>
+          <CardTitle className="text-hh-dark">Organizer Password Recovery</CardTitle>
           <p className="text-sm text-slate-600">{BRAND.name}</p>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -53,7 +53,7 @@ export default function CoachForgotPasswordPage() {
           </p>
           <form className="space-y-4" onSubmit={onSubmit}>
             <div className="space-y-2">
-              <Label htmlFor="email">Organizer email</Label>
+              <Label htmlFor="email">Organizer Email</Label>
               <Input
                 id="email"
                 type="email"

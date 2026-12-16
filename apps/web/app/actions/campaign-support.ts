@@ -374,7 +374,7 @@ export async function supportUpdateFundraiserCore(input: {
   const about = input.donor_page_about?.trim() ?? "";
   if (about.length > DONOR_PAGE_ABOUT_MAX) {
     throw new Error(
-      `Donor page message must be ${DONOR_PAGE_ABOUT_MAX.toLocaleString()} characters or less.`
+      `Donor Page Message must be ${DONOR_PAGE_ABOUT_MAX.toLocaleString()} characters or less.`
     );
   }
 
@@ -386,7 +386,7 @@ export async function supportUpdateFundraiserCore(input: {
 
   if (frErr || !fr) throw new Error("Fundraiser not found.");
   if (fr.status !== "active") {
-    throw new Error("Campaign support edits are limited to active fundraisers.");
+    throw new Error("Campaign Support edits are limited to active fundraisers.");
   }
 
   const { error: upErr } = await admin
@@ -428,7 +428,7 @@ export async function supportUpdateUsesCampaignGroups(input: {
 
   if (frErr || !fr) throw new Error("Fundraiser not found.");
   if (fr.status !== "active") {
-    throw new Error("Campaign support edits are limited to active fundraisers.");
+    throw new Error("Campaign Support edits are limited to active fundraisers.");
   }
 
   if (!input.usesCampaignGroups) {

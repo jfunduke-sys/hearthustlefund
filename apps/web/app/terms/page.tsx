@@ -11,7 +11,7 @@ const pfrReg =
   process.env.NEXT_PUBLIC_IL_PFR_REGISTRATION_NUMBER?.trim() || "[YOUR NUMBER]";
 
 export const metadata: Metadata = {
-  title: "Terms of service",
+  title: "Terms of Service",
   description:
     "Heart and Hustle Fundraising LLC — Fundraising Services Agreement (terms of service).",
   alternates: { canonical: "/terms" },
@@ -25,12 +25,12 @@ export default function TermsPage() {
       <Link href="/" className="text-sm text-hh-primary hover:underline">
         ← Home
       </Link>
-      <h1 className="mt-6 font-display text-4xl font-medium tracking-tight text-hh-dark">Terms of service</h1>
+      <h1 className="mt-6 font-display text-4xl font-medium tracking-tight text-hh-dark">Terms of Service</h1>
       <p className="mt-2 text-sm text-slate-500">
         {BRAND.name}
         <span className="text-slate-400"> · </span>
         <Link href="/privacy" className="text-hh-primary hover:underline">
-          Privacy policy
+          Privacy Policy
         </Link>
       </p>
       <p className="mt-4 text-xs text-slate-500">
@@ -43,11 +43,11 @@ export default function TermsPage() {
         . Approved organizations also execute a signed copy with a W-9 for
         payouts. Organization and participant data practices are in our separate{" "}
         <Link href="/privacy" className="text-hh-primary underline">
-          Privacy policy
+          Privacy Policy
         </Link>
         . Donor-facing policies are published at{" "}
         <Link href="/donor-privacy" className="text-hh-primary underline">
-          Donor privacy policy
+          Donor Privacy Policy
         </Link>{" "}
         and{" "}
         <Link href="/donor-terms" className="text-hh-primary underline">
@@ -55,7 +55,7 @@ export default function TermsPage() {
         </Link>
         . Participant SMS disclosures (opt-in, frequency, STOP/HELP):{" "}
         <Link href="/sms-reminders" className="text-hh-primary underline">
-          SMS reminders
+          SMS Reminders
         </Link>
         .
       </p>

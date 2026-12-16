@@ -186,7 +186,7 @@ export default function OrganizerDashboardClient({
                 {schoolName}
               </h1>
               <p className="mt-1 text-sm text-slate-500">
-                Organizer dashboard · {brandName}
+                Organizer Dashboard · {brandName}
               </p>
             </div>
           </div>
@@ -345,7 +345,7 @@ export default function OrganizerDashboardClient({
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Payment collection
+                Payment Collection
               </h2>
             </div>
             <Link
@@ -363,11 +363,11 @@ export default function OrganizerDashboardClient({
                   <th className="px-4 py-3 font-medium">Campaign</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">Students</th>
-                  <th className="px-4 py-3 font-medium">Co-organizers</th>
+                  <th className="px-4 py-3 font-medium">Co-Organizers</th>
                   <th className="px-4 py-3 font-medium">Dates</th>
                   <th className="px-4 py-3 font-medium">Total</th>
                   <th className="px-4 py-3 font-medium">Net</th>
-                  <th className="px-4 py-3 font-medium">Last payout</th>
+                  <th className="px-4 py-3 font-medium">Last Payout</th>
                   <th className="px-4 py-3 font-medium"> </th>
                 </tr>
               </thead>
@@ -449,7 +449,7 @@ export default function OrganizerDashboardClient({
               <p className="mt-1 max-w-2xl text-sm text-slate-600">
                 Charitable donation campaigns. Separate from payment collection.
                 New fundraiser requests must be approved by Heart &amp; Hustle.
-                Approved fundraisers will receive an approved HH code.
+                Approved Fundraisers will receive an approved HH code.
               </p>
             </div>
             <Link

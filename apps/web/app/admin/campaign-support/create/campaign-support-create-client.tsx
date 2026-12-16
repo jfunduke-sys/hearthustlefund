@@ -182,9 +182,9 @@ export default function CampaignSupportCreateClient({ initialCode }: Props) {
         <Card className="mt-6 border-slate-200">
           <CardHeader>
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">
-              Campaign support
+              Campaign Support
             </p>
-            <CardTitle>Create campaign (HH code)</CardTitle>
+            <CardTitle>Create Campaign (HH Code)</CardTitle>
             <CardDescription>
               Creates the live fundraiser, marks the code used, and invites the
               organizer by email if they do not have an account yet. They land on the
@@ -209,7 +209,7 @@ export default function CampaignSupportCreateClient({ initialCode }: Props) {
                     </Link>
                   </Button>
                   <Button variant="outline" asChild>
-                    <Link href={`/admin/fundraisers/${doneId}`}>Admin fundraiser view</Link>
+                    <Link href={`/admin/fundraisers/${doneId}`}>Admin Fundraiser View</Link>
                   </Button>
                 </div>
               </div>
@@ -244,7 +244,7 @@ export default function CampaignSupportCreateClient({ initialCode }: Props) {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="sup-school">School name</Label>
+                  <Label htmlFor="sup-school">School Name</Label>
                   <Input
                     id="sup-school"
                     value={schoolName}

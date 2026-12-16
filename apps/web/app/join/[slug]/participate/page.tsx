@@ -13,7 +13,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const fr = await loadFundraiserJoinPreview(params.slug);
   if (!fr) {
-    return { title: "Join team (testing)", robots: { index: false, follow: false } };
+    return { title: "Join Team (Testing)", robots: { index: false, follow: false } };
   }
   return {
     title: `Web signup (testing) — ${fr.team_name}`,
@@ -53,9 +53,9 @@ export default async function JoinParticipatePage({
           {CAMPAIGN_SETUP_CODE.joinFlowReminder}
         </p>
         <p className="mt-3 text-xs leading-relaxed text-slate-600">
-          SMS reminders are explained on our{" "}
+          SMS Reminders are explained on our{" "}
           <Link href="/sms-reminders" className="font-semibold text-hh-primary underline">
-            SMS reminders
+            SMS Reminders
           </Link>{" "}
           page. They are optional and appear only{" "}
           <strong>after</strong> you successfully create your account—not on this

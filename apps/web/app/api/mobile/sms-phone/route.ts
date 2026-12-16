@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Send smsRemindersOptIn: true with a valid phone to opt in, or false to turn off SMS reminders.",
+          "Send smsRemindersOptIn: true with a valid phone to opt in, or false to turn off SMS Reminders.",
       },
       { status: 400 }
     );

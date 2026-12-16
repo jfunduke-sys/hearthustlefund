@@ -29,7 +29,7 @@ function normalizePaymentCode(raw: string) {
   return normalizePaymentSetupCode(raw);
 }
 
-/** Validate PP- code + email before Organizer portal creates/signs in. */
+/** Validate PP- code + email before Organizer Portal creates/signs in. */
 export async function verifyPaymentSetupCode(
   emailRaw: string,
   codeRaw: string
@@ -85,7 +85,7 @@ export async function verifyPaymentSetupCode(
     return {
       ok: false,
       error:
-        "This code was already used. Sign in as Returning Organizer, then open Payment collection from Organizer home.",
+        "This code was already used. Sign in as Returning Organizer, then open Payment Collection from Organizer Home.",
     };
   }
 
@@ -288,7 +288,7 @@ export async function acceptPaymentInvite(input: {
           withNames.error.message.includes("last_name")
         ) {
           throw new Error(
-            "Co-organizer name columns are missing. Run the payment campaign member names migration in Supabase."
+            "Co-Organizer name columns are missing. Run the payment campaign member names migration in Supabase."
           );
         }
         throw new Error(withNames.error.message);
@@ -304,7 +304,7 @@ export async function acceptPaymentInvite(input: {
           nameErr.message.includes("last_name")
         ) {
           throw new Error(
-            "Co-organizer name columns are missing. Run the payment campaign member names migration in Supabase."
+            "Co-Organizer name columns are missing. Run the payment campaign member names migration in Supabase."
           );
         }
         throw new Error(nameErr.message);

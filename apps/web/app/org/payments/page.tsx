@@ -39,14 +39,14 @@ export default async function OrgPaymentsPage({
   if (!first) {
     return (
       <div className="min-h-screen bg-slate-50 px-4 py-16 text-center">
-        <h1 className="text-2xl font-semibold">Payment collection</h1>
+        <h1 className="text-2xl font-semibold">Payment Collection</h1>
         <p className="mt-2 text-slate-600">
           You don&apos;t have a payment account yet. Request one, or accept an
           invite from your organization admin.
         </p>
         <p className="mt-4">
           <Link href="/start" className="text-hh-primary underline">
-            Choose a path
+            Choose a Path
           </Link>
         </p>
       </div>
@@ -130,7 +130,7 @@ export default async function OrgPaymentsPage({
     }
   }
 
-  // Account admin sees every campaign. Co-organizers only see campaigns they were invited to.
+  // Account Admin sees every campaign. Co-Organizers only see campaigns they were invited to.
   let visibleCampaignRows = campaignRows ?? [];
   if (role !== "owner") {
     const { data: campMemberships } = await admin

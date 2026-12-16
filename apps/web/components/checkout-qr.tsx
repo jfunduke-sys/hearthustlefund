@@ -47,7 +47,7 @@ export function CheckoutQrBlock({
             rel="noreferrer"
             className="font-medium text-hh-primary underline-offset-2 hover:underline"
           >
-            Print flyer (PDF via Print)
+            Print Flyer (PDF via Print)
           </a>
           <p className="max-w-xs text-xs text-slate-500 break-all">{pageUrl}</p>
         </div>

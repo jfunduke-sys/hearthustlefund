@@ -8,7 +8,7 @@ export default function CoachResetPasswordPage() {
       title="Set new Organizer password"
       loginHref="/coach/login"
       forgotHref="/coach/forgot-password"
-      successMessage="Password updated. Redirecting to Organizer login…"
+      successMessage="Password updated. Redirecting to Organizer Login…"
     />
   );
 }

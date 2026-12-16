@@ -65,7 +65,7 @@ export default function RequestPaymentsPage() {
       <MarketingSiteHeader />
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12">
         <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
-          Payment collection — not fundraising
+          Payment Collection — not fundraising
         </p>
         <h1 className="mt-2 text-3xl font-extrabold text-hh-dark">
           Collect Payments
@@ -99,15 +99,15 @@ export default function RequestPaymentsPage() {
         ) : (
           <form className="mt-8 space-y-4" onSubmit={(e) => void onSubmit(e)}>
             <div>
-              <Label>School / organization name</Label>
+              <Label>School / Organization Name</Label>
               <Input className="mt-1" name="organization_name" required />
             </div>
             <div>
-              <Label>District or legal entity</Label>
+              <Label>District or Legal Entity</Label>
               <Input className="mt-1" name="school_district" required />
             </div>
             <div>
-              <Label>Program name (optional)</Label>
+              <Label>Program Name (Optional)</Label>
               <Input
                 className="mt-1"
                 name="program_name"
@@ -134,16 +134,16 @@ export default function RequestPaymentsPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label>First name</Label>
+                <Label>First Name</Label>
                 <Input className="mt-1" name="admin_first_name" required />
               </div>
               <div>
-                <Label>Last name</Label>
+                <Label>Last Name</Label>
                 <Input className="mt-1" name="admin_last_name" required />
               </div>
             </div>
             <div>
-              <Label>Email (setup code goes here)</Label>
+              <Label>Email (Setup Code Goes Here)</Label>
               <Input className="mt-1" name="admin_email" type="email" required />
             </div>
             <div>
@@ -151,7 +151,7 @@ export default function RequestPaymentsPage() {
               <Input className="mt-1" name="admin_phone" required />
             </div>
             <div>
-              <Label>Notes (optional)</Label>
+              <Label>Notes (Optional)</Label>
               <Textarea className="mt-1" name="notes" rows={3} />
             </div>
 
@@ -177,11 +177,11 @@ export default function RequestPaymentsPage() {
               </label>
             </div>
             <div>
-              <Label>Typed legal name (signature)</Label>
+              <Label>Typed Legal Name (Signature)</Label>
               <Input className="mt-1" name="signer_name" required />
             </div>
             <div>
-              <Label>Title / role</Label>
+              <Label>Title / Role</Label>
               <Input
                 className="mt-1"
                 name="signer_title"

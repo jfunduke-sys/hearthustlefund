@@ -50,7 +50,7 @@ export default function JoinPaymentAccountPage({
       <div className="w-full max-w-md space-y-4 rounded-2xl border bg-white p-6">
         <div className="text-center">
           <h1 className="text-xl font-bold text-hh-dark">
-            Join as campaign co-organizer
+            Join as Campaign Co-Organizer
           </h1>
           <p className="mt-2 text-sm text-slate-600">
             Sign in with the invited email, enter your name, then accept. You
@@ -60,7 +60,7 @@ export default function JoinPaymentAccountPage({
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <Label htmlFor="first_name">First name</Label>
+            <Label htmlFor="first_name">First Name</Label>
             <Input
               id="first_name"
               className="mt-1"
@@ -71,7 +71,7 @@ export default function JoinPaymentAccountPage({
             />
           </div>
           <div>
-            <Label htmlFor="last_name">Last name</Label>
+            <Label htmlFor="last_name">Last Name</Label>
             <Input
               id="last_name"
               className="mt-1"

@@ -38,7 +38,7 @@ export default async function OrgPaymentCampaignPage({
   if (!membership) {
     return (
       <div className="min-h-screen bg-slate-50 px-4 py-16 text-center">
-        <h1 className="text-2xl font-semibold">Payment collection</h1>
+        <h1 className="text-2xl font-semibold">Payment Collection</h1>
         <p className="mt-2 text-slate-600">
           You don&apos;t have a payment account yet.
         </p>
@@ -309,7 +309,7 @@ export default async function OrgPaymentCampaignPage({
       ).then((p) => ({
         name: p.name,
         email: p.email,
-        role: "Account admin" as const,
+        role: "Account Admin" as const,
       }))
     : null;
 
@@ -350,7 +350,7 @@ export default async function OrgPaymentCampaignPage({
       return {
         name: storedName || person.name,
         email: person.email,
-        role: "Co-organizer" as const,
+        role: "Co-Organizer" as const,
       };
     })
   );

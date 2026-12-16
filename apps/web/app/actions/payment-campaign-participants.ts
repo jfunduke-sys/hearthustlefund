@@ -52,7 +52,7 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
     .eq("join_code", code)
     .maybeSingle();
   if (!campaign) {
-    throw new Error("Join code not found. Check with your coach or organizer.");
+    throw new Error("Join Code not found. Check with your coach or organizer.");
   }
   if (
     !paymentCampaignAcceptsNewPayments({
@@ -166,7 +166,7 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
     .eq("join_code", code)
     .maybeSingle();
   if (!campaign) {
-    return { ok: false as const, error: "Join code not found." };
+    return { ok: false as const, error: "Join Code not found." };
   }
   if (
     !paymentCampaignAcceptsNewPayments({

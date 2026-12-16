@@ -272,14 +272,14 @@ export default function ParticipateForm({ fundraiser }: { fundraiser: Fr }) {
           </p>
           <div className="flex flex-wrap gap-2">
             <Button asChild className="bg-hh-primary hover:bg-hh-primary/90">
-              <Link href={done.donatePath}>Preview donation page</Link>
+              <Link href={done.donatePath}>Preview Donation Page</Link>
             </Button>
             <Button
               variant="outline"
               type="button"
               onClick={() => void navigator.clipboard.writeText(fullDonate)}
             >
-              Copy link
+              Copy Link
             </Button>
           </div>
           <p className="text-xs leading-relaxed text-slate-600">
@@ -301,7 +301,7 @@ export default function ParticipateForm({ fundraiser }: { fundraiser: Fr }) {
     <Card className="overflow-hidden border-slate-200/90 shadow-xl shadow-hh-dark/10">
       <CardHeader className="border-b border-slate-100 bg-gradient-to-r from-white to-slate-50/80 pb-4">
         <CardTitle className="text-2xl font-bold text-hh-dark">
-          Join as a participant
+          Join as a Participant
         </CardTitle>
         <div className="space-y-2 pt-1 text-base leading-relaxed text-slate-600">
           <p>
@@ -319,7 +319,7 @@ export default function ParticipateForm({ fundraiser }: { fundraiser: Fr }) {
             in the app.
           </p>
           <p className="text-xs leading-relaxed text-slate-500">
-            Automated SMS reminders are not part of signup. After joining
+            Automated SMS Reminders are not part of signup. After joining
             successfully, this page—and the app Dashboard under Your Contact
             Info—offer an optional reminder opt-in separately.
           </p>

@@ -71,7 +71,7 @@ export async function createFundraiserAction(input: {
   end_date: string;
   school_logo_url: string | null;
   team_logo_url: string | null;
-  /** Optional “About this fundraiser” on public donate pages. */
+  /** Optional “About This Fundraiser” on public donate pages. */
   donor_page_about?: string | null;
   /** From intake prefill: campaign uses teams/groups and group managers. */
   uses_campaign_groups?: boolean;
@@ -438,7 +438,7 @@ export async function setCoachShowOnTeamRoster(input: {
 const DONOR_PAGE_ABOUT_MAX = 4000;
 
 /**
- * Updates the public donate page “About this fundraiser” copy for the coach’s campaign.
+ * Updates the public donate page “About This Fundraiser” copy for the coach’s campaign.
  */
 export async function updateCoachFundraiserDonorPageAbout(input: {
   fundraiserId: string;

@@ -144,7 +144,7 @@ export default function CoachGroupsSetup({
             Roster setup
           </p>
           <h3 className="mt-1 text-lg font-semibold text-hh-dark">
-            Groups, managers, and placements
+            Groups, Managers, and Placements
           </h3>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
             Set how many groups you need, name them, assign a manager per group, then
@@ -216,7 +216,7 @@ export default function CoachGroupsSetup({
       <Dialog open={replaceOpen} onOpenChange={setReplaceOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Replace all groups?</DialogTitle>
+            <DialogTitle>Replace All Groups?</DialogTitle>
             <DialogDescription>
               This removes every group&apos;s name, all participant placements, and
               all group manager assignments, then creates the new empty groups.

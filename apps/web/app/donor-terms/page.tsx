@@ -3,7 +3,7 @@ import Link from "next/link";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "Donor terms of service",
+  title: "Donor Terms of Service",
   description:
     "Terms governing donor interactions and checkout flows on Heart & Hustle donation pages.",
   alternates: { canonical: "/donor-terms" },
@@ -15,12 +15,12 @@ export default function DonorTermsPage() {
       <Link href="/" className="text-sm text-hh-primary hover:underline">
         ← Home
       </Link>
-      <h1 className="mt-6 text-3xl font-bold text-hh-dark">Donor terms of service</h1>
+      <h1 className="mt-6 text-3xl font-bold text-hh-dark">Donor Terms of Service</h1>
       <p className="mt-2 text-sm text-slate-500">
         {BRAND.name}
         <span className="text-slate-400"> · </span>
         <Link href="/donor-privacy" className="text-hh-primary hover:underline">
-          Donor privacy policy
+          Donor Privacy Policy
         </Link>
       </p>
       <p className="mt-4 text-xs text-slate-500">

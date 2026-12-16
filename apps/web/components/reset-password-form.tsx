@@ -117,7 +117,7 @@ export function ResetPasswordForm({
           ) : null}
           <form className="space-y-4" onSubmit={onSubmit}>
             <div className="space-y-2">
-              <Label htmlFor="new-password">New password</Label>
+              <Label htmlFor="new-password">New Password</Label>
               <Input
                 id="new-password"
                 type="password"
@@ -154,12 +154,12 @@ export function ResetPasswordForm({
               <p className="text-sm text-emerald-700">{successMessage}</p>
             ) : null}
             <Button type="submit" className="w-full" disabled={!ready || loading}>
-              {loading ? "Updating…" : "Update password"}
+              {loading ? "Updating…" : "Update Password"}
             </Button>
           </form>
           <p className="text-center text-sm text-slate-600">
             <Link href={forgotHref} className="text-hh-primary hover:underline">
-              Need a new reset link?
+              Need a New Reset Link?
             </Link>
           </p>
         </CardContent>

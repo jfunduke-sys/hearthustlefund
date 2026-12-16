@@ -123,7 +123,7 @@ export function DonateShareRow({
         id="donate-share-heading"
         className="text-sm font-semibold uppercase tracking-wide text-slate-500"
       >
-        Share this page
+        Share This Page
       </h2>
       <p className="mt-1 text-sm leading-relaxed text-slate-600">
         Help spread the word — no donation required. Anyone can use your link to
@@ -146,7 +146,7 @@ export function DonateShareRow({
           className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-800 transition hover:border-hh-primary/40 hover:bg-white"
         >
           <Share2 className="h-4 w-4 shrink-0 text-hh-primary" aria-hidden />
-          {copied ? "Copied!" : "Copy link"}
+          {copied ? "Copied!" : "Copy Link"}
         </button>
         {socialLinks ? (
           <>
@@ -184,7 +184,7 @@ export function DonateShareRow({
         ) : (
           <p className="w-full text-xs text-slate-500">
             Social buttons load once this page&apos;s link is available — use{" "}
-            <strong>Copy link</strong> after it enables, or copy from your
+            <strong>Copy Link</strong> after it enables, or copy from your
             browser&apos;s address bar.
           </p>
         )}

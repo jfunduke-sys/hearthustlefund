@@ -63,8 +63,8 @@ function validateRequestForm(fd: FormData): string | null {
 
   const adminFirst = trimOrEmpty(fd.get("admin_first_name"));
   const adminLast = trimOrEmpty(fd.get("admin_last_name"));
-  if (!adminFirst) return "Organizer first name is required.";
-  if (!adminLast) return "Organizer last name is required.";
+  if (!adminFirst) return "Organizer First Name is required.";
+  if (!adminLast) return "Organizer Last Name is required.";
 
   const email = trimOrEmpty(fd.get("admin_email"));
   if (!email) return "Email is required.";
@@ -233,7 +233,7 @@ export default function RequestFundraiserClient({
                 {BRAND.name}
               </p>
               <h1 className="mt-2 font-display text-3xl font-medium tracking-tight text-white sm:text-4xl lg:text-5xl">
-                Request a school fundraiser
+                Request a School Fundraiser
               </h1>
             </div>
           </div>
@@ -424,10 +424,10 @@ export default function RequestFundraiserClient({
                 <fieldset className="space-y-3">
                   <legend className="sr-only">Fundraiser launch preference</legend>
                   <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">
-                    Launch support
+                    Launch Support
                   </p>
                   <p className="text-base font-semibold text-hh-dark">
-                    How would you like to get started?
+                    How Would You Like to Get Started?
                   </p>
                   <p className="text-sm text-slate-600">
                     Choose one. Either option works — pick the support level that
@@ -475,7 +475,7 @@ export default function RequestFundraiserClient({
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="admin_first_name" className="text-base">
-                      Organizer first name
+                      Organizer First Name
                     </Label>
                     <Input
                       id="admin_first_name"
@@ -488,7 +488,7 @@ export default function RequestFundraiserClient({
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="admin_last_name" className="text-base">
-                      Organizer last name
+                      Organizer Last Name
                     </Label>
                     <Input
                       id="admin_last_name"
@@ -551,7 +551,7 @@ export default function RequestFundraiserClient({
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="estimated_goal" className="text-base">
-                    Estimated Fundraising Goal (total $)
+                    Estimated Fundraising Goal (Total $)
                   </Label>
                   <Input
                     id="estimated_goal"
@@ -575,7 +575,7 @@ export default function RequestFundraiserClient({
                     Teams or groups for this campaign
                   </legend>
                   <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">
-                    Campaign structure
+                    Campaign Structure
                   </p>
                   <p className="text-base font-semibold text-hh-dark">
                     Teams/Groups for This Campaign?
@@ -647,7 +647,7 @@ export default function RequestFundraiserClient({
                 <div className="space-y-5 border-t border-hh-primary/40 pt-6">
                   <div className="space-y-1">
                     <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">
-                      Electronic signature
+                      Electronic Signature
                     </p>
                     <p className="text-base font-semibold text-hh-dark sm:text-lg">
                       Sign the Fundraising Services Agreement
@@ -672,7 +672,7 @@ export default function RequestFundraiserClient({
                   <div className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="signer_name" className="text-sm font-semibold text-hh-dark">
-                        Full legal name
+                        Full Legal Name
                       </Label>
                       <Input
                         id="signer_name"
@@ -688,7 +688,7 @@ export default function RequestFundraiserClient({
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="signer_title" className="text-sm font-semibold text-hh-dark">
-                        Title / role
+                        Title / Role
                       </Label>
                       <Input
                         id="signer_title"

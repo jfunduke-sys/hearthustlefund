@@ -348,7 +348,7 @@ export default function DonateForm({
             id="about-fundraiser"
             className="text-sm font-semibold uppercase tracking-wide text-slate-500"
           >
-            About this fundraiser
+            About This Fundraiser
           </h2>
           <p className="mt-3 whitespace-pre-wrap text-[15px] leading-relaxed text-slate-700">
             {aboutText}
@@ -406,7 +406,7 @@ export default function DonateForm({
             id="choose-amount"
             className="text-sm font-semibold uppercase tracking-wide text-slate-500"
           >
-            Donate now — choose an amount
+            Donate Now — Choose an Amount
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             Select a level or enter any amount ($
@@ -790,7 +790,7 @@ export default function DonateForm({
                 href="/donor-privacy"
                 className="text-hh-primary underline underline-offset-2"
               >
-                Donor privacy policy
+                Donor Privacy Policy
               </Link>
               . Tax treatment depends on the receiving organization and your own
               circumstances. Consult your tax advisor.

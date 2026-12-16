@@ -56,7 +56,7 @@ export default function CoachRegisterPage() {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
       <Card className="w-full max-w-md border-hh-dark/10">
         <CardHeader>
-          <CardTitle className="text-hh-dark">Organizer registration</CardTitle>
+          <CardTitle className="text-hh-dark">Organizer Registration</CardTitle>
           <CardDescription>{BRAND.name}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -65,7 +65,7 @@ export default function CoachRegisterPage() {
             <Link href="/coach/login" className="font-medium text-hh-primary underline">
               Organizer Login
             </Link>{" "}
-            → <strong>Start with my code</strong> so you can enter your email,
+            → <strong>Start With My Code</strong> so you can enter your email,
             code, and password in one flow—then build your campaign.
           </div>
           <form className="space-y-4" onSubmit={onSubmit}>

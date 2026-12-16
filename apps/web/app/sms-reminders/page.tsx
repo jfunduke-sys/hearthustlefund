@@ -15,7 +15,7 @@ import {
 } from "@heart-and-hustle/shared";
 
 export const metadata: Metadata = {
-  title: "SMS reminders",
+  title: "SMS Reminders",
   description:
     "How Heart & Hustle Fundraising obtains consent for optional campaign reminder texts, opt-out, and policies.",
   alternates: { canonical: "/sms-reminders" },
@@ -128,14 +128,14 @@ export default function SmsRemindersInfoPage() {
             SMS program
           </p>
           <h1 className="mt-3 font-display text-3xl font-medium tracking-tight text-white sm:text-5xl">
-            Fundraising reminder texts
+            Fundraising Reminder Texts
           </h1>
         </div>
       </section>
       <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6 sm:py-14">
         <p className="text-base leading-relaxed text-slate-600">
           <strong>{PLATFORM.displayName}</strong> ({appUrl}) sends{" "}
-          <strong>optional</strong>, short automated SMS reminders during an{" "}
+          <strong>optional</strong>, short automated SMS Reminders during an{" "}
           <strong>active</strong> school/team fundraiser. Reminders help
           participants follow up with supporters they already contacted. Message
           and data rates may apply. We do not buy phone lists or send unrelated
@@ -144,7 +144,7 @@ export default function SmsRemindersInfoPage() {
 
         <section className="mt-10 space-y-4 text-slate-800">
           <h2 className="text-lg font-semibold text-hh-dark">
-            How users opt in (Call to Action)
+            How Users Opt In (Call to Action)
           </h2>
           <p className="text-sm leading-relaxed sm:text-base">
             Opt-in is <strong>optional</strong> and <strong>separate from account
@@ -198,7 +198,7 @@ export default function SmsRemindersInfoPage() {
         </section>
 
         <section className="mt-10 space-y-4 text-slate-800">
-          <h2 className="text-lg font-semibold text-hh-dark">Consent language</h2>
+          <h2 className="text-lg font-semibold text-hh-dark">Consent Language</h2>
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
               Exact checkbox text · version {SMS_REMINDER_CONSENT_VERSION}
@@ -215,7 +215,7 @@ export default function SmsRemindersInfoPage() {
 
         <section className="mt-8 space-y-3 text-sm leading-relaxed text-slate-800 sm:text-base">
           <h2 className="text-lg font-semibold text-hh-dark">
-            Sample automated messages
+            Sample Automated Messages
           </h2>
           <p>
             This A2P campaign covers <strong>platform-sent reminder texts only</strong>{" "}
@@ -223,7 +223,7 @@ export default function SmsRemindersInfoPage() {
           </p>
           <ul className="list-disc space-y-2 pl-5 text-xs sm:text-sm">
             <li>
-              Heart &amp; Hustle: 3 awaiting donation — open app, Send reminders.
+              Heart &amp; Hustle: 3 awaiting donation — open app, Send Reminders.
               Lincoln Basketball. Reply STOP to cancel.
             </li>
             <li>
@@ -243,7 +243,7 @@ export default function SmsRemindersInfoPage() {
         </section>
 
         <section className="mt-8 space-y-3 text-sm leading-relaxed text-slate-800 sm:text-base">
-          <h2 className="text-lg font-semibold text-hh-dark">Opt out and help</h2>
+          <h2 className="text-lg font-semibold text-hh-dark">Opt Out and Help</h2>
           <p>
             Reply <strong>STOP</strong> to cancel further texts from us. Reply{" "}
             <strong>HELP</strong> for help. User may also turn off reminders in the
@@ -259,14 +259,14 @@ export default function SmsRemindersInfoPage() {
               href="/terms"
               className="font-semibold text-hh-primary underline underline-offset-2"
             >
-              Terms of service
+              Terms of Service
             </Link>{" "}
             ·{" "}
             <Link
               href="/privacy"
               className="font-semibold text-hh-primary underline underline-offset-2"
             >
-              Privacy policy
+              Privacy Policy
             </Link>{" "}
             ·{" "}
             <Link
@@ -277,7 +277,7 @@ export default function SmsRemindersInfoPage() {
             </Link>
           </p>
           <p className="text-slate-600">
-            Privacy policy:{" "}
+            Privacy Policy:{" "}
             <a
               href={`${appUrl}/privacy`}
               className="font-semibold text-hh-primary underline underline-offset-2"

@@ -12,7 +12,7 @@ export default function StartPage() {
           {BRAND.name}
         </p>
         <h1 className="mt-2 text-3xl font-extrabold text-hh-dark">
-          What do you want to set up?
+          What Do You Want to Set Up?
         </h1>
         <p className="mt-3 text-slate-600">
           Most schools start by registering the organization (Main Organizer).

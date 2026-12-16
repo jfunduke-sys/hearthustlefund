@@ -84,7 +84,7 @@ async function assertMember(paymentAccountId: string, userId: string) {
   return membership;
 }
 
-/** Account admin: any campaign. Co-organizer: only campaigns they were invited to. */
+/** Account Admin: any campaign. Co-Organizer: only campaigns they were invited to. */
 async function assertCampaignAccess(
   paymentAccountId: string,
   campaignId: string,
@@ -419,7 +419,7 @@ export async function setPaymentCampaignLogo(input: {
   if (error) {
     if (error.message.includes("logo_url")) {
       throw new Error(
-        "Campaign logo column is missing. Run the payment campaign logo migration in Supabase."
+        "Campaign Logo column is missing. Run the payment campaign logo migration in Supabase."
       );
     }
     throw new Error(error.message);
@@ -939,7 +939,7 @@ export async function ensurePaymentCampaignHasJoinCode(input: {
     .maybeSingle();
   if (error?.message?.includes("join_code")) {
     throw new Error(
-      "Join codes need a database update. Run the payment campaign participants migration in Supabase."
+      "Join Codes need a database update. Run the payment campaign participants migration in Supabase."
     );
   }
   if (!campaign) throw new Error("Campaign not found.");

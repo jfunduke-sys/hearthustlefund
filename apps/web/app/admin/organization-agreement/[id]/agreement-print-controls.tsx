@@ -117,7 +117,7 @@ export function AgreementPrintControls({
           href="/admin"
           className="text-sm font-medium text-hh-primary hover:underline"
         >
-          ← Back to admin
+          ← Back to Admin
         </a>
       </div>
 

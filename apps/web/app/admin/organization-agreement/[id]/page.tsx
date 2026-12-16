@@ -273,7 +273,7 @@ export default async function OrganizationAgreementPage({
           <div className="mt-4 rounded border border-slate-200 p-4 text-xs leading-relaxed text-slate-600 print:border-slate-300">
             This agreement was accepted and signed electronically by the
             Organizer (coach or authorized program representative) for this
-            campaign via hearthustlefund.com. Electronic signatures are legally
+            campaign via hearthustlefund.com. Electronic Signatures are legally
             binding under the U.S. E-SIGN Act and applicable Illinois law.
           </div>
 

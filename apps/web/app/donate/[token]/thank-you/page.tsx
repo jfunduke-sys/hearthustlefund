@@ -18,7 +18,7 @@ export async function generateMetadata({
   params: { token: string };
 }): Promise<Metadata> {
   return {
-    title: "Thank you",
+    title: "Thank You",
     robots: { index: false, follow: false },
     alternates: {
       canonical: `/donate/${encodeURIComponent(params.token)}/thank-you`,

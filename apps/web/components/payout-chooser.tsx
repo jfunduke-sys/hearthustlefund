@@ -34,7 +34,7 @@ export function PayoutChooser({
   open,
   onOpenChange,
   grossAmount,
-  title = "Get payout",
+  title = "Get Payout",
   connectReady,
   pending,
   onChoose,
@@ -85,7 +85,7 @@ export function PayoutChooser({
           <div className="rounded-lg border border-slate-200 p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-semibold text-hh-dark">Bank transfer</p>
+                <p className="font-semibold text-hh-dark">Bank Transfer</p>
                 <p className="mt-0.5 text-2xl font-extrabold tabular-nums text-hh-dark">
                   ${quote.connect.netAmount.toFixed(2)}
                 </p>

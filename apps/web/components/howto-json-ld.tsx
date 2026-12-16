@@ -52,7 +52,7 @@ export function HowToJsonLd({ steps }: { steps: Step[] }) {
             name: "How does a Heart & Hustle high school fundraiser work after the request?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: "Heart & Hustle reviews the request and Illinois paperwork, emails a campaign setup code, and the Organizer builds the campaign. Participants join in the app, share personal donation links, and the program receives payout after the campaign ends.",
+              text: "Heart & Hustle reviews the request and Illinois paperwork, emails a campaign setup code, and the Organizer builds the campaign. Participants Join in the App, share personal donation links, and the program receives payout after the campaign ends.",
             },
           },
           {

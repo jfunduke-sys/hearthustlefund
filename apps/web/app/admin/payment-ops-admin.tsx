@@ -99,7 +99,7 @@ export function PaymentOpsAdmin({
     <div className="space-y-8">
       <div>
         <h3 className="text-base font-semibold text-hh-dark">
-          Payment accounts &amp; campaigns
+          Payment Accounts &amp; campaigns
         </h3>
         <p className="mt-1 text-sm text-slate-600">
           Manage live payment-collection accounts and campaigns (separate from
@@ -259,7 +259,7 @@ export function PaymentOpsAdmin({
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2">Total</th>
                 <th className="px-3 py-2">Net</th>
-                <th className="px-3 py-2">Last payout</th>
+                <th className="px-3 py-2">Last Payout</th>
                 <th className="px-3 py-2" />
               </tr>
             </thead>
@@ -348,7 +348,7 @@ export function PaymentOpsAdmin({
                             disabled={pending}
                             onClick={() => setPayoutFor(c)}
                           >
-                            Get payout
+                            Get Payout
                           </Button>
                         ) : null}
                       </div>

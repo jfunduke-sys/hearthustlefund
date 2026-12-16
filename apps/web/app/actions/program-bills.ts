@@ -33,7 +33,7 @@ async function assertPaymentMember(paymentAccountId: string, userId: string) {
   return { admin, membership };
 }
 
-/** Account admin can act on any campaign; co-organizers only on campaigns they were invited to. */
+/** Account Admin can act on any campaign; co-organizers only on campaigns they were invited to. */
 async function assertCampaignAccess(
   admin: ReturnType<typeof createAdminClient>,
   paymentAccountId: string,

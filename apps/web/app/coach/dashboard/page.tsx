@@ -45,7 +45,7 @@ export default async function CoachDashboardPage({
   if (!activeRaw) {
     return (
       <div className="min-h-screen bg-slate-50 px-4 py-16 text-center">
-        <h1 className="text-2xl font-semibold text-hh-dark">Organizer dashboard</h1>
+        <h1 className="text-2xl font-semibold text-hh-dark">Organizer Dashboard</h1>
         <p className="mt-2 text-slate-600">
           You don&apos;t have a fundraiser yet. Create one with your approved
           code.

@@ -57,12 +57,12 @@ type Campaign = {
   accountAdmin: {
     name: string | null;
     email: string | null;
-    role: "Account admin";
+    role: "Account Admin";
   } | null;
   coOrganizers: {
     name: string | null;
     email: string | null;
-    role: "Co-organizer";
+    role: "Co-Organizer";
   }[];
   pendingInvites: { email: string }[];
   participants: {
@@ -257,7 +257,7 @@ export default function CampaignDetailClient({
             href="/org/payments"
             className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
           >
-            ← All campaigns
+            ← All Campaigns
           </Link>
         </div>
       </header>
@@ -313,7 +313,7 @@ export default function CampaignDetailClient({
                     })
                   }
                 >
-                  Close campaign
+                  Close Campaign
                 </Button>
               ) : null}
               {isAdmin && campaign.status === "closed" ? (
@@ -331,7 +331,7 @@ export default function CampaignDetailClient({
                     })
                   }
                 >
-                  Reopen campaign
+                  Reopen Campaign
                 </Button>
               ) : null}
             </div>
@@ -350,7 +350,7 @@ export default function CampaignDetailClient({
                   <p className="mt-0.5 text-base font-semibold text-hh-dark">
                     {campaign.accountAdmin.name ||
                       campaign.accountAdmin.email ||
-                      "Account admin"}
+                      "Account Admin"}
                   </p>
                   {campaign.accountAdmin.email ? (
                     <a
@@ -366,7 +366,7 @@ export default function CampaignDetailClient({
                 <li key={`co-${m.email ?? i}`} className="min-w-[12rem]">
                   <p className="text-xs font-medium text-slate-500">{m.role}</p>
                   <p className="mt-0.5 text-base font-semibold text-hh-dark">
-                    {m.name || m.email || "Co-organizer"}
+                    {m.name || m.email || "Co-Organizer"}
                   </p>
                   {m.email ? (
                     <a
@@ -381,7 +381,7 @@ export default function CampaignDetailClient({
               {campaign.pendingInvites.map((inv, i) => (
                 <li key={`pending-${inv.email}-${i}`} className="min-w-[12rem]">
                   <p className="text-xs font-medium text-amber-700">
-                    Invite pending
+                    Invite Pending
                   </p>
                   <p className="mt-0.5 text-base font-semibold text-hh-dark">
                     {inv.email}
@@ -476,7 +476,7 @@ export default function CampaignDetailClient({
         </section>
 
         <section className="rounded-xl border bg-white p-5">
-          <h2 className="font-semibold text-hh-dark">Student join link</h2>
+          <h2 className="font-semibold text-hh-dark">Student Join Link</h2>
           <p className="mt-1 text-sm text-slate-600">
             Share this so each student/parent creates a personal pay link
             credited to this campaign.
@@ -503,7 +503,7 @@ export default function CampaignDetailClient({
                       })
                   }
                 >
-                  {joinCopied ? "Copied" : "Copy join link"}
+                  {joinCopied ? "Copied" : "Copy Join Link"}
                 </Button>
                 <a
                   className="inline-flex items-center text-sm text-hh-primary underline"
@@ -528,7 +528,7 @@ export default function CampaignDetailClient({
                     campaignId: campaign.id,
                   });
                   router.refresh();
-                  return "Join code created.";
+                  return "Join Code created.";
                 })
               }
             >
@@ -540,7 +540,7 @@ export default function CampaignDetailClient({
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-hh-dark">
-                  Joined students
+                  Joined Students
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Everyone who used the join link, with their personal pay link.
@@ -652,7 +652,7 @@ export default function CampaignDetailClient({
 
         <section className="rounded-xl border bg-white p-5">
           <h2 className="font-semibold text-hh-dark">
-            Single-payee payment link
+            Single-Payee Payment Link
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             Create one link to send to a specific payee. For many students, use
@@ -841,7 +841,7 @@ export default function CampaignDetailClient({
           )}
 
           <div className="mt-6 overflow-x-auto">
-            <h3 className="mb-2 text-sm font-semibold">Payment links</h3>
+            <h3 className="mb-2 text-sm font-semibold">Payment Links</h3>
             <table className="w-full text-left text-sm">
               <thead className="border-b text-xs uppercase text-slate-500">
                 <tr>
@@ -929,7 +929,7 @@ export default function CampaignDetailClient({
 
         {isAdmin ? (
           <section className="rounded-xl border bg-white p-5">
-            <h2 className="font-semibold text-hh-dark">Edit campaign</h2>
+            <h2 className="font-semibold text-hh-dark">Edit Campaign</h2>
             <div className="mt-4 space-y-3">
               <div>
                 <Label>Campaign name</Label>
@@ -1015,7 +1015,7 @@ export default function CampaignDetailClient({
         ) : null}
 
         <section className="rounded-xl border bg-white p-5">
-          <h2 className="font-semibold text-hh-dark">Campaign logo</h2>
+          <h2 className="font-semibold text-hh-dark">Campaign Logo</h2>
           <p className="mt-1 text-xs text-slate-600">
             Optional. Shown on pay links and flyers. PNG, JPG, or WebP up to{" "}
             {MAX_LOGO_MB} MB.
@@ -1072,7 +1072,7 @@ export default function CampaignDetailClient({
                     logoUrl: pub.publicUrl,
                   });
                   router.refresh();
-                  return "Campaign logo updated.";
+                  return "Campaign Logo updated.";
                 });
               }}
             />
@@ -1088,11 +1088,11 @@ export default function CampaignDetailClient({
                       logoUrl: null,
                     });
                     router.refresh();
-                    return "Campaign logo removed.";
+                    return "Campaign Logo removed.";
                   })
                 }
               >
-                Remove logo
+                Remove Logo
               </Button>
             ) : null}
           </div>
@@ -1109,10 +1109,10 @@ export default function CampaignDetailClient({
         {isAdmin ? (
           <section className="rounded-xl border bg-white p-5">
             <h2 className="font-semibold text-hh-dark">
-              Share with a co-organizer
+              Share with a Co-Organizer
             </h2>
             <p className="mt-1 text-xs text-slate-600">
-              Account admin is always a co-organizer. Invite a coach, teacher,
+              Account Admin is always a co-organizer. Invite a coach, teacher,
               or staff for this campaign only.
             </p>
             {(campaign.coOrganizers.length > 0 ||
@@ -1121,11 +1121,11 @@ export default function CampaignDetailClient({
                 {campaign.coOrganizers.map((m, i) => (
                   <li key={`m-${i}`}>
                     {m.name ? `${m.name} · ` : ""}
-                    {m.email ?? "Member"} · Co-organizer
+                    {m.email ?? "Member"} · Co-Organizer
                   </li>
                 ))}
                 {campaign.pendingInvites.map((inv, i) => (
-                  <li key={`p-${i}`}>{inv.email} · Invite pending</li>
+                  <li key={`p-${i}`}>{inv.email} · Invite Pending</li>
                 ))}
               </ul>
             )}

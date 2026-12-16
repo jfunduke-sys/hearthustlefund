@@ -3,9 +3,9 @@ import Link from "next/link";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "Donor privacy policy",
+  title: "Donor Privacy Policy",
   description:
-    "Privacy policy for donor interactions on Heart & Hustle donation pages and checkout.",
+    "Privacy Policy for donor interactions on Heart & Hustle donation pages and checkout.",
   alternates: { canonical: "/donor-privacy" },
 };
 
@@ -15,12 +15,12 @@ export default function DonorPrivacyPage() {
       <Link href="/" className="text-sm text-hh-primary hover:underline">
         ← Home
       </Link>
-      <h1 className="mt-6 text-3xl font-bold text-hh-dark">Donor privacy policy</h1>
+      <h1 className="mt-6 text-3xl font-bold text-hh-dark">Donor Privacy Policy</h1>
       <p className="mt-2 text-sm text-slate-500">
         {BRAND.name}
         <span className="text-slate-400"> · </span>
         <Link href="/donor-terms" className="text-hh-primary hover:underline">
-          Donor terms of service
+          Donor Terms of Service
         </Link>
       </p>
       <p className="mt-4 text-xs text-slate-500">
@@ -28,7 +28,7 @@ export default function DonorPrivacyPage() {
       </p>
 
       <section className="mt-8 space-y-4 text-sm leading-relaxed">
-        <h2 className="text-lg font-semibold text-hh-dark">What we collect from donors</h2>
+        <h2 className="text-lg font-semibold text-hh-dark">What We Collect from donors</h2>
         <p>
           Depending on page options, donor-side interactions may include donation
           amount, optional display name, optional email, optional phone, payment

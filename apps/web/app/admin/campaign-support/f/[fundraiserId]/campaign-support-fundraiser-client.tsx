@@ -98,7 +98,7 @@ export default function CampaignSupportFundraiserClient({
   if (initialFr.status !== "active") {
     return (
       <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-        Campaign support editing is only available for <strong>active</strong>{" "}
+        Campaign Support editing is only available for <strong>active</strong>{" "}
         fundraisers. This campaign is <strong>{initialFr.status}</strong>. Use the
         standard admin fundraiser page for read-only review.
       </div>
@@ -161,16 +161,16 @@ export default function CampaignSupportFundraiserClient({
           <Link href="/admin">← SuperAdmin</Link>
         </Button>
         <Button variant="outline" size="sm" asChild>
-          <Link href={`/admin/fundraisers/${initialFr.id}`}>Admin fundraiser view</Link>
+          <Link href={`/admin/fundraisers/${initialFr.id}`}>Admin Fundraiser View</Link>
         </Button>
       </div>
 
       <div>
         <h1 className="text-2xl font-bold text-hh-dark">
-          Campaign support · {initialFr.school_name}
+          Campaign Support · {initialFr.school_name}
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Organizer: <strong>{coachEmail ?? "—"}</strong> · Join code{" "}
+          Organizer: <strong>{coachEmail ?? "—"}</strong> · Join Code{" "}
           <span className="font-mono">{initialFr.join_code ?? "—"}</span> · Public join{" "}
           <Link
             className="text-hh-primary underline"
@@ -203,11 +203,11 @@ export default function CampaignSupportFundraiserClient({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Campaign details</CardTitle>
+          <CardTitle className="text-lg">Campaign Details</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
-            <Label>School name</Label>
+            <Label>School Name</Label>
             <Input value={schoolName} onChange={(e) => setSchoolName(e.target.value)} />
           </div>
           <div className="space-y-2 sm:col-span-2">
@@ -300,7 +300,7 @@ export default function CampaignSupportFundraiserClient({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Teams / groups</CardTitle>
+          <CardTitle className="text-lg">Teams / Groups</CardTitle>
           <p className="text-sm text-slate-600">
             Turning teams/groups off permanently deletes group configuration. Confirm
             with the organizer when possible.
@@ -417,7 +417,7 @@ export default function CampaignSupportFundraiserClient({
       <Dialog open={groupsOffOpen} onOpenChange={setGroupsOffOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Turn off teams and groups?</DialogTitle>
+            <DialogTitle>Turn Off Teams and Groups?</DialogTitle>
             <DialogDescription asChild>
               <div className="space-y-2 text-sm text-slate-600">
                 <p>

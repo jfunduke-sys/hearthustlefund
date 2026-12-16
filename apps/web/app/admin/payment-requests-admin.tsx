@@ -128,7 +128,7 @@ export function PaymentRequestsAdmin({
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
-        Payment collection requests use the commercial agreement, not the
+        Payment Collection requests use the commercial agreement, not the
         Illinois fundraising FSA. Approving issues a PP- code and emails
         instructions from no-reply@hearthustlefund.com when Resend is configured.
         Duplicate school/district matches are blocked unless you invite onto the
@@ -260,7 +260,7 @@ export function PaymentRequestsAdmin({
                                 })
                               }
                             >
-                              Invite to existing account
+                              Invite to Existing Account
                             </Button>
                           ) : null}
                           {primaryAccount ? (
@@ -278,7 +278,7 @@ export function PaymentRequestsAdmin({
                                 })
                               }
                             >
-                              Reject as duplicate
+                              Reject as Duplicate
                             </Button>
                           ) : (
                             <Button
@@ -295,7 +295,7 @@ export function PaymentRequestsAdmin({
                                 })
                               }
                             >
-                              Reject as duplicate
+                              Reject as Duplicate
                             </Button>
                           )}
                           <Button
@@ -321,7 +321,7 @@ export function PaymentRequestsAdmin({
                               })
                             }
                           >
-                            Approve anyway
+                            Approve Anyway
                           </Button>
                           {primaryAccount &&
                           primaryAccount.status === "active" ? (
@@ -340,7 +340,7 @@ export function PaymentRequestsAdmin({
                                 })
                               }
                             >
-                              Cancel existing account
+                              Cancel Existing Account
                             </Button>
                           ) : null}
                         </>
@@ -373,7 +373,7 @@ export function PaymentRequestsAdmin({
       <Dialog open={!!launch} onOpenChange={() => setLaunch(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Payment collection code generated</DialogTitle>
+            <DialogTitle>Payment Collection code generated</DialogTitle>
             <DialogDescription>
               {launch?.emailSent
                 ? `Email sent to ${launch.email} from no-reply@hearthustlefund.com. You can still copy the draft below.`
@@ -388,7 +388,7 @@ export function PaymentRequestsAdmin({
             {launch?.code}
           </p>
           <p className="text-xs text-slate-600">
-            Assigned email:{" "}
+            Assigned Email:{" "}
             <span className="font-medium text-slate-800">
               {launch?.email ?? "—"}
             </span>

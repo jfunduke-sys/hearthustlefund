@@ -294,13 +294,13 @@ export function SuperadminTabs({
     <>
       <Tabs defaultValue="open-requests" className="w-full">
         <TabsList className="flex h-auto min-h-10 flex-wrap gap-1 print:hidden">
-          <TabsTrigger value="program-agreement">Program agreement</TabsTrigger>
-          <TabsTrigger value="open-requests">Open requests</TabsTrigger>
-          <TabsTrigger value="payment-requests">Payment collection</TabsTrigger>
-          <TabsTrigger value="approved">Approved fundraisers</TabsTrigger>
-          <TabsTrigger value="campaign-support">Campaign support</TabsTrigger>
-          <TabsTrigger value="active">Active fundraisers</TabsTrigger>
-          <TabsTrigger value="closed">Closed fundraisers</TabsTrigger>
+          <TabsTrigger value="program-agreement">Program Agreement</TabsTrigger>
+          <TabsTrigger value="open-requests">Open Requests</TabsTrigger>
+          <TabsTrigger value="payment-requests">Payment Collection</TabsTrigger>
+          <TabsTrigger value="approved">Approved Fundraisers</TabsTrigger>
+          <TabsTrigger value="campaign-support">Campaign Support</TabsTrigger>
+          <TabsTrigger value="active">Active Fundraisers</TabsTrigger>
+          <TabsTrigger value="closed">Closed Fundraisers</TabsTrigger>
         </TabsList>
 
         <TabsContent value="program-agreement" className="mt-6">
@@ -321,7 +321,7 @@ export function SuperadminTabs({
         <TabsContent value="open-requests" className="mt-6">
           <Card>
             <CardHeader>
-              <CardTitle>Open requests</CardTitle>
+              <CardTitle>Open Requests</CardTitle>
               <p className="text-sm text-slate-600">
                 Pending or paperwork in progress — not yet approved or rejected.
               </p>
@@ -344,11 +344,11 @@ export function SuperadminTabs({
                   <TableRow>
                     <TableHead>School</TableHead>
                     <TableHead>Activity</TableHead>
-                    <TableHead>Lead contact</TableHead>
+                    <TableHead>Lead Contact</TableHead>
                     <TableHead>Proposed start</TableHead>
                     <TableHead>Proposed end</TableHead>
                     <TableHead>Structure</TableHead>
-                    <TableHead>Organizer email</TableHead>
+                    <TableHead>Organizer Email</TableHead>
                     <TableHead>Submitted</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
@@ -466,7 +466,7 @@ export function SuperadminTabs({
                 <p className="mt-1 text-sm text-slate-600">
                   Intake form data and the HH start code issued for each approval.
                   When the Organizer redeems the code, a live campaign appears under
-                  Active fundraisers.
+                  Active Fundraisers.
                 </p>
               </div>
               <div className="flex max-w-sm flex-col items-stretch gap-2 sm:items-end">
@@ -493,7 +493,7 @@ export function SuperadminTabs({
                     <TableHead>Proposed start</TableHead>
                     <TableHead>Proposed end</TableHead>
                     <TableHead>HH start code</TableHead>
-                    <TableHead>Organizer email</TableHead>
+                    <TableHead>Organizer Email</TableHead>
                     <TableHead>Est. participants</TableHead>
                     <TableHead>Contract</TableHead>
                     <TableHead>Campaign</TableHead>
@@ -597,7 +597,7 @@ export function SuperadminTabs({
 
           <Card>
             <CardHeader>
-              <CardTitle>All fundraiser codes</CardTitle>
+              <CardTitle>All Fundraiser Codes</CardTitle>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <Table>
@@ -635,7 +635,7 @@ export function SuperadminTabs({
         <TabsContent value="campaign-support" className="mt-6">
           <Card>
             <CardHeader>
-              <CardTitle>Campaign support</CardTitle>
+              <CardTitle>Campaign Support</CardTitle>
               <p className="text-sm text-slate-600">
                 Provision or edit live campaigns and teams/groups for approved intakes
                 and other active fundraisers. Creating a campaign marks the HH code used
@@ -649,7 +649,7 @@ export function SuperadminTabs({
                     <TableHead>Scope</TableHead>
                     <TableHead>School</TableHead>
                     <TableHead>Team / program</TableHead>
-                    <TableHead>Organizer email</TableHead>
+                    <TableHead>Organizer Email</TableHead>
                     <TableHead>HH code</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
@@ -687,7 +687,7 @@ export function SuperadminTabs({
                             ) : null}
                             {row.editHref ? (
                               <Button size="sm" variant="outline" asChild>
-                                <Link href={row.editHref}>Edit campaign</Link>
+                                <Link href={row.editHref}>Edit Campaign</Link>
                               </Button>
                             ) : null}
                             {row.code ? (
@@ -715,11 +715,11 @@ export function SuperadminTabs({
         <TabsContent value="active" className="mt-6">
           <Card>
             <CardHeader>
-              <CardTitle>Active fundraisers</CardTitle>
+              <CardTitle>Active Fundraisers</CardTitle>
               <p className="text-sm text-slate-600">
                 Click a row to open the admin fundraiser view (metrics,
-                Organizer email, compliance notes, and tools). Organizers use{" "}
-                <strong>Organizer login</strong> with their own account to manage the
+                Organizer Email, compliance notes, and tools). Organizers use{" "}
+                <strong>Organizer Login</strong> with their own account to manage the
                 live dashboard.
               </p>
             </CardHeader>
@@ -732,7 +732,7 @@ export function SuperadminTabs({
                     <TableHead>Dates</TableHead>
                     <TableHead>Raised</TableHead>
                     <TableHead>Goal</TableHead>
-                    <TableHead>Join code</TableHead>
+                    <TableHead>Join Code</TableHead>
                     <TableHead />
                   </TableRow>
                 </TableHeader>
@@ -792,7 +792,7 @@ export function SuperadminTabs({
         <TabsContent value="closed" className="mt-6">
           <Card>
             <CardHeader>
-              <CardTitle>Closed fundraisers</CardTitle>
+              <CardTitle>Closed Fundraisers</CardTitle>
               <p className="text-sm text-slate-600">
                 Historical campaigns by fee model.{" "}
                 <strong className="font-medium">100% back</strong>: org net =
@@ -943,7 +943,7 @@ export function SuperadminTabs({
                 </TableBody>
               </Table>
               <p className="text-xs text-slate-500">
-                Stripe fees use saved{" "}
+                Stripe Fees use saved{" "}
                 <span className="font-mono">stripe_fee_cents</span> only; open
                 Detail to refresh from Stripe when needed. Transfer fees are
                 Connect electronic transfer amounts withheld from bank payouts
@@ -957,7 +957,7 @@ export function SuperadminTabs({
       <Dialog open={!!codeModal} onOpenChange={() => setCodeModal(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Fundraiser code generated</DialogTitle>
+            <DialogTitle>Fundraiser Code Generated</DialogTitle>
             <DialogDescription>
               {codeModal?.emailSent
                 ? `Email sent to ${codeModal.coachEmail} from no-reply@hearthustlefund.com. You can still copy the draft below.`
@@ -972,7 +972,7 @@ export function SuperadminTabs({
             {codeModal?.code}
           </p>
           <p className="text-xs text-slate-600">
-            Assigned Organizer email:{" "}
+            Assigned Organizer Email:{" "}
             <span className="font-medium text-slate-800">
               {codeModal?.coachEmail ?? "—"}
             </span>
@@ -996,7 +996,7 @@ export function SuperadminTabs({
                 void navigator.clipboard.writeText(buildCoachLaunchEmail(codeModal))
               }
             >
-              Copy full Organizer email
+              Copy full Organizer Email
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1005,18 +1005,18 @@ export function SuperadminTabs({
       <Dialog open={standaloneOpen} onOpenChange={setStandaloneOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Issue Organizer code (standalone)</DialogTitle>
+            <DialogTitle>Issue Organizer Code (Standalone)</DialogTitle>
             <DialogDescription>
               Creates the same kind of 7-character setup code as{" "}
               <strong>Approve and Generate Code</strong>, but{" "}
               <strong>not</strong> linked to a school request row. Use it when you
               already know the Organizer&apos;s email outside the intake form. The
-              code only works with that exact email at Organizer login → Start with
-              my code.
+              code only works with that exact email at Organizer Login → Start With
+              My Code.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            <Label htmlFor="assign">Organizer email (required)</Label>
+            <Label htmlFor="assign">Organizer Email (Required)</Label>
             <Input
               id="assign"
               type="email"
@@ -1064,7 +1064,7 @@ export function SuperadminTabs({
       >
         <DialogContent className="max-h-[min(85vh,720px)] max-w-lg overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>School fundraiser request</DialogTitle>
+            <DialogTitle>School Fundraiser Request</DialogTitle>
             <DialogDescription>
               Full intake form data{viewOpen ? ` — ${viewOpen.school_name}` : ""}.
             </DialogDescription>
@@ -1072,7 +1072,7 @@ export function SuperadminTabs({
           {viewOpen ? (
             <dl className="space-y-3 text-sm text-slate-800">
               <div>
-                <dt className="font-semibold text-slate-600">School name</dt>
+                <dt className="font-semibold text-slate-600">School Name</dt>
                 <dd>{viewOpen.school_name}</dd>
               </div>
               <div>
@@ -1106,7 +1106,7 @@ export function SuperadminTabs({
               </div>
               <div>
                 <dt className="font-semibold text-slate-600">
-                  Launch support
+                  Launch Support
                 </dt>
                 <dd>
                   {formatKickoffSetupPreference(
@@ -1128,11 +1128,11 @@ export function SuperadminTabs({
                 </dd>
               </div>
               <div>
-                <dt className="font-semibold text-slate-600">Organizer email</dt>
+                <dt className="font-semibold text-slate-600">Organizer Email</dt>
                 <dd>{viewOpen.admin_email}</dd>
               </div>
               <div>
-                <dt className="font-semibold text-slate-600">Organizer phone</dt>
+                <dt className="font-semibold text-slate-600">Organizer Phone</dt>
                 <dd>{viewOpen.admin_phone}</dd>
               </div>
               <div>
@@ -1140,7 +1140,7 @@ export function SuperadminTabs({
                   Estimated participants
                 </dt>
                 <dd>{viewOpen.estimated_athletes ?? "—"}</dd>
-                <dt className="text-sm text-slate-600">Teams / groups</dt>
+                <dt className="text-sm text-slate-600">Teams / Groups</dt>
                 <dd>
                   {viewOpen.wants_campaign_groups === true
                     ? "Yes — groups & group managers"
@@ -1266,7 +1266,7 @@ export function SuperadminTabs({
       <Dialog open={!!rejectOpen} onOpenChange={() => setRejectOpen(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reject request</DialogTitle>
+            <DialogTitle>Reject Request</DialogTitle>
             <DialogDescription>
               Optional notes are stored on the school request record.
             </DialogDescription>

@@ -304,11 +304,11 @@ export default function CoachDashboardClient({
       return;
     }
     if (newPassword.length < 8) {
-      setAccountMsg("New password must be at least 8 characters.");
+      setAccountMsg("New Password must be at least 8 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      setAccountMsg("New password and confirmation do not match.");
+      setAccountMsg("New Password and confirmation do not match.");
       return;
     }
     if (newPassword === currentPassword) {
@@ -324,7 +324,7 @@ export default function CoachDashboardClient({
         password: currentPassword,
       });
       if (reauthErr) {
-        setAccountMsg("Current password is incorrect.");
+        setAccountMsg("Current Password is incorrect.");
         return;
       }
       const { error: updateErr } = await supabase.auth.updateUser({
@@ -391,7 +391,7 @@ More tips will show inside the app once you're in. Thanks!`;
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
-              Organizer dashboard
+              Organizer Dashboard
             </p>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight md:text-3xl">
               {fundraiser.school_name}
@@ -538,7 +538,7 @@ More tips will show inside the app once you're in. Thanks!`;
           <ul className="list-disc space-y-1.5 pl-5 leading-snug text-sky-950">
             <li>
               <span className="font-medium">{PLATFORM.shortName} app</span> —
-              same Organizer login. Text contacts and send reminders.
+              same Organizer Login. Text Contacts and send reminders.
             </li>
             <li>
               <span className="font-medium">This site</span> — campaign setup,
@@ -553,10 +553,10 @@ More tips will show inside the app once you're in. Thanks!`;
               Donation pages
             </p>
             <CardTitle className="text-lg font-semibold text-hh-dark">
-              Donor page message
+              Donor Page Message
             </CardTitle>
             <p className="text-xs text-slate-500">
-              Shown under &quot;About this fundraiser&quot; on each participant&apos;s
+              Shown under &quot;About This Fundraiser&quot; on each participant&apos;s
               public donation link.
             </p>
           </CardHeader>
@@ -671,10 +671,10 @@ More tips will show inside the app once you're in. Thanks!`;
             >
               <span className="min-w-0">
                 <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">
-                  Campaign structure
+                  Campaign Structure
                 </p>
                 <CardTitle className="text-lg font-semibold text-hh-dark">
-                  Teams / groups for this campaign
+                  Teams / Groups for This Campaign
                 </CardTitle>
                 <p className="mt-1 text-sm leading-relaxed text-slate-600">
                   Choose one. You can change this later, but turning groups off deletes
@@ -845,7 +845,7 @@ More tips will show inside the app once you're in. Thanks!`;
             }}
           >
             <DialogHeader>
-              <DialogTitle>Turn off teams and groups?</DialogTitle>
+              <DialogTitle>Turn Off Teams and Groups?</DialogTitle>
               <DialogDescription asChild>
                 <div className="space-y-2 text-sm text-slate-600">
                   <p>
@@ -921,7 +921,7 @@ More tips will show inside the app once you're in. Thanks!`;
                   </span>
                 </div>
                 <h2 className="mt-3 text-2xl font-extrabold tracking-tight md:text-3xl">
-                  Campaign command center
+                  Campaign Command Center
                 </h2>
                 <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/75">
                   {progressMotivation(pct)}
@@ -1007,7 +1007,7 @@ More tips will show inside the app once you're in. Thanks!`;
 
             <div className="rounded-2xl border border-slate-200/60 bg-gradient-to-br from-rose-100/70 via-amber-100/55 to-sky-100/65 p-5 shadow-inner ring-1 ring-slate-900/[0.05] md:p-6">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600">
-                Pulse and analytics
+                Pulse and Analytics
               </h3>
               <p className="mt-1 text-xs text-slate-600/90">
                 Snapshot from donations and logged texts on this campaign.
@@ -1120,7 +1120,7 @@ More tips will show inside the app once you're in. Thanks!`;
               Roster
             </p>
             <CardTitle className="mt-1 text-lg font-semibold text-hh-dark">
-              Participant roster
+              Participant Roster
             </CardTitle>
           </CardHeader>
           <CardContent className="overflow-x-auto">
@@ -1193,7 +1193,7 @@ More tips will show inside the app once you're in. Thanks!`;
               Revenue
             </p>
             <CardTitle className="mt-1 text-lg font-semibold text-hh-dark">
-              All donations
+              All Donations
             </CardTitle>
           </CardHeader>
           <CardContent className="overflow-x-auto">

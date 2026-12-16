@@ -61,7 +61,7 @@ export function ThankYouShareSection({ shareUrl, athleteName }: Props) {
 
   return (
     <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/80 p-4">
-      <p className="font-medium text-slate-800">Share this fundraiser</p>
+      <p className="font-medium text-slate-800">Share This Fundraiser</p>
       <p className="text-xs leading-relaxed text-slate-600">
         Use your phone or computer&apos;s share menu (Messages, Mail, social
         apps, etc.) or copy the link.
@@ -77,7 +77,7 @@ export function ThankYouShareSection({ shareUrl, athleteName }: Props) {
           variant={supportsShare ? "outline" : "default"}
           onClick={() => void copyLink()}
         >
-          {copied ? "Copied!" : "Copy link"}
+          {copied ? "Copied!" : "Copy Link"}
         </Button>
       </div>
       <p className="break-all font-mono text-xs text-slate-600">{shareUrl}</p>

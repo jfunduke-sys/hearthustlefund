@@ -43,7 +43,7 @@ export function FundraisingServicesAgreementAdminPanel() {
         <CardTitle>Fundraising Services Agreement</CardTitle>
         <p className="text-sm text-slate-600">
           Same text as the public{" "}
-          <strong>Terms of service</strong> page. Use print, copy, or
+          <strong>Terms of Service</strong> page. Use print, copy, or
           print-to-PDF to email or collect wet signatures; DocuSign or similar can
           be added later if you want to reduce paper handling.
         </p>
@@ -85,7 +85,7 @@ export function FundraisingServicesAgreementAdminPanel() {
           <p className="mt-6 border-t border-slate-200 pt-3 text-xs text-slate-500 print:text-black">
             Internal working copy. The live agreement is also published as Terms
             of service; the{" "}
-            <strong>Privacy policy</strong> remains a separate public page.
+            <strong>Privacy Policy</strong> remains a separate public page.
           </p>
         </div>
       </CardContent>

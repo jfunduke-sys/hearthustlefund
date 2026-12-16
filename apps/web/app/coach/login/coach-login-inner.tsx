@@ -381,7 +381,7 @@ export default function CoachLoginInner() {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <Card className="w-full max-w-md border-hh-dark/10">
         <CardHeader>
-          <CardTitle className="text-hh-dark">Organizer portal</CardTitle>
+          <CardTitle className="text-hh-dark">Organizer Portal</CardTitle>
           <CardDescription>{BRAND.name}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -498,7 +498,7 @@ export default function CoachLoginInner() {
                       ? setupProduct === "payment"
                         ? "Sign in with your existing password to open payment collection."
                         : "Sign in with your existing password to continue to fundraiser setup."
-                      : "Create a password you’ll use every time you return to the Organizer portal."}
+                      : "Create a password you’ll use every time you return to the Organizer Portal."}
                   </p>
                   {!existingAccountMode ? (
                     <p className="text-xs leading-relaxed text-slate-500">
@@ -524,7 +524,7 @@ export default function CoachLoginInner() {
                     </div>
                     {!existingAccountMode ? (
                       <div className="space-y-2">
-                        <Label htmlFor="act-pw2">Confirm password</Label>
+                        <Label htmlFor="act-pw2">Confirm Password</Label>
                         <Input
                           id="act-pw2"
                           type="password"

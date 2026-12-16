@@ -18,7 +18,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const fr = await loadActiveFundraiserByJoinSegment(params.slug);
   if (!fr) {
-    return { title: "Team join" };
+    return { title: "Team Join" };
   }
   const title = `${fr.school_name} · ${fr.team_name}`;
   const description = `Team join code and instructions for ${fr.team_name} (${fr.school_name}) on ${BRAND.name}.`;
@@ -119,7 +119,7 @@ export default async function JoinTeamLandingPage({
               size="lg"
               className="w-full bg-hh-primary text-base font-semibold hover:bg-hh-primary/90"
             >
-              <Link href="/join">How to get the app</Link>
+              <Link href="/join">How to Get the App</Link>
             </Button>
           </div>
 
@@ -144,7 +144,7 @@ export default async function JoinTeamLandingPage({
                 href={`/join/${params.slug}/participate`}
                 className="font-medium text-hh-primary underline"
               >
-                Open web participant form
+                Open Web Participant Form
               </Link>
             </p>
           </details>

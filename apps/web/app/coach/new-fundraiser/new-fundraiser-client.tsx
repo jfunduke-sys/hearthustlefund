@@ -208,7 +208,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
     const assigned = row.assigned_to_email?.trim().toLowerCase();
     if (!assigned) {
       setCodeError(
-        "This code is not assigned to an Organizer email. Contact Heart & Hustle support."
+        "This code is not assigned to an Organizer Email. Contact Heart & Hustle support."
       );
       setLoading(false);
       return;
@@ -396,7 +396,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
               <div className="space-y-4">
                 <p className="text-sm text-slate-600">
                   Enter the fundraiser code you received from Heart & Hustle. If
-                  you just used <strong>Organizer login → Start with my code</strong>,
+                  you just used <strong>Organizer Login → Start With My Code</strong>,
                   you can skip this step—you&apos;re already verified.
                 </p>
                 <div className="space-y-2">
@@ -440,7 +440,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                   </p>
                 ) : null}
                 <div className="space-y-2">
-                  <Label htmlFor="school">School name</Label>
+                  <Label htmlFor="school">School Name</Label>
                   <Input
                     id="school"
                     value={schoolName}
@@ -449,7 +449,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="team">Team name</Label>
+                  <Label htmlFor="team">Team Name</Label>
                   <Input
                     id="team"
                     value={teamName}
@@ -483,7 +483,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                     finish this setup and your campaign is active, open your{" "}
                     <strong>Organizer Dashboard</strong> on this site to create groups,
                     assign participants, and designate managers under{" "}
-                    <strong>Teams / groups for this campaign</strong>. If you change your
+                    <strong>Teams / Groups for This Campaign</strong>. If you change your
                     mind, you can turn teams and groups off there too (that clears group
                     setup).
                   </p>
@@ -621,7 +621,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="donor-about">
-                    Donor page message (optional — shown under &quot;About this
+                    Donor Page Message (optional — shown under &quot;About this
                     fundraiser&quot; on each participant&apos;s donation link; leave
                     blank for default text in gray)
                   </Label>

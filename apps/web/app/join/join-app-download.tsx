@@ -25,7 +25,7 @@ export default function JoinAppDownload() {
           📱
         </p>
         <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white md:text-4xl">
-          Participants join in the app
+          Participants Join in the App
         </h1>
         <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-white/85">
           Team fundraising for participants happens in the {PLATFORM.shortName}{" "}

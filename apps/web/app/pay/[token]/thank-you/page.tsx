@@ -33,7 +33,7 @@ export default async function PayThankYouPage({
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-md rounded-2xl border bg-white p-8 text-center">
-        <h1 className="text-2xl font-bold text-hh-dark">Payment received</h1>
+        <h1 className="text-2xl font-bold text-hh-dark">Payment Received</h1>
         <p className="mt-2 text-sm text-slate-600">
           This was a program payment, not a charitable donation.
         </p>
@@ -44,7 +44,7 @@ export default async function PayThankYouPage({
         ) : null}
         <p className="mt-6 text-sm">
           <Link href={`/pay/${params.token}`} className="text-hh-primary underline">
-            Back to payment page
+            Back to Payment Page
           </Link>
         </p>
         <p className="mt-8 text-xs text-slate-400">{BRAND.name}</p>

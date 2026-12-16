@@ -12,24 +12,24 @@ export function MarketingFooter({
         aria-label="Footer"
       >
         <Link href="/how-it-works" className="underline underline-offset-2">
-          How a school fundraiser works
+          How a School Fundraiser Works
         </Link>
         <span className="text-neutral-400" aria-hidden>
           ·
         </span>
         <Link href="/request-fundraiser" className="underline underline-offset-2">
-          Request a school fundraiser
+          Request a School Fundraiser
         </Link>
       </nav>
       <p className="mt-5 text-center text-sm text-neutral-600">
         <Link href="/privacy" className="underline underline-offset-2">
-          Privacy policy
+          Privacy Policy
         </Link>
         <span className="mx-2 text-neutral-400" aria-hidden>
           ·
         </span>
         <Link href="/terms" className="underline underline-offset-2">
-          Terms of service
+          Terms of Service
         </Link>
         {includeSms ? (
           <>
@@ -37,7 +37,7 @@ export function MarketingFooter({
               ·
             </span>
             <Link href="/sms-reminders" className="underline underline-offset-2">
-              SMS reminders
+              SMS Reminders
             </Link>
           </>
         ) : null}

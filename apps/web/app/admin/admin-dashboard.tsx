@@ -108,7 +108,7 @@ export default function AdminDashboard({
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-slate-600">
-                Open requests
+                Open Requests
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -123,7 +123,7 @@ export default function AdminDashboard({
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-slate-600">
-                Active fundraisers
+                Active Fundraisers
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -135,7 +135,7 @@ export default function AdminDashboard({
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-slate-600">
-                Total raised (all time)
+                Total Raised (All Time)
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -147,7 +147,7 @@ export default function AdminDashboard({
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-slate-600">
-                Codes / donors
+                Codes / Donors
               </CardTitle>
             </CardHeader>
             <CardContent>

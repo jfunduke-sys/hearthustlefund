@@ -68,7 +68,7 @@ export function CoachPayoutCard({
         </div>
         {available > 0 ? (
           <Button disabled={pending} onClick={() => setOpen(true)}>
-            Get payout
+            Get Payout
           </Button>
         ) : (
           <p className="text-sm text-slate-500">Nothing left to payout.</p>
@@ -102,17 +102,17 @@ export function CoachPayoutCard({
                 run(async () => {
                   const res = await refreshFundraiserConnectStatus(fundraiserId);
                   return res.ok && res.payoutsEnabled
-                    ? "Bank transfer enabled."
+                    ? "Bank Transfer enabled."
                     : "Finish Stripe onboarding if still off.";
                 })
               }
             >
-              Refresh status
+              Refresh Status
             </Button>
           ) : null}
         </div>
       ) : (
-        <p className="mt-2 text-sm text-emerald-700">Bank transfer ready.</p>
+        <p className="mt-2 text-sm text-emerald-700">Bank Transfer ready.</p>
       )}
       {err ? <p className="mt-2 text-sm text-red-600">{err}</p> : null}
       {msg ? <p className="mt-2 text-sm text-emerald-700">{msg}</p> : null}
