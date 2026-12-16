@@ -78,15 +78,15 @@ export default function RegisterOrganizationPage() {
           organizer dashboard.
         </p>
         <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-snug text-slate-600 sm:space-y-1.5">
-          <li className="sm:whitespace-nowrap">
+          <li>
             Payment Collection Services Agreement is signed here (required for
             the Organization Account).
           </li>
-          <li className="sm:whitespace-nowrap">
+          <li>
             Fundraising uses a separate agreement — signed only when you request
             a fundraiser.
           </li>
-          <li className="lg:whitespace-nowrap">
+          <li>
             One Main Organizer account per organization. If yours already has an
             account, ask that admin for an invite instead of registering again.
           </li>
