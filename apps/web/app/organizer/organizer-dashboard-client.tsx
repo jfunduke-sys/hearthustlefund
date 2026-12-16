@@ -364,7 +364,7 @@ export default function OrganizerDashboardClient({
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-medium uppercase tracking-wide text-slate-500">
                   <th className="px-4 py-3 font-medium">Campaign</th>
                   <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Students</th>
+                  <th className="px-4 py-3 font-medium">Participants</th>
                   <th className="px-4 py-3 font-medium">Co-Organizers</th>
                   <th className="px-4 py-3 font-medium">Dates</th>
                   <th className="px-4 py-3 font-medium">Total</th>

@@ -104,8 +104,12 @@ export default function PayForm({
       setError("Enter your name.");
       return;
     }
-    if (collectStudentName && !studentName.trim()) {
-      setError("Enter the student name.");
+    if (
+      collectStudentName &&
+      studentNameLocked &&
+      !studentName.trim()
+    ) {
+      setError("Participant name is required on this pay link.");
       return;
     }
     const digits = normalizePhoneDigits(payerPhone);
@@ -214,7 +218,11 @@ export default function PayForm({
           <div className="space-y-4 rounded-xl border bg-white p-5">
             {collectStudentName ? (
               <div>
-                <Label htmlFor="studentName">Student name</Label>
+                <Label htmlFor="studentName">
+                  {studentNameLocked
+                    ? "Participant name"
+                    : "Payment is for (optional)"}
+                </Label>
                 <Input
                   id="studentName"
                   value={studentName}
@@ -225,11 +233,12 @@ export default function PayForm({
                 />
                 {studentNameLocked ? (
                   <p className="mt-1 text-xs text-slate-500">
-                    Prefilled from this student&apos;s pay link.
+                    Prefilled from this participant&apos;s pay link.
                   </p>
                 ) : (
                   <p className="mt-1 text-xs text-slate-500">
-                    Who this payment is for (helps the organizer match payments).
+                    Optional. Who this payment is on behalf of (helps the
+                    organizer match payments).
                   </p>
                 )}
               </div>

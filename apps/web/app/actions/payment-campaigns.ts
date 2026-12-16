@@ -161,7 +161,7 @@ export async function createPaymentCampaign(input: {
   const amountDue = Number(input.amountDue);
   if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
     throw new Error(
-      `Enter the amount due per student (at least $${MIN_DONATION_DOLLARS}).`
+      `Enter the amount due per participant (at least $${MIN_DONATION_DOLLARS}).`
     );
   }
 
@@ -382,7 +382,7 @@ export async function updatePaymentCampaign(input: {
     const amountDue = Number(input.amountDue);
     if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
       throw new Error(
-        `Amount due per student must be at least $${MIN_DONATION_DOLLARS}.`
+        `Amount due per participant must be at least $${MIN_DONATION_DOLLARS}.`
       );
     }
     patch.amount_due = Math.round(amountDue * 100) / 100;

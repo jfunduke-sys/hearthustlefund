@@ -4,12 +4,18 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  PROGRAM_BILL_KIND_LABEL,
+  SALES_TAX_ORG_ACKNOWLEDGMENT,
+  SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING,
   formatShortUsDateRange,
   programPaymentCardFeeDescription,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
   type PayoutMethod,
+  type ProgramBillKind,
+  type ProgramBillStatus,
 } from "@heart-and-hustle/shared";
+import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import {
   closePaymentCampaign,
   createPaymentCampaign,
@@ -18,11 +24,27 @@ import {
   startPaymentAccountConnectOnboarding,
   refreshPaymentAccountConnectStatus,
 } from "@/app/actions/payment-campaigns";
+import {
+  cancelProgramBill,
+  createStandaloneProgramBill,
+} from "@/app/actions/program-bills";
 import { PayoutChooser } from "@/components/payout-chooser";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+
+type StandaloneBillRow = {
+  id: string;
+  kind: ProgramBillKind;
+  status: ProgramBillStatus;
+  title: string;
+  payerName: string | null;
+  uniqueLinkToken: string;
+  due: number;
+  paid: number;
+  statusLabel: string;
+};
 
 type CampaignRow = {
   id: string;
@@ -48,9 +70,11 @@ export default function OrgPaymentsClient({
   paymentAccountId,
   schoolName,
   teamName,
+  appBase = "",
   brand,
   role,
   campaigns,
+  standaloneBills,
   connect,
 }: {
   paymentAccountId: string;
@@ -60,6 +84,7 @@ export default function OrgPaymentsClient({
   brand: string;
   role: PaymentAccountMemberRole;
   campaigns: CampaignRow[];
+  standaloneBills: StandaloneBillRow[];
   connect: {
     accountId: string | null;
     payoutsEnabled: boolean;
@@ -81,6 +106,23 @@ export default function OrgPaymentsClient({
   const [newCoEmails, setNewCoEmails] = useState("");
   const [newPayerCoversEpf, setNewPayerCoversEpf] = useState(true);
   const [payoutFor, setPayoutFor] = useState<CampaignRow | null>(null);
+  const [taxOk, setTaxOk] = useState(false);
+  const [billKind, setBillKind] =
+    useState<ProgramBillKind>("payment_request");
+  const [billTitle, setBillTitle] = useState("");
+  const [billPayerName, setBillPayerName] = useState("");
+  const [billAmount, setBillAmount] = useState("");
+  const [createdStandalone, setCreatedStandalone] = useState<{
+    token: string;
+    title: string;
+  } | null>(null);
+
+  function payUrl(token: string) {
+    const base = appBase.replace(/\/$/, "");
+    return base
+      ? `${base}/pay/${encodeURIComponent(token)}`
+      : `/pay/${encodeURIComponent(token)}`;
+  }
 
   function campaignHref(id: string) {
     return `/org/payments/c/${encodeURIComponent(id)}`;
@@ -183,8 +225,8 @@ export default function OrgPaymentsClient({
           <h2 className="font-semibold text-hh-dark">Current Campaigns</h2>
           <p className="mt-1 text-sm text-slate-600">
             {isAdmin
-              ? "Open a campaign to see payments by student and payer, share the join link, or create a single-payee link."
-              : "Open a campaign shared with you to see payments and create payment links."}
+              ? "Open a campaign to see participant payments, share the join link, and track who’s paid."
+              : "Open a campaign shared with you to see payments and participant links."}
           </p>
 
           <div className="mt-4 overflow-x-auto">
@@ -193,7 +235,7 @@ export default function OrgPaymentsClient({
                 <tr>
                   <th className="px-2 py-2">Campaign</th>
                   <th className="px-2 py-2">Status</th>
-                  <th className="px-2 py-2">Students</th>
+                  <th className="px-2 py-2">Participants</th>
                   <th className="px-2 py-2">Co-Organizers</th>
                   <th className="px-2 py-2">Dates</th>
                   <th className="px-2 py-2">Campaign total</th>
@@ -327,12 +369,280 @@ export default function OrgPaymentsClient({
 
         {isAdmin ? (
           <section className="rounded-xl border bg-white p-5">
+            <h2 className="font-semibold text-hh-dark">
+              Create a Single Payment Link
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              One-off link with a custom amount — not a multi-participant
+              campaign. Payers can optionally note who the payment is for at
+              checkout.
+            </p>
+            {createdStandalone ? (
+              <div className="mt-4 space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+                <p className="text-sm font-medium text-emerald-900">
+                  Pay link created
+                  {createdStandalone.title
+                    ? ` · ${createdStandalone.title}`
+                    : ""}
+                </p>
+                <p className="break-all font-mono text-sm text-slate-800">
+                  {payUrl(createdStandalone.token)}
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    className="text-hh-primary underline"
+                    disabled={pending}
+                    onClick={() =>
+                      run(async () => {
+                        await navigator.clipboard.writeText(
+                          payUrl(createdStandalone.token)
+                        );
+                        return "Pay link copied.";
+                      })
+                    }
+                  >
+                    Copy
+                  </button>
+                  <a
+                    className="text-hh-primary underline"
+                    href={payUrl(createdStandalone.token)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open
+                  </a>
+                  <a
+                    className="text-hh-primary underline"
+                    href={`/pay/${encodeURIComponent(createdStandalone.token)}/print`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Flyer / QR
+                  </a>
+                </div>
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => {
+                    setCreatedStandalone(null);
+                    setBillTitle("");
+                    setBillPayerName("");
+                    setBillAmount("");
+                    setTaxOk(false);
+                  }}
+                >
+                  Create Another Link
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label>Type</Label>
+                    <select
+                      className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                      value={billKind}
+                      onChange={(e) =>
+                        setBillKind(e.target.value as ProgramBillKind)
+                      }
+                    >
+                      <option value="payment_request">Payment request</option>
+                      <option value="invoice">Invoice</option>
+                      <option value="team_dues">Team dues</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label>Title</Label>
+                    <Input
+                      className="mt-1"
+                      value={billTitle}
+                      onChange={(e) => setBillTitle(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Payer name (optional)</Label>
+                    <Input
+                      className="mt-1"
+                      value={billPayerName}
+                      onChange={(e) => setBillPayerName(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Amount (USD)</Label>
+                    <div className="relative mt-1">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                        $
+                      </span>
+                      <Input
+                        className="pl-7"
+                        inputMode="decimal"
+                        value={billAmount}
+                        onChange={(e) =>
+                          setBillAmount(e.target.value.replace(/[^0-9.]/g, ""))
+                        }
+                        placeholder="0.00"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-slate-800">
+                    {SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING}
+                  </p>
+                  <label className="flex items-start gap-2 text-sm text-slate-700">
+                    <Checkbox
+                      checked={taxOk}
+                      onCheckedChange={(v) => setTaxOk(v === true)}
+                      className="mt-0.5"
+                    />
+                    <span>{SALES_TAX_ORG_ACKNOWLEDGMENT}</span>
+                  </label>
+                </div>
+                <Button
+                  className="bg-hh-primary text-white"
+                  disabled={pending}
+                  onClick={() =>
+                    run(async () => {
+                      if (!taxOk) {
+                        throw new Error(
+                          "Check the sales tax box before creating a pay link."
+                        );
+                      }
+                      const title = billTitle.trim();
+                      if (!title) {
+                        throw new Error("Enter a title for this payment link.");
+                      }
+                      const unitAmount = Number(billAmount);
+                      if (!Number.isFinite(unitAmount) || unitAmount <= 0) {
+                        throw new Error(
+                          "Enter a dollar amount (for example 25)."
+                        );
+                      }
+                      if (unitAmount < MIN_DONATION_DOLLARS) {
+                        throw new Error(
+                          `Amount must be at least $${MIN_DONATION_DOLLARS}.`
+                        );
+                      }
+                      const res = await createStandaloneProgramBill({
+                        paymentAccountId,
+                        kind: billKind,
+                        title,
+                        payerName: billPayerName,
+                        salesTaxOrgAcknowledged: taxOk,
+                        lines: [
+                          {
+                            description: title,
+                            quantity: 1,
+                            unitAmount,
+                          },
+                        ],
+                      });
+                      setCreatedStandalone({ token: res.token, title });
+                      router.refresh();
+                      return "Pay link created.";
+                    })
+                  }
+                >
+                  Create Pay Link
+                </Button>
+              </div>
+            )}
+
+            <div className="mt-6 overflow-x-auto">
+              <h3 className="mb-2 text-sm font-semibold">
+                Single Payment Links
+              </h3>
+              <table className="w-full text-left text-sm">
+                <thead className="border-b text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-2 py-2">Bill</th>
+                    <th className="px-2 py-2">Type</th>
+                    <th className="px-2 py-2">Status</th>
+                    <th className="px-2 py-2">Due / paid</th>
+                    <th className="px-2 py-2">Link</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {standaloneBills.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-2 py-4 text-slate-500">
+                        No single payment links yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    standaloneBills.map((b) => (
+                      <tr key={b.id} className="border-t">
+                        <td className="px-2 py-2">
+                          <p className="font-medium">{b.title}</p>
+                          <p className="text-xs text-slate-500">
+                            {b.payerName ? `Payer: ${b.payerName}` : "—"}
+                          </p>
+                        </td>
+                        <td className="px-2 py-2">
+                          {PROGRAM_BILL_KIND_LABEL[b.kind]}
+                        </td>
+                        <td className="px-2 py-2 capitalize">
+                          {b.statusLabel}
+                        </td>
+                        <td className="px-2 py-2 tabular-nums">
+                          ${b.due.toFixed(2)} / ${b.paid.toFixed(2)}
+                        </td>
+                        <td className="px-2 py-2">
+                          <div className="flex flex-wrap gap-2">
+                            <a
+                              className="text-hh-primary underline"
+                              href={payUrl(b.uniqueLinkToken)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Open
+                            </a>
+                            <a
+                              className="text-hh-primary underline"
+                              href={`/pay/${encodeURIComponent(b.uniqueLinkToken)}/print`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Flyer / QR
+                            </a>
+                            {b.status !== "cancelled" && b.status !== "paid" ? (
+                              <button
+                                type="button"
+                                className="text-red-600 underline"
+                                disabled={pending}
+                                onClick={() =>
+                                  run(async () => {
+                                    await cancelProgramBill({
+                                      paymentAccountId,
+                                      billId: b.id,
+                                    });
+                                    router.refresh();
+                                    return "Cancelled.";
+                                  })
+                                }
+                              >
+                                Cancel
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
+
+        {isAdmin ? (
+          <section className="rounded-xl border bg-white p-5">
             <h2 className="font-semibold text-hh-dark">Create a Campaign</h2>
             <p className="mt-1 text-sm text-slate-600">
-              One per purpose (field trip, uniforms, banquet meals). Students
+              One per purpose (field trip, uniforms, banquet meals). Participants
               join with a shared link and each get a personal pay link for the
-              preset amount due. Single custom-amount pay links stay available
-              on the campaign page.
+              preset amount due.
             </p>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               <div>
@@ -356,7 +666,7 @@ export default function OrgPaymentsClient({
             </div>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <div>
-                <Label>Amount due per student ($)</Label>
+                <Label>Amount due per participant ($)</Label>
                 <div className="relative mt-1">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
                     $
@@ -373,7 +683,7 @@ export default function OrgPaymentsClient({
                   />
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
-                  Locked on every student join / personal pay link.
+                  Locked on every participant join / personal pay link.
                 </p>
               </div>
               <div>
@@ -444,7 +754,9 @@ export default function OrgPaymentsClient({
                 run(async () => {
                   const amountDue = Number(newAmountDue);
                   if (!Number.isFinite(amountDue) || amountDue <= 0) {
-                    throw new Error("Enter the amount due per student.");
+                    throw new Error(
+                      "Enter the amount due per participant."
+                    );
                   }
                   const res = await createPaymentCampaign({
                     paymentAccountId,

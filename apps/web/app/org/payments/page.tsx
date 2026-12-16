@@ -5,7 +5,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { BRAND } from "@/lib/brand";
 import {
   computePaymentCampaignBalance,
+  formatProgramBillStatus,
   type PaymentCampaignStatus,
+  type ProgramBillKind,
+  type ProgramBillStatus,
 } from "@heart-and-hustle/shared";
 import OrgPaymentsClient from "./org-payments-client";
 import {
@@ -223,11 +226,19 @@ export default async function OrgPaymentsPage({
 
   const { data: billRows } = await admin
     .from("program_bills")
-    .select("id, payment_campaign_id, status, unique_link_token, created_at")
+    .select(
+      "id, payment_campaign_id, payment_campaign_participant_id, kind, status, title, payer_name, unique_link_token, created_at"
+    )
     .eq("payment_account_id", account.id)
     .order("created_at", { ascending: false });
   const visibleCampaignIdSet = new Set(campaignIds);
   const latestPayLinkByCampaign: Record<string, string> = {};
+  const standaloneBillRows = (billRows ?? []).filter(
+    (b) =>
+      !b.payment_campaign_id &&
+      !(b as { payment_campaign_participant_id?: string | null })
+        .payment_campaign_participant_id
+  );
   for (const b of billRows ?? []) {
     const campId = b.payment_campaign_id as string | null;
     if (!campId || !visibleCampaignIdSet.has(campId)) continue;
@@ -237,6 +248,45 @@ export default async function OrgPaymentsPage({
       latestPayLinkByCampaign[campId] = b.unique_link_token as string;
     }
   }
+
+  const standaloneBillIds = standaloneBillRows.map((b) => b.id as string);
+  const { data: standaloneLines } =
+    standaloneBillIds.length > 0
+      ? await admin
+          .from("program_bill_lines")
+          .select("bill_id, quantity, unit_amount")
+          .in("bill_id", standaloneBillIds)
+      : { data: [] };
+  const standaloneDueBy: Record<string, number> = {};
+  for (const l of standaloneLines ?? []) {
+    standaloneDueBy[l.bill_id as string] =
+      (standaloneDueBy[l.bill_id as string] ?? 0) +
+      Number(l.quantity) * Number(l.unit_amount);
+  }
+  const { data: standalonePayments } =
+    standaloneBillIds.length > 0
+      ? await admin
+          .from("program_payments")
+          .select("bill_id, amount")
+          .in("bill_id", standaloneBillIds)
+      : { data: [] };
+  const standalonePaidBy: Record<string, number> = {};
+  for (const p of standalonePayments ?? []) {
+    const bid = p.bill_id as string;
+    standalonePaidBy[bid] =
+      (standalonePaidBy[bid] ?? 0) + Number(p.amount);
+  }
+  const standaloneBills = standaloneBillRows.map((b) => ({
+    id: b.id as string,
+    kind: b.kind as ProgramBillKind,
+    status: b.status as ProgramBillStatus,
+    title: b.title as string,
+    payerName: (b.payer_name as string | null) ?? null,
+    uniqueLinkToken: b.unique_link_token as string,
+    due: standaloneDueBy[b.id as string] ?? 0,
+    paid: standalonePaidBy[b.id as string] ?? 0,
+    statusLabel: formatProgramBillStatus(b.status as ProgramBillStatus),
+  }));
 
   const participantCountByCampaign: Record<string, number> = {};
   if (campaignIds.length > 0) {
@@ -290,6 +340,7 @@ export default async function OrgPaymentsPage({
       brand={BRAND.name}
       role={role}
       campaigns={campaigns}
+      standaloneBills={standaloneBills}
       connect={{
         accountId: account.stripe_connect_account_id ?? null,
         payoutsEnabled: Boolean(account.stripe_connect_payouts_enabled),

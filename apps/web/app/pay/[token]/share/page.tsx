@@ -64,7 +64,7 @@ export default async function PayLinkSharePage({
   const payUrl = `${base}/pay/${encodeURIComponent(token)}`;
   const studentName =
     (bill.student_name as string | null | undefined)?.trim() ||
-    "Student";
+    "Participant";
 
   return (
     <PayLinkShareClient

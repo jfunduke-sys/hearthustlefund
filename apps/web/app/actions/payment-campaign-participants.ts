@@ -25,7 +25,7 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
   }
   const studentName = input.studentName.trim();
   if (studentName.length < 2) {
-    throw new Error("Enter the student name.");
+    throw new Error("Enter the participant name.");
   }
   const email = input.email?.trim().toLowerCase() || null;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {

@@ -6,8 +6,6 @@ import { BRAND } from "@/lib/brand";
 import {
   computePaymentCampaignBalance,
   type PaymentCampaignStatus,
-  type ProgramBillKind,
-  type ProgramBillStatus,
 } from "@heart-and-hustle/shared";
 import {
   syncExpiredPaymentCampaigns,
@@ -450,40 +448,6 @@ export default async function OrgPaymentCampaignPage({
     lastPayoutAt: campaign.last_payout_at,
   });
 
-  const billIds = billRows.map((b) => b.id as string);
-  const { data: lines } =
-    billIds.length > 0
-      ? await admin
-          .from("program_bill_lines")
-          .select("bill_id, quantity, unit_amount")
-          .in("bill_id", billIds)
-      : { data: [] };
-  const dueBy: Record<string, number> = {};
-  for (const l of lines ?? []) {
-    dueBy[l.bill_id as string] =
-      (dueBy[l.bill_id as string] ?? 0) +
-      Number(l.quantity) * Number(l.unit_amount);
-  }
-  const paidByBill: Record<string, number> = {};
-  for (const p of paymentRows) {
-    const bid = p.bill_id as string;
-    paidByBill[bid] = (paidByBill[bid] ?? 0) + Number(p.amount);
-  }
-
-  const bills = billRows.map((b) => ({
-    id: b.id as string,
-    kind: b.kind as ProgramBillKind,
-    status: b.status as ProgramBillStatus,
-    title: b.title as string,
-    payer_name: (b.payer_name as string | null) ?? null,
-    student_name: (b.student_name as string | null | undefined) ?? null,
-    unique_link_token: b.unique_link_token as string,
-    due: dueBy[b.id as string] ?? 0,
-    paid: paidByBill[b.id as string] ?? 0,
-    participantId:
-      (b.payment_campaign_participant_id as string | null | undefined) ?? null,
-  }));
-
   const base = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "";
 
   return (
@@ -525,7 +489,6 @@ export default async function OrgPaymentCampaignPage({
         participants,
       }}
       payments={payments}
-      bills={bills}
     />
   );
 }

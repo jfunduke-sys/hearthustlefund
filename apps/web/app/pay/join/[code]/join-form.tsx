@@ -93,12 +93,12 @@ export default function JoinPaymentCampaignForm({
             className="space-y-4 rounded-xl border bg-white p-5"
           >
             <p className="text-sm text-slate-600">
-              Enter the student name to get a personal pay link and QR code for
-              the preset amount. Send that link to a parent or payer — payment
-              is credited to this student on the campaign.
+              Enter the participant name to get a personal pay link and QR code
+              for the preset amount. Send that link to a parent or payer —
+              payment is credited to this participant on the campaign.
             </p>
             <div>
-              <Label htmlFor="studentName">Student name</Label>
+              <Label htmlFor="studentName">Participant name</Label>
               <Input
                 id="studentName"
                 className="mt-1"
@@ -114,7 +114,7 @@ export default function JoinPaymentCampaignForm({
                 ${amountDue!.toFixed(2)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Set by the organizer for every student on this campaign.
+                Set by the organizer for every participant on this campaign.
               </p>
             </div>
             <div>

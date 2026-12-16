@@ -60,6 +60,146 @@ function revalidatePayments() {
   revalidatePath("/organizer");
 }
 
+async function insertProgramBillWithLines(input: {
+  admin: ReturnType<typeof createAdminClient>;
+  userId: string;
+  paymentAccountId: string;
+  paymentCampaignId: string | null;
+  kind: ProgramBillKind;
+  title: string;
+  description?: string;
+  payerName?: string;
+  payerEmail?: string;
+  payerPhone?: string;
+  dueDate?: string | null;
+  notes?: string;
+  lines: { description: string; quantity: number; unitAmount: number }[];
+}) {
+  const { data: bill, error } = await input.admin
+    .from("program_bills")
+    .insert({
+      payment_account_id: input.paymentAccountId,
+      payment_campaign_id: input.paymentCampaignId,
+      fundraiser_id: null,
+      coach_id: input.userId,
+      athlete_id: null,
+      kind: input.kind,
+      status: "open",
+      title: input.title,
+      description: input.description?.trim() || null,
+      payer_name: input.payerName?.trim() || null,
+      payer_email: input.payerEmail?.trim() || null,
+      payer_phone: input.payerPhone?.trim() || null,
+      due_date: input.dueDate || null,
+      notes: input.notes?.trim() || null,
+      sales_tax_org_acknowledged: true,
+    })
+    .select("id, unique_link_token")
+    .single();
+  if (error || !bill) {
+    throw new Error(
+      error?.message?.includes("payment_campaign_id")
+        ? "Payment campaign column is missing on bills. Run the payment campaigns migration in Supabase."
+        : error?.message ?? "Could not create pay link."
+    );
+  }
+  if (!bill.unique_link_token) {
+    await input.admin.from("program_bills").delete().eq("id", bill.id);
+    throw new Error("Pay link was created without a token. Try again.");
+  }
+
+  const { error: lineErr } = await input.admin.from("program_bill_lines").insert(
+    input.lines.map((l, i) => ({
+      bill_id: bill.id,
+      description: l.description,
+      quantity: l.quantity,
+      unit_amount: l.unitAmount,
+      sort_order: i,
+    }))
+  );
+  if (lineErr) {
+    await input.admin.from("program_bills").delete().eq("id", bill.id);
+    throw new Error(lineErr.message);
+  }
+
+  return { id: bill.id as string, token: bill.unique_link_token as string };
+}
+
+function parseBillLines(
+  linesIn: { description: string; quantity: number; unitAmount: number }[]
+) {
+  const lines = linesIn
+    .map((l) => ({
+      description: l.description.trim(),
+      quantity: Number(l.quantity) || 0,
+      unitAmount: Number(l.unitAmount) || 0,
+    }))
+    .filter((l) => l.description.length > 0);
+  if (lines.length < 1) throw new Error("Add at least one amount line.");
+  const total = lines.reduce((s, l) => s + l.quantity * l.unitAmount, 0);
+  if (total < MIN_DONATION_DOLLARS) {
+    throw new Error(`Amount must be at least $${MIN_DONATION_DOLLARS}.`);
+  }
+  return lines;
+}
+
+/** Standalone pay link on the Organization Account (not tied to a campaign). */
+export async function createStandaloneProgramBill(input: {
+  paymentAccountId: string;
+  kind: ProgramBillKind;
+  title: string;
+  description?: string;
+  payerName?: string;
+  payerEmail?: string;
+  payerPhone?: string;
+  dueDate?: string | null;
+  notes?: string;
+  salesTaxOrgAcknowledged: boolean;
+  lines: { description: string; quantity: number; unitAmount: number }[];
+}) {
+  const user = await requireUser();
+  if (!input.salesTaxOrgAcknowledged) {
+    throw new Error(
+      "Confirm that your organization—not Heart & Hustle—is responsible for any sales tax."
+    );
+  }
+  const title = input.title.trim();
+  if (title.length < 1) throw new Error("Enter a title.");
+  if (!["payment_request", "invoice", "team_dues"].includes(input.kind)) {
+    throw new Error("Invalid type.");
+  }
+  const lines = parseBillLines(input.lines);
+
+  try {
+    const { admin, membership } = await assertPaymentMember(
+      input.paymentAccountId,
+      user.id
+    );
+    if (membership.role !== "owner") {
+      throw new Error("Only the account admin can create standalone pay links.");
+    }
+
+    return await insertProgramBillWithLines({
+      admin,
+      userId: user.id,
+      paymentAccountId: input.paymentAccountId,
+      paymentCampaignId: null,
+      kind: input.kind,
+      title,
+      description: input.description,
+      payerName: input.payerName,
+      payerEmail: input.payerEmail,
+      payerPhone: input.payerPhone,
+      dueDate: input.dueDate,
+      notes: input.notes,
+      lines,
+    });
+  } catch (e) {
+    if (e instanceof Error) throw new Error(e.message);
+    throw new Error("Could not create pay link.");
+  }
+}
+
 export async function createProgramBill(input: {
   paymentAccountId: string;
   paymentCampaignId: string;
@@ -85,18 +225,7 @@ export async function createProgramBill(input: {
   if (!["payment_request", "invoice", "team_dues"].includes(input.kind)) {
     throw new Error("Invalid type.");
   }
-  const lines = input.lines
-    .map((l) => ({
-      description: l.description.trim(),
-      quantity: Number(l.quantity) || 0,
-      unitAmount: Number(l.unitAmount) || 0,
-    }))
-    .filter((l) => l.description.length > 0);
-  if (lines.length < 1) throw new Error("Add at least one amount line.");
-  const total = lines.reduce((s, l) => s + l.quantity * l.unitAmount, 0);
-  if (total < MIN_DONATION_DOLLARS) {
-    throw new Error(`Amount must be at least $${MIN_DONATION_DOLLARS}.`);
-  }
+  const lines = parseBillLines(input.lines);
 
   try {
     const { admin, membership } = await assertPaymentMember(
@@ -151,57 +280,22 @@ export async function createProgramBill(input: {
       );
     }
 
-    const { data: bill, error } = await admin
-      .from("program_bills")
-      .insert({
-        payment_account_id: input.paymentAccountId,
-        payment_campaign_id: input.paymentCampaignId,
-        fundraiser_id: null,
-        coach_id: user.id,
-        athlete_id: null,
-        kind: input.kind,
-        status: "open",
-        title,
-        description: input.description?.trim() || null,
-        payer_name: input.payerName?.trim() || null,
-        payer_email: input.payerEmail?.trim() || null,
-        payer_phone: input.payerPhone?.trim() || null,
-        due_date: input.dueDate || null,
-        notes: input.notes?.trim() || null,
-        sales_tax_org_acknowledged: true,
-      })
-      .select("id, unique_link_token")
-      .single();
-    if (error || !bill) {
-      throw new Error(
-        error?.message?.includes("payment_campaign_id")
-          ? "Payment campaign column is missing on bills. Run the payment campaigns migration in Supabase."
-          : error?.message ?? "Could not create pay link."
-      );
-    }
-    if (!bill.unique_link_token) {
-      await admin.from("program_bills").delete().eq("id", bill.id);
-      throw new Error("Pay link was created without a token. Try again.");
-    }
-
-    const { error: lineErr } = await admin.from("program_bill_lines").insert(
-      lines.map((l, i) => ({
-        bill_id: bill.id,
-        description: l.description,
-        quantity: l.quantity,
-        unit_amount: l.unitAmount,
-        sort_order: i,
-      }))
-    );
-    if (lineErr) {
-      await admin.from("program_bills").delete().eq("id", bill.id);
-      throw new Error(lineErr.message);
-    }
-
-    // Skip revalidatePath here — refreshing during the action response can
-    // surface opaque "Server Components render" digests in production.
-    // Client calls router.refresh() after a successful create.
-    return { id: bill.id as string, token: bill.unique_link_token as string };
+    // Skip revalidatePath here — client calls router.refresh() after create.
+    return await insertProgramBillWithLines({
+      admin,
+      userId: user.id,
+      paymentAccountId: input.paymentAccountId,
+      paymentCampaignId: input.paymentCampaignId,
+      kind: input.kind,
+      title,
+      description: input.description,
+      payerName: input.payerName,
+      payerEmail: input.payerEmail,
+      payerPhone: input.payerPhone,
+      dueDate: input.dueDate,
+      notes: input.notes,
+      lines,
+    });
   } catch (e) {
     if (e instanceof Error) throw new Error(e.message);
     throw new Error("Could not create pay link.");
