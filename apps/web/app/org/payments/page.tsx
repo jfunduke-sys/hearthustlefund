@@ -13,6 +13,7 @@ import {
   refreshPaymentAccountConnectStatus,
   syncExpiredPaymentCampaigns,
 } from "@/app/actions/payment-campaigns";
+import { getPrimaryLivePaymentMembership } from "@/lib/payment-account-membership";
 
 export default async function OrgPaymentsPage({
   searchParams,
@@ -31,12 +32,8 @@ export default async function OrgPaymentsPage({
   }
 
   const admin = createAdminClient();
-  const { data: memberships } = await admin
-    .from("payment_account_members")
-    .select("payment_account_id, role")
-    .eq("user_id", user.id);
-  const first = memberships?.[0];
-  if (!first) {
+  const primary = await getPrimaryLivePaymentMembership(user.id);
+  if (!primary) {
     return (
       <div className="min-h-screen bg-slate-50 px-4 py-16 text-center">
         <h1 className="text-2xl font-semibold">Payment Collection</h1>
@@ -54,23 +51,23 @@ export default async function OrgPaymentsPage({
   }
 
   if (searchParams?.connect === "return" || searchParams?.connect === "refresh") {
-    await refreshPaymentAccountConnectStatus(first.payment_account_id).catch(
+    await refreshPaymentAccountConnectStatus(primary.paymentAccountId).catch(
       () => undefined
     );
   }
 
-  await syncExpiredPaymentCampaigns(first.payment_account_id).catch(
+  await syncExpiredPaymentCampaigns(primary.paymentAccountId).catch(
     () => undefined
   );
 
   const { data: account } = await admin
     .from("payment_accounts")
     .select("*")
-    .eq("id", first.payment_account_id)
+    .eq("id", primary.paymentAccountId)
     .single();
   if (!account) redirect("/organizer");
 
-  const role = first.role as PaymentAccountMemberRole;
+  const role = primary.role;
 
   type CampaignDbRow = {
     id: string;

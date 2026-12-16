@@ -8,6 +8,7 @@ import {
   DEFAULT_FEE_MODEL_FOR_NEW_REQUESTS,
   type FeeModel,
 } from "@heart-and-hustle/shared";
+import { getPrimaryLivePaymentMembership } from "@/lib/payment-account-membership";
 
 export type FundraiserRequestInput = {
   school_name: string;
@@ -151,14 +152,7 @@ export async function getFundraiserRequestPrefill(): Promise<FundraiserRequestPr
   }
 
   const admin = createAdminClient();
-  const { data: memberships } = await admin
-    .from("payment_account_members")
-    .select("role, payment_account_id, email")
-    .eq("user_id", user.id);
-
-  const list = memberships ?? [];
-  const owner = list.find((m) => m.role === "owner");
-  const chosen = owner ?? list[0];
+  const chosen = await getPrimaryLivePaymentMembership(user.id);
   if (!chosen) {
     return {
       ...empty,
@@ -168,7 +162,7 @@ export async function getFundraiserRequestPrefill(): Promise<FundraiserRequestPr
     };
   }
 
-  const accountId = chosen.payment_account_id as string;
+  const accountId = chosen.paymentAccountId;
   const { data: account } = await admin
     .from("payment_accounts")
     .select(

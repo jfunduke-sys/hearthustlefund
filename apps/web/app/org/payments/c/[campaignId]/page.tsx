@@ -5,7 +5,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { BRAND } from "@/lib/brand";
 import {
   computePaymentCampaignBalance,
-  type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
   type ProgramBillKind,
   type ProgramBillStatus,
@@ -14,6 +13,7 @@ import {
   syncExpiredPaymentCampaigns,
 } from "@/app/actions/payment-campaigns";
 import CampaignDetailClient from "./campaign-detail-client";
+import { listLivePaymentMemberships } from "@/lib/payment-account-membership";
 
 export default async function OrgPaymentCampaignPage({
   params,
@@ -30,12 +30,8 @@ export default async function OrgPaymentCampaignPage({
   }
 
   const admin = createAdminClient();
-  const { data: memberships } = await admin
-    .from("payment_account_members")
-    .select("payment_account_id, role")
-    .eq("user_id", user.id);
-  const membership = memberships?.[0];
-  if (!membership) {
+  const liveMemberships = await listLivePaymentMemberships(user.id);
+  if (liveMemberships.length === 0) {
     return (
       <div className="min-h-screen bg-slate-50 px-4 py-16 text-center">
         <h1 className="text-2xl font-semibold">Payment Collection</h1>
@@ -50,18 +46,6 @@ export default async function OrgPaymentCampaignPage({
       </div>
     );
   }
-
-  const paymentAccountId = membership.payment_account_id as string;
-  const role = membership.role as PaymentAccountMemberRole;
-
-  await syncExpiredPaymentCampaigns(paymentAccountId).catch(() => undefined);
-
-  const { data: account } = await admin
-    .from("payment_accounts")
-    .select("*")
-    .eq("id", paymentAccountId)
-    .single();
-  if (!account) redirect("/organizer");
 
   type CampaignDbRow = {
     id: string;
@@ -93,7 +77,6 @@ export default async function OrgPaymentCampaignPage({
       .from("payment_campaigns")
       .select(fullSelect)
       .eq("id", campaignId)
-      .eq("payment_account_id", paymentAccountId)
       .maybeSingle();
     if (!full.error) {
       campaign = (full.data as CampaignDbRow | null) ?? null;
@@ -107,7 +90,6 @@ export default async function OrgPaymentCampaignPage({
         .from("payment_campaigns")
         .select(midSelect)
         .eq("id", campaignId)
-        .eq("payment_account_id", paymentAccountId)
         .maybeSingle();
       if (!mid.error) {
         campaign = (mid.data as CampaignDbRow | null) ?? null;
@@ -116,7 +98,6 @@ export default async function OrgPaymentCampaignPage({
           .from("payment_campaigns")
           .select(baseSelect)
           .eq("id", campaignId)
-          .eq("payment_account_id", paymentAccountId)
           .maybeSingle();
         if (basic.error) throw new Error(basic.error.message);
         campaign = (basic.data as CampaignDbRow | null) ?? null;
@@ -126,6 +107,23 @@ export default async function OrgPaymentCampaignPage({
     }
   }
   if (!campaign) notFound();
+
+  const paymentAccountId = campaign.payment_account_id as string;
+  const membership = liveMemberships.find(
+    (m) => m.paymentAccountId === paymentAccountId
+  );
+  if (!membership) notFound();
+
+  const role = membership.role;
+
+  await syncExpiredPaymentCampaigns(paymentAccountId).catch(() => undefined);
+
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select("*")
+    .eq("id", paymentAccountId)
+    .single();
+  if (!account) redirect("/organizer");
 
   if (role !== "owner") {
     const { data: campMem } = await admin

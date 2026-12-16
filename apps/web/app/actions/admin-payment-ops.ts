@@ -61,6 +61,14 @@ export async function adminSetPaymentAccountStatus(
     .update({ status })
     .eq("id", paymentAccountId);
   if (error) throw new Error(error.message);
+  // Closing an org frees the email for a new registration; drop memberships so
+  // Returning Organizer / PP activation cannot reopen the closed dashboard.
+  if (status === "cancelled") {
+    await admin
+      .from("payment_account_members")
+      .delete()
+      .eq("payment_account_id", paymentAccountId);
+  }
   revalidateAdminPayments();
 }
 

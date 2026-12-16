@@ -7,6 +7,7 @@ import {
   type PaymentCampaignStatus,
 } from "@heart-and-hustle/shared";
 import OrganizerDashboardClient from "./organizer-dashboard-client";
+import { listLivePaymentMemberships } from "@/lib/payment-account-membership";
 
 export default async function OrganizerHubPage() {
   const supabase = createClient();
@@ -17,20 +18,16 @@ export default async function OrganizerHubPage() {
 
   const admin = createAdminClient();
 
-  const [{ data: fundraisers }, { data: memberships }] = await Promise.all([
+  const [{ data: fundraisers }, membershipList] = await Promise.all([
     admin
       .from("fundraisers")
       .select("id, school_name, team_name, status, created_at, start_date, end_date")
       .eq("coach_id", user.id)
       .order("created_at", { ascending: false }),
-    admin
-      .from("payment_account_members")
-      .select("role, payment_account_id, email")
-      .eq("user_id", user.id),
+    listLivePaymentMemberships(user.id),
   ]);
 
-  const membershipList = memberships ?? [];
-  const accountIds = membershipList.map((m) => m.payment_account_id as string);
+  const accountIds = membershipList.map((m) => m.paymentAccountId);
   const ownsPaymentAccount = membershipList.some((m) => m.role === "owner");
   const newPaymentHref = ownsPaymentAccount
     ? "/org/payments"
@@ -68,12 +65,8 @@ export default async function OrganizerHubPage() {
     accountById[a.id] = a;
   }
 
-  // Prefer an owned account for school identity; else first membership account.
-  const ownedMembership = membershipList.find((m) => m.role === "owner");
-  const primaryAccountId =
-    (ownedMembership?.payment_account_id as string | undefined) ??
-    accountIds[0] ??
-    null;
+  // Prefer newest owned live account (listLivePaymentMemberships is sorted).
+  const primaryAccountId = membershipList[0]?.paymentAccountId ?? null;
   const primaryAccount = primaryAccountId
     ? accountById[primaryAccountId]
     : null;
@@ -89,7 +82,7 @@ export default async function OrganizerHubPage() {
     primaryAccountId &&
       membershipList.some(
         (m) =>
-          m.payment_account_id === primaryAccountId && m.role === "owner"
+          m.paymentAccountId === primaryAccountId && m.role === "owner"
       )
   );
 
@@ -150,11 +143,11 @@ export default async function OrganizerHubPage() {
   const ownedAccountIds = new Set(
     membershipList
       .filter((m) => m.role === "owner")
-      .map((m) => m.payment_account_id as string)
+      .map((m) => m.paymentAccountId)
   );
   const coAccountIds = membershipList
     .filter((m) => m.role !== "owner")
-    .map((m) => m.payment_account_id as string);
+    .map((m) => m.paymentAccountId);
 
   let allowedCampaignIds: Set<string> | null = null;
   if (coAccountIds.length > 0) {

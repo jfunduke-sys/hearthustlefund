@@ -8,6 +8,7 @@ import {
   findPaymentEmailConflicts,
   hasBlockingPaymentEmailConflict,
 } from "@/lib/payment-account-duplicates";
+import { detachUserFromCancelledPaymentAccounts } from "@/lib/payment-account-membership";
 
 async function requireUser() {
   const supabase = createClient();
@@ -160,6 +161,9 @@ export async function activatePaymentAccount(input: {
       payment_agreement_id = req.payment_agreement_id;
     }
   }
+
+  // Drop links to closed orgs so dashboards resolve to this new account.
+  await detachUserFromCancelledPaymentAccounts(user.id);
 
   const { data: account, error } = await admin
     .from("payment_accounts")
