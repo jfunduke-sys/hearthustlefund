@@ -8,7 +8,7 @@ export async function GET() {
       details: [
         {
           appID: "TEAMID.com.heartandhustle.app",
-          paths: ["/join/*", "/donate/*"],
+          paths: ["/join/*", "/donate/*", "/pay/join/*", "/pay/*"],
         },
       ],
     },

@@ -1,0 +1,315 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  StyleSheet,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Keyboard,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  NEW_PASSWORD_REQUIREMENT_COPY,
+  PARTICIPANT_AGE_ATTESTATION_CHECKBOX_COPY,
+  PARTICIPANT_AGE_ATTESTATION_REQUIRED_ERROR,
+} from "@heart-and-hustle/shared";
+import {
+  joinPaymentCampaignAuthenticated,
+  signupPaymentParticipant,
+} from "../lib/payment-campaign";
+import { getPostAuthHrefForCurrentUser } from "../lib/post-auth-route";
+import { getSessionUser } from "../lib/auth-user";
+import { supabase } from "../lib/supabase";
+
+function first(v: string | string[] | undefined) {
+  if (Array.isArray(v)) return v[0];
+  return v;
+}
+
+export default function PaySetupScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const keyboardVerticalOffset =
+    Platform.OS === "ios" ? insets.top + 52 : 0;
+  const params = useLocalSearchParams<{
+    joinCode?: string | string[];
+    campaignTitle?: string | string[];
+    organizationName?: string | string[];
+    programName?: string | string[];
+    amountDue?: string | string[];
+  }>();
+  const joinCode = first(params.joinCode) ?? "";
+  const campaignTitle = first(params.campaignTitle) ?? "Payment campaign";
+  const organizationName = first(params.organizationName) ?? "";
+  const programName = first(params.programName) ?? "";
+  const amountDue = Number(first(params.amountDue) ?? "0");
+
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [phone, setPhone] = useState("");
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [alreadySignedIn, setAlreadySignedIn] = useState(false);
+
+  const fullNameRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    void getSessionUser().then((u) => setAlreadySignedIn(Boolean(u)));
+  }, []);
+
+  async function onSubmit() {
+    setError(null);
+    if (!joinCode) {
+      setError("Missing join code. Go back and try again.");
+      return;
+    }
+    if (!fullName.trim()) {
+      setError("Enter the participant name.");
+      return;
+    }
+
+    Keyboard.dismiss();
+    setLoading(true);
+    try {
+      const existing = await getSessionUser();
+      if (existing) {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session?.access_token) {
+          throw new Error("Session expired. Sign in again, then join.");
+        }
+        await joinPaymentCampaignAuthenticated({
+          accessToken: session.access_token,
+          joinCode,
+          fullName: fullName.trim(),
+          phone: phone.trim() || null,
+        });
+        router.replace(await getPostAuthHrefForCurrentUser());
+        return;
+      }
+
+      if (!email.trim()) {
+        setError("Please enter your email.");
+        return;
+      }
+      if (password.length < 8) {
+        setError(NEW_PASSWORD_REQUIREMENT_COPY);
+        return;
+      }
+      if (!ageConfirmed) {
+        setError(PARTICIPANT_AGE_ATTESTATION_REQUIRED_ERROR);
+        return;
+      }
+
+      const loginEmail = email.trim().toLowerCase();
+      await signupPaymentParticipant({
+        joinCode,
+        email: loginEmail,
+        password,
+        fullName: fullName.trim(),
+        phone: phone.trim() || null,
+      });
+
+      await supabase.auth.signOut({ scope: "local" });
+      const { data: signInData, error: signErr } =
+        await supabase.auth.signInWithPassword({
+          email: loginEmail,
+          password,
+        });
+      if (signErr || !signInData.session) {
+        throw new Error(
+          "Account may be ready — open Sign In with this email and password."
+        );
+      }
+      router.replace(await getPostAuthHrefForCurrentUser());
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Setup failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={keyboardVerticalOffset}
+    >
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        <Text style={styles.eyebrow}>Payment collection</Text>
+        <Text style={styles.title}>{campaignTitle}</Text>
+        <Text style={styles.sub}>
+          {[organizationName, programName].filter(Boolean).join(" · ")}
+        </Text>
+        {Number.isFinite(amountDue) && amountDue > 0 ? (
+          <Text style={styles.amount}>
+            Amount due: ${amountDue.toFixed(2)}
+          </Text>
+        ) : null}
+
+        <Text style={styles.label}>Participant Name</Text>
+        <TextInput
+          ref={fullNameRef}
+          style={styles.input}
+          value={fullName}
+          onChangeText={setFullName}
+          autoCapitalize="words"
+          returnKeyType="next"
+          onSubmitEditing={() => emailRef.current?.focus()}
+        />
+
+        <Text style={styles.label}>Phone (Optional)</Text>
+        <TextInput
+          style={styles.input}
+          value={phone}
+          onChangeText={setPhone}
+          keyboardType="phone-pad"
+        />
+
+        {alreadySignedIn ? (
+          <Text style={styles.hint}>
+            You are signed in — we will add this payment campaign to your
+            account.
+          </Text>
+        ) : (
+          <>
+            <Text style={styles.label}>Email</Text>
+            <TextInput
+              ref={emailRef}
+              style={styles.input}
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              autoComplete="email"
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+            />
+
+            <Text style={styles.label}>Password</Text>
+            <TextInput
+              ref={passwordRef}
+              style={styles.input}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoComplete="new-password"
+            />
+            <Text style={styles.hint}>{NEW_PASSWORD_REQUIREMENT_COPY}</Text>
+
+            <Pressable
+              style={styles.checkRow}
+              onPress={() => setAgeConfirmed((v) => !v)}
+            >
+              <View style={[styles.box, ageConfirmed && styles.boxOn]} />
+              <Text style={styles.checkText}>
+                {PARTICIPANT_AGE_ATTESTATION_CHECKBOX_COPY}
+              </Text>
+            </Pressable>
+          </>
+        )}
+
+        {error ? <Text style={styles.err}>{error}</Text> : null}
+
+        <Pressable
+          style={styles.btn}
+          onPress={() => void onSubmit()}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.btnText}>
+              {alreadySignedIn
+                ? "Join & Get Pay Link"
+                : "Create Account & Get Pay Link"}
+            </Text>
+          )}
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1, backgroundColor: "#f8fafc" },
+  scroll: { padding: 24, paddingBottom: 48 },
+  eyebrow: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#C0392B",
+    textTransform: "uppercase",
+    letterSpacing: 1,
+  },
+  title: {
+    marginTop: 8,
+    fontSize: 24,
+    fontWeight: "800",
+    color: "#1A1A2E",
+  },
+  sub: { marginTop: 6, fontSize: 15, color: "#64748b" },
+  amount: {
+    marginTop: 10,
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#1A1A2E",
+  },
+  label: {
+    marginTop: 16,
+    marginBottom: 6,
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#334155",
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 16,
+    backgroundColor: "#fff",
+    color: "#0f172a",
+  },
+  hint: { marginTop: 6, fontSize: 12, color: "#64748b" },
+  checkRow: {
+    marginTop: 18,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  box: {
+    marginTop: 2,
+    width: 22,
+    height: 22,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: "#94a3b8",
+    backgroundColor: "#fff",
+  },
+  boxOn: { backgroundColor: "#C0392B", borderColor: "#C0392B" },
+  checkText: { flex: 1, fontSize: 14, color: "#334155", lineHeight: 20 },
+  err: { marginTop: 12, color: "#b91c1c", fontSize: 14 },
+  btn: {
+    marginTop: 20,
+    backgroundColor: "#C0392B",
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  btnText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+});

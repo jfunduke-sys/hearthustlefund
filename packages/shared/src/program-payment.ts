@@ -10,7 +10,11 @@ import {
 /** Second product: not charitable donations. Never use donation receipts or 100% copy. */
 export const HH_PRODUCT_PROGRAM_PAYMENT = "program_payment" as const;
 
-export type ProgramBillKind = "payment_request" | "invoice" | "team_dues";
+export type ProgramBillKind =
+  | "payment_request"
+  | "invoice"
+  | "team_dues"
+  | "event_ticket";
 
 export type ProgramBillStatus =
   | "draft"
@@ -26,6 +30,7 @@ export const PROGRAM_BILL_KIND_LABEL: Record<ProgramBillKind, string> = {
   payment_request: "Payment request",
   invoice: "Invoice",
   team_dues: "Team dues",
+  event_ticket: "Event ticket",
 };
 
 /** Neutral policy text (agreements, payer notices). */

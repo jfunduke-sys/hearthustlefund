@@ -50,3 +50,7 @@ export function getApiBase() {
 export function donateUrl(token: string) {
   return `${getApiBase()}/donate/${token}`;
 }
+
+export function payUrl(token: string) {
+  return `${getApiBase()}/pay/${token}`;
+}

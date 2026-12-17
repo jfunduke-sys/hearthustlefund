@@ -1,0 +1,195 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getSiteUrl } from "@/lib/site-config";
+
+export const dynamic = "force-dynamic";
+
+type MembershipDto = {
+  participantId: string;
+  fullName: string;
+  campaignId: string;
+  campaignTitle: string;
+  organizationName: string;
+  programName: string;
+  amountDue: number;
+  amountPaid: number;
+  billStatus: string;
+  paid: boolean;
+  token: string | null;
+  payUrl: string | null;
+  qrUrl: string | null;
+  billKind: string | null;
+  /** Stable proof id for future event check-in (same as pay token today). */
+  proofCode: string | null;
+};
+
+/**
+ * Mobile dashboard: payment-campaign memberships for the signed-in user.
+ */
+export async function GET(request: Request) {
+  const auth = request.headers.get("authorization");
+  const bearer = auth?.startsWith("Bearer ") ? auth.slice(7).trim() : null;
+  if (!bearer) {
+    return NextResponse.json(
+      { error: "Missing Authorization bearer token." },
+      { status: 401 }
+    );
+  }
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anon) {
+    return NextResponse.json(
+      { error: "Server Supabase configuration is incomplete." },
+      { status: 500 }
+    );
+  }
+
+  const supabase = createClient(url, anon, {
+    global: { headers: { Authorization: `Bearer ${bearer}` } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const {
+    data: { user },
+    error: userErr,
+  } = await supabase.auth.getUser();
+  if (userErr || !user) {
+    return NextResponse.json(
+      { error: "Invalid or expired session." },
+      { status: 401 }
+    );
+  }
+
+  const admin = createAdminClient();
+  const { data: parts, error } = await admin
+    .from("payment_campaign_participants")
+    .select(
+      "id, full_name, payment_campaign_id, payment_account_id, program_bill_id"
+    )
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    if (error.message.includes("user_id")) {
+      return NextResponse.json({
+        memberships: [] as MembershipDto[],
+        migrationRequired: true,
+      });
+    }
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  const rows = parts ?? [];
+  if (rows.length === 0) {
+    return NextResponse.json({ memberships: [] as MembershipDto[] });
+  }
+
+  const campaignIds = Array.from(
+    new Set(rows.map((r) => r.payment_campaign_id as string))
+  );
+  const accountIds = Array.from(
+    new Set(rows.map((r) => r.payment_account_id as string))
+  );
+  const billIds = rows
+    .map((r) => r.program_bill_id as string | null)
+    .filter((id): id is string => Boolean(id));
+
+  const [{ data: campaigns }, { data: accounts }, { data: bills }] =
+    await Promise.all([
+      admin
+        .from("payment_campaigns")
+        .select("id, title, amount_due")
+        .in("id", campaignIds),
+      admin
+        .from("payment_accounts")
+        .select("id, organization_name, program_name")
+        .in("id", accountIds),
+      billIds.length
+        ? admin
+            .from("program_bills")
+            .select("id, status, unique_link_token, kind, payment_campaign_participant_id")
+            .in("id", billIds)
+        : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    ]);
+
+  const campById = new Map(
+    (campaigns ?? []).map((c) => [c.id as string, c] as const)
+  );
+  const acctById = new Map(
+    (accounts ?? []).map((a) => [a.id as string, a] as const)
+  );
+  const billById = new Map(
+    (bills ?? []).map((b) => [b.id as string, b] as const)
+  );
+
+  // Paid totals from program_payments when present.
+  const participantIds = rows.map((r) => r.id as string);
+  const { data: payments } = await admin
+    .from("program_payments")
+    .select("payment_campaign_participant_id, amount, bill_id")
+    .in("payment_campaign_participant_id", participantIds);
+
+  const paidByParticipant = new Map<string, number>();
+  for (const p of payments ?? []) {
+    const pid = p.payment_campaign_participant_id as string | null;
+    if (!pid) continue;
+    const amt = Number(p.amount) || 0;
+    paidByParticipant.set(pid, (paidByParticipant.get(pid) ?? 0) + amt);
+  }
+
+  const site = getSiteUrl().replace(/\/$/, "");
+  const memberships: MembershipDto[] = [];
+
+  for (const row of rows) {
+    const camp = campById.get(row.payment_campaign_id as string);
+    const acct = acctById.get(row.payment_account_id as string);
+    let bill = row.program_bill_id
+      ? billById.get(row.program_bill_id as string)
+      : undefined;
+
+    if (!bill) {
+      const { data: fallbackBill } = await admin
+        .from("program_bills")
+        .select("id, status, unique_link_token, kind")
+        .eq("payment_campaign_participant_id", row.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      bill = fallbackBill ?? undefined;
+    }
+
+    const amountDue = Number(camp?.amount_due) || 0;
+    const amountPaid = paidByParticipant.get(row.id as string) ?? 0;
+    const status = String(bill?.status ?? "open");
+    const paid =
+      status === "paid" ||
+      (amountDue > 0 && amountPaid + 0.001 >= amountDue);
+    const token = (bill?.unique_link_token as string | undefined) ?? null;
+    const payUrl = token ? `${site}/pay/${token}` : null;
+    const qrUrl = payUrl
+      ? `${site}/api/qr?url=${encodeURIComponent(payUrl)}`
+      : null;
+
+    memberships.push({
+      participantId: row.id as string,
+      fullName: (row.full_name as string) || "Participant",
+      campaignId: row.payment_campaign_id as string,
+      campaignTitle: (camp?.title as string) || "Payment campaign",
+      organizationName: (acct?.organization_name as string) || "Organization",
+      programName: (acct?.program_name as string) || "",
+      amountDue,
+      amountPaid,
+      billStatus: status,
+      paid: Boolean(paid || status === "paid"),
+      token,
+      payUrl,
+      qrUrl,
+      billKind: (bill?.kind as string | undefined) ?? "team_dues",
+      proofCode: token,
+    });
+  }
+
+  return NextResponse.json({ memberships });
+}

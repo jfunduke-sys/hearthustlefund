@@ -8,7 +8,13 @@ import { supabase } from "../../lib/supabase";
 import { isCoachAccount } from "../../lib/coach-account";
 import { getParticipantCampaignAccess } from "../../lib/participant-campaign-access";
 
-type Branch = "pending" | "coach" | "athlete" | "blocked";
+type Branch =
+  | "pending"
+  | "coach"
+  | "fundraising"
+  | "payments"
+  | "both"
+  | "blocked";
 
 export default function TabsLayout() {
   const [ready, setReady] = useState(false);
@@ -33,7 +39,7 @@ export default function TabsLayout() {
     void (async () => {
       const user = await getSessionUser();
       if (!user) {
-        if (!cancelled) setBranch("athlete");
+        if (!cancelled) setBranch("fundraising");
         return;
       }
       const coach = await isCoachAccount(user.id);
@@ -47,7 +53,11 @@ export default function TabsLayout() {
         if (!cancelled) setBranch("blocked");
         return;
       }
-      if (!cancelled) setBranch("athlete");
+      if (!cancelled) {
+        if (access.mode === "payments") setBranch("payments");
+        else if (access.mode === "both") setBranch("both");
+        else setBranch("fundraising");
+      }
     })();
     return () => {
       cancelled = true;
@@ -78,6 +88,9 @@ export default function TabsLayout() {
     return <Redirect href="/(coach)/dashboard" />;
   }
 
+  const showFundraising = branch === "fundraising" || branch === "both";
+  const showPayments = branch === "payments" || branch === "both";
+
   return (
     <Tabs
       screenOptions={{
@@ -85,13 +98,39 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: "#64748b",
         headerStyle: { backgroundColor: "#1A1A2E" },
         headerTintColor: "#fff",
+        headerTitleStyle: { fontWeight: "600" },
         headerRight: () => <HeaderLogOut />,
         tabBarStyle: { borderTopColor: "#e2e8f0" },
       }}
     >
-      <Tabs.Screen name="dashboard" options={{ title: "Dashboard" }} />
-      <Tabs.Screen name="messages" options={{ title: "Send Messages" }} />
-      <Tabs.Screen name="teams" options={{ title: "Teams" }} />
+      <Tabs.Screen
+        name="dashboard"
+        options={{
+          title: "Fundraising",
+          href: showFundraising ? undefined : null,
+        }}
+      />
+      <Tabs.Screen
+        name="payments"
+        options={{
+          title: "Payments",
+          href: showPayments ? undefined : null,
+        }}
+      />
+      <Tabs.Screen
+        name="messages"
+        options={{
+          title: "Send Messages",
+          href: showFundraising ? undefined : null,
+        }}
+      />
+      <Tabs.Screen
+        name="teams"
+        options={{
+          title: "Teams",
+          href: showFundraising ? undefined : null,
+        }}
+      />
     </Tabs>
   );
 }

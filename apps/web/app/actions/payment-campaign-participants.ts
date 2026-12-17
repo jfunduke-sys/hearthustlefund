@@ -9,16 +9,32 @@ import {
 } from "@/lib/payment-campaign-join-code";
 import { normalizePhoneDigits } from "@/lib/phone";
 
+export type JoinPaymentCampaignResult = {
+  token: string;
+  participantId: string;
+  studentName: string;
+  amountDue: number;
+  campaignTitle: string;
+  organizationName: string;
+  programName: string;
+  /** True when this user already had a pay link for the campaign. */
+  alreadyJoined?: boolean;
+};
+
 /**
- * Public: student/parent joins a payment campaign and gets a personal pay link
+ * Public / mobile: participant joins a payment campaign and gets a personal pay link
  * for the campaign's preset amount due. Credits payments to this participant.
+ * Optional userId links the row for in-app dashboard access.
  */
 export async function joinPaymentCampaignAndCreatePayLink(input: {
   joinCode: string;
   studentName: string;
   email?: string | null;
   phone?: string | null;
-}) {
+  userId?: string | null;
+  /** Defaults to team_dues; event_ticket reserved for future admission flows. */
+  billKind?: "team_dues" | "event_ticket";
+}): Promise<JoinPaymentCampaignResult> {
   const code = normalizePaymentCampaignJoinCode(input.joinCode);
   if (!isValidPaymentCampaignJoinCode(code)) {
     throw new Error("Enter a valid campaign join code.");
@@ -37,6 +53,8 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
     throw new Error("Enter a valid 10-digit U.S. phone, or leave it blank.");
   }
   const phone = phoneDigits.length >= 10 ? phoneDigits : null;
+  const userId = input.userId?.trim() || null;
+  const billKind = input.billKind === "event_ticket" ? "event_ticket" : "team_dues";
 
   const admin = createAdminClient();
   const { data: campaign, error: campErr } = await admin
@@ -82,17 +100,78 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
     throw new Error("This program is not accepting payments right now.");
   }
 
-  const { data: participant, error: partErr } = await admin
-    .from("payment_campaign_participants")
-    .insert({
-      payment_campaign_id: campaign.id,
-      payment_account_id: account.id,
-      full_name: studentName,
-      email,
-      phone,
-    })
-    .select("id")
-    .single();
+  // Idempotent for signed-in users: return existing pay link.
+  if (userId) {
+    const existing = await loadExistingMembership(
+      admin,
+      campaign.id as string,
+      userId,
+      {
+        campaignTitle: campaign.title as string,
+        organizationName: account.organization_name as string,
+        programName: account.program_name as string,
+        amountDue: amount,
+      }
+    );
+    if (existing) return { ...existing, alreadyJoined: true };
+  }
+
+  const insertRow: Record<string, unknown> = {
+    payment_campaign_id: campaign.id,
+    payment_account_id: account.id,
+    full_name: studentName,
+    email,
+    phone,
+  };
+  if (userId) insertRow.user_id = userId;
+
+  let participant: { id: string } | null = null;
+  let partErr: { message: string } | null = null;
+  {
+    const res = await admin
+      .from("payment_campaign_participants")
+      .insert(insertRow)
+      .select("id")
+      .single();
+    participant = res.data as { id: string } | null;
+    partErr = res.error;
+    if (
+      partErr &&
+      userId &&
+      (partErr.message.includes("user_id") ||
+        partErr.message.includes("idx_payment_campaign_participants_campaign_user"))
+    ) {
+      // Column missing or unique race — retry without user_id, or reload existing.
+      const again = await loadExistingMembership(
+        admin,
+        campaign.id as string,
+        userId,
+        {
+          campaignTitle: campaign.title as string,
+          organizationName: account.organization_name as string,
+          programName: account.program_name as string,
+          amountDue: amount,
+        }
+      );
+      if (again) return { ...again, alreadyJoined: true };
+
+      if (partErr.message.includes("user_id")) {
+        const fallback = await admin
+          .from("payment_campaign_participants")
+          .insert({
+            payment_campaign_id: campaign.id,
+            payment_account_id: account.id,
+            full_name: studentName,
+            email,
+            phone,
+          })
+          .select("id")
+          .single();
+        participant = fallback.data as { id: string } | null;
+        partErr = fallback.error;
+      }
+    }
+  }
   if (partErr || !participant) {
     throw new Error(partErr?.message ?? "Could not join campaign.");
   }
@@ -108,7 +187,7 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
       athlete_id: null,
       payment_campaign_participant_id: participant.id,
       student_name: studentName,
-      kind: "team_dues",
+      kind: billKind,
       status: "open",
       title,
       payer_name: null,
@@ -120,6 +199,51 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
     .single();
 
   if (billErr || !bill) {
+    // Kind constraint may reject event_ticket before migration — retry team_dues.
+    if (
+      billKind === "event_ticket" &&
+      billErr?.message?.toLowerCase().includes("kind")
+    ) {
+      const retry = await admin
+        .from("program_bills")
+        .insert({
+          payment_account_id: account.id,
+          payment_campaign_id: campaign.id,
+          fundraiser_id: null,
+          coach_id: campaign.created_by,
+          athlete_id: null,
+          payment_campaign_participant_id: participant.id,
+          student_name: studentName,
+          kind: "team_dues",
+          status: "open",
+          title,
+          payer_name: null,
+          payer_email: email,
+          payer_phone: phone,
+          sales_tax_org_acknowledged: true,
+        })
+        .select("id, unique_link_token")
+        .single();
+      if (retry.error || !retry.data) {
+        await admin
+          .from("payment_campaign_participants")
+          .delete()
+          .eq("id", participant.id);
+        throw new Error(retry.error?.message ?? "Could not create pay link.");
+      }
+      return finishJoin({
+        admin,
+        billId: retry.data.id as string,
+        token: retry.data.unique_link_token as string,
+        participantId: participant.id,
+        studentName,
+        amount,
+        campaignTitle: campaign.title as string,
+        organizationName: account.organization_name as string,
+        programName: account.program_name as string,
+        lineTitle: title,
+      });
+    }
     await admin
       .from("payment_campaign_participants")
       .delete()
@@ -127,36 +251,112 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
     throw new Error(billErr?.message ?? "Could not create pay link.");
   }
 
-  const { error: lineErr } = await admin.from("program_bill_lines").insert({
-    bill_id: bill.id,
-    description: title,
-    quantity: 1,
-    unit_amount: amount,
-    sort_order: 0,
-  });
-  if (lineErr) {
-    await admin.from("program_bills").delete().eq("id", bill.id);
-    await admin
-      .from("payment_campaign_participants")
-      .delete()
-      .eq("id", participant.id);
-    throw new Error(lineErr.message);
-  }
-
-  await admin
-    .from("payment_campaign_participants")
-    .update({ program_bill_id: bill.id })
-    .eq("id", participant.id);
-
-  // Client navigates to the pay link; avoid nested revalidate digests.
-  return {
+  return finishJoin({
+    admin,
+    billId: bill.id as string,
     token: bill.unique_link_token as string,
-    participantId: participant.id as string,
+    participantId: participant.id,
     studentName,
-    amountDue: amount,
+    amount,
     campaignTitle: campaign.title as string,
     organizationName: account.organization_name as string,
     programName: account.program_name as string,
+    lineTitle: title,
+  });
+}
+
+async function finishJoin(input: {
+  admin: ReturnType<typeof createAdminClient>;
+  billId: string;
+  token: string;
+  participantId: string;
+  studentName: string;
+  amount: number;
+  campaignTitle: string;
+  organizationName: string;
+  programName: string;
+  lineTitle: string;
+}): Promise<JoinPaymentCampaignResult> {
+  const { error: lineErr } = await input.admin.from("program_bill_lines").insert({
+    bill_id: input.billId,
+    description: input.lineTitle,
+    quantity: 1,
+    unit_amount: input.amount,
+    sort_order: 0,
+  });
+  if (lineErr) {
+    await input.admin.from("program_bills").delete().eq("id", input.billId);
+    await input.admin
+      .from("payment_campaign_participants")
+      .delete()
+      .eq("id", input.participantId);
+    throw new Error(lineErr.message);
+  }
+
+  await input.admin
+    .from("payment_campaign_participants")
+    .update({ program_bill_id: input.billId })
+    .eq("id", input.participantId);
+
+  return {
+    token: input.token,
+    participantId: input.participantId,
+    studentName: input.studentName,
+    amountDue: input.amount,
+    campaignTitle: input.campaignTitle,
+    organizationName: input.organizationName,
+    programName: input.programName,
+  };
+}
+
+async function loadExistingMembership(
+  admin: ReturnType<typeof createAdminClient>,
+  campaignId: string,
+  userId: string,
+  meta: {
+    campaignTitle: string;
+    organizationName: string;
+    programName: string;
+    amountDue: number;
+  }
+): Promise<JoinPaymentCampaignResult | null> {
+  const { data: row } = await admin
+    .from("payment_campaign_participants")
+    .select("id, full_name, program_bill_id")
+    .eq("payment_campaign_id", campaignId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!row) return null;
+
+  let token: string | null = null;
+  if (row.program_bill_id) {
+    const { data: bill } = await admin
+      .from("program_bills")
+      .select("unique_link_token")
+      .eq("id", row.program_bill_id)
+      .maybeSingle();
+    token = (bill?.unique_link_token as string | undefined) ?? null;
+  }
+  if (!token) {
+    const { data: bill } = await admin
+      .from("program_bills")
+      .select("unique_link_token")
+      .eq("payment_campaign_participant_id", row.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    token = (bill?.unique_link_token as string | undefined) ?? null;
+  }
+  if (!token) return null;
+
+  return {
+    token,
+    participantId: row.id as string,
+    studentName: (row.full_name as string) || "Participant",
+    amountDue: meta.amountDue,
+    campaignTitle: meta.campaignTitle,
+    organizationName: meta.organizationName,
+    programName: meta.programName,
   };
 }
 
