@@ -10,7 +10,7 @@ export const MARKETING_OG_IMAGE = {
 
 /** Default site description — used in root layout, JSON-LD, and fallbacks. */
 export const MARKETING_SITE_DESCRIPTION =
-  "100% return school and sports fundraising for high school athletics, activities, and booster clubs. Designed for FERPA and COPPA requirements—stated donations go back to your program. Personal donation links, no catalogs, no data selling. Illinois and youth nonprofits.";
+  "One platform for organization payment collection nationwide and 100% return fundraising in Illinois. Collect dues, fees, and invoices — or run school and sports fundraisers — for athletics, activities, booster clubs, and community programs.";
 
 export function marketingSocial(title: string, description: string, path: string) {
   return {

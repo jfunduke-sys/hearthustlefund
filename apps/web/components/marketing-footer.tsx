@@ -12,7 +12,13 @@ export function MarketingFooter({
         aria-label="Footer"
       >
         <Link href="/how-it-works" className="underline underline-offset-2">
-          How Fundraising Works
+          How It Works
+        </Link>
+        <span className="text-neutral-400" aria-hidden>
+          ·
+        </span>
+        <Link href="/request-payments" className="underline underline-offset-2">
+          Collect Payments
         </Link>
         <span className="text-neutral-400" aria-hidden>
           ·

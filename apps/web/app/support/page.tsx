@@ -8,7 +8,7 @@ const SUPPORT_EMAIL =
 export const metadata: Metadata = {
   title: "Support",
   description:
-    "Contact Heart & Hustle Fundraising for help with 100% return school and sports fundraisers, the app, campaigns, and accounts.",
+    "Contact Heart & Hustle for help with payment collection, Illinois fundraising, the app, campaigns, and organization accounts.",
   alternates: { canonical: "/support" },
 };
 
@@ -24,8 +24,9 @@ export default function SupportPage() {
           Support
         </h1>
         <p className="mt-4 text-base leading-relaxed text-slate-600">
-          Questions about the mobile app, your account, or a fundraiser? Email
-          us and we&apos;ll get back to you as soon as we can.
+          Questions about payment collection, a fundraiser, the mobile app, or
+          your organization account? Email us and we&apos;ll get back to you as
+          soon as we can.
         </p>
         <p className="mt-6">
           <a

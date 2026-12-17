@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(base.endsWith("/") ? base.slice(0, -1) : base),
     title: {
-      default: `100% Return School Fundraising | ${BRAND.name}`,
+      default: `Payments & Fundraising for Organizations | ${BRAND.name}`,
       template: `%s | ${BRAND.name}`,
     },
     description: defaultDescription,
@@ -36,14 +36,14 @@ export async function generateMetadata(): Promise<Metadata> {
       type: "website",
       locale: "en_US",
       siteName: BRAND.name,
-      title: `100% Return School Fundraising | ${BRAND.name}`,
+      title: `Payments & Fundraising for Organizations | ${BRAND.name}`,
       description: defaultDescription,
       url: base,
       images: [MARKETING_OG_IMAGE],
     },
     twitter: {
       card: "summary_large_image",
-      title: `100% Return School Fundraising | ${BRAND.name}`,
+      title: `Payments & Fundraising for Organizations | ${BRAND.name}`,
       description: defaultDescription,
       images: [MARKETING_OG_IMAGE.url],
     },

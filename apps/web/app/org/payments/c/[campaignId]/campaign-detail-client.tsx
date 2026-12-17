@@ -25,7 +25,7 @@ import { PayoutChooser } from "@/components/payout-chooser";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
+import { ToggleSwitch } from "@/components/ui/toggle-switch";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const MAX_LOGO_MB = 5;
@@ -51,6 +51,7 @@ type Campaign = {
   accountAdmin: {
     name: string | null;
     email: string | null;
+    title?: string | null;
     role: "Account Admin";
   } | null;
   coOrganizers: {
@@ -320,6 +321,11 @@ export default function CampaignDetailClient({
                       campaign.accountAdmin.email ||
                       "Account Admin"}
                   </p>
+                  {campaign.accountAdmin.title ? (
+                    <p className="mt-0.5 text-sm text-slate-600">
+                      {campaign.accountAdmin.title}
+                    </p>
+                  ) : null}
                   {campaign.accountAdmin.email ? (
                     <a
                       href={`mailto:${campaign.accountAdmin.email}`}
@@ -702,18 +708,17 @@ export default function CampaignDetailClient({
                   />
                 </div>
               </div>
-              <label className="flex items-start gap-2 text-sm text-slate-700">
-                <Checkbox
-                  checked={!editPayerCoversEpf}
-                  onCheckedChange={(v) => setEditPayerCoversEpf(v !== true)}
-                  className="mt-0.5"
-                />
-                <span>
-                  Deduct the Electronic Payment Fee from the amount due
-                  (otherwise the payer pays the fee on top at checkout —
-                  default).
-                </span>
-              </label>
+              <ToggleSwitch
+                id="epf-edit-campaign"
+                checked={editPayerCoversEpf}
+                onCheckedChange={setEditPayerCoversEpf}
+                label="Electronic Payment Fee"
+                description={
+                  editPayerCoversEpf
+                    ? "Added to the total at checkout (standard)."
+                    : "Deducted from the amount charged."
+                }
+              />
               <Button
                 variant="secondary"
                 disabled={pending}

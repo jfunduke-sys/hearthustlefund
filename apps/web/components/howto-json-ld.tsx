@@ -7,7 +7,13 @@ type Step = {
 };
 
 /** HowTo + FAQ structured data for the public How it works page. */
-export function HowToJsonLd({ steps }: { steps: Step[] }) {
+export function HowToJsonLd({
+  paymentSteps,
+  fundraisingSteps,
+}: {
+  paymentSteps: Step[];
+  fundraisingSteps: Step[];
+}) {
   const url = getSiteUrl();
   const pageUrl = `${url}/how-it-works`;
 
@@ -16,11 +22,25 @@ export function HowToJsonLd({ steps }: { steps: Step[] }) {
     "@graph": [
       {
         "@type": "HowTo",
+        name: `How ${BRAND.name} payment collection works`,
+        description:
+          "From organization registration through payment campaigns, participant links, and payout to the organization.",
+        url: pageUrl,
+        step: paymentSteps.map((step, i) => ({
+          "@type": "HowToStep",
+          position: i + 1,
+          name: step.title,
+          text: step.summary,
+          url: pageUrl,
+        })),
+      },
+      {
+        "@type": "HowTo",
         name: `How ${BRAND.name} 100% return school fundraising works`,
         description:
-          "From the first school fundraiser request through campaign launch, donations, and 100% return payout to the program.",
+          "From the first Illinois fundraiser request through campaign launch, donations, and payout to the program.",
         url: pageUrl,
-        step: steps.map((step, i) => ({
+        step: fundraisingSteps.map((step, i) => ({
           "@type": "HowToStep",
           position: i + 1,
           name: step.title,
@@ -33,6 +53,14 @@ export function HowToJsonLd({ steps }: { steps: Step[] }) {
         mainEntity: [
           {
             "@type": "Question",
+            name: "Does Heart & Hustle handle payments and fundraising?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Yes. Heart & Hustle is a one-stop shop: payment collection for dues, fees, and invoices is available nationwide; 100% return fundraising campaigns are available in Illinois. Each product has its own agreement.",
+            },
+          },
+          {
+            "@type": "Question",
             name: "What does 100% return mean for school fundraising?",
             acceptedAnswer: {
               "@type": "Answer",
@@ -41,26 +69,29 @@ export function HowToJsonLd({ steps }: { steps: Step[] }) {
           },
           {
             "@type": "Question",
-            name: "How do I start a school fundraiser with Heart & Hustle?",
+            name: "How do I start payment collection?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: steps[0]?.summary ?? "",
+              text: paymentSteps[0]?.summary ?? "",
             },
           },
           {
             "@type": "Question",
-            name: "How does a Heart & Hustle high school fundraiser work after the request?",
+            name: "How do I start a school fundraiser?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: "Heart & Hustle reviews the request and Illinois paperwork, emails a campaign setup code, and the Organizer builds the campaign. Participants Join in the App, share personal donation links, and the program receives payout after the campaign ends.",
+              text: fundraisingSteps[0]?.summary ?? "",
             },
           },
           {
             "@type": "Question",
-            name: "When does the school program get paid?",
+            name: "When does the organization get paid?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: steps[steps.length - 1]?.summary ?? "",
+              text:
+                paymentSteps[paymentSteps.length - 1]?.summary ??
+                fundraisingSteps[fundraisingSteps.length - 1]?.summary ??
+                "",
             },
           },
         ],

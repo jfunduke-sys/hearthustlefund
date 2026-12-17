@@ -21,15 +21,16 @@ export function SiteJsonLd() {
         image: `${url}/marketing/hero-night.jpg`,
         description,
         email: "support@hearthustlefund.com",
-        areaServed: {
-          "@type": "State",
-          name: "Illinois",
-        },
+        areaServed: [
+          { "@type": "Country", name: "United States" },
+          { "@type": "State", name: "Illinois" },
+        ],
         knowsAbout: [
+          "organization payment collection",
+          "school dues and fees",
           "100% return school fundraising",
           "100% return sports fundraising",
           "high school fundraising",
-          "school fundraiser",
           "booster club fundraising",
           "high school athletics fundraising",
         ],
@@ -48,22 +49,35 @@ export function SiteJsonLd() {
         "@id": `${url}/#app`,
         name: BRAND.name,
         applicationCategory: "BusinessApplication",
-        applicationSubCategory: "Fundraising",
+        applicationSubCategory: "Payments and Fundraising",
         operatingSystem: "Web, iOS, Android",
         url,
         description:
-          "100% return school and sports fundraising platform. Stated donations go back to the program; designed for FERPA and COPPA requirements.",
-        offers: {
-          "@type": "Offer",
-          url: `${url}/request-fundraiser`,
-          availability: "https://schema.org/OnlineOnly",
-          description:
-            "100% return school and sports fundraising for Illinois high school programs.",
-          areaServed: {
-            "@type": "State",
-            name: "Illinois",
+          "Payment collection for organizations nationwide and 100% return school fundraising in Illinois. Designed for FERPA and COPPA requirements.",
+        offers: [
+          {
+            "@type": "Offer",
+            url: `${url}/request-payments`,
+            availability: "https://schema.org/OnlineOnly",
+            description:
+              "Payment collection for dues, fees, and invoices — available nationwide.",
+            areaServed: {
+              "@type": "Country",
+              name: "United States",
+            },
           },
-        },
+          {
+            "@type": "Offer",
+            url: `${url}/request-fundraiser`,
+            availability: "https://schema.org/OnlineOnly",
+            description:
+              "100% return school and sports fundraising for Illinois programs.",
+            areaServed: {
+              "@type": "State",
+              name: "Illinois",
+            },
+          },
+        ],
         publisher: { "@id": `${url}/#organization` },
       },
     ],

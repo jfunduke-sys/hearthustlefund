@@ -7,9 +7,9 @@ import { BRAND } from "@/lib/brand";
 import { HowToJsonLd } from "@/components/howto-json-ld";
 import { marketingSocial } from "@/lib/marketing-seo";
 
-const howItWorksTitle = "How 100% Return School Fundraising Works";
+const howItWorksTitle = "How Payments & Fundraising Work";
 const howItWorksDescription =
-  "How Heart & Hustle 100% return sports and school fundraising works—from your request and Illinois paperwork through campaign launch, donations, and payout to your program.";
+  "Two clear paths on Heart & Hustle: payment collection nationwide for dues and fees, and 100% return fundraising in Illinois — from registration through payout.";
 
 export const metadata: Metadata = {
   title: howItWorksTitle,
@@ -18,21 +18,62 @@ export const metadata: Metadata = {
   ...marketingSocial(howItWorksTitle, howItWorksDescription, "/how-it-works"),
 };
 
-const STEPS: {
+type Step = {
   title: string;
   summary: string;
   detail: string;
-}[] = [
+};
+
+const PAYMENT_STEPS: Step[] = [
+  {
+    title: "Register Your Organization",
+    summary:
+      "Create a Main Organizer account — or submit a payment-collection request — and sign the Payment Collection Services Agreement.",
+    detail:
+      "Heart & Hustle reviews every registration. After approval, we email a PP- setup code to the Main Organizer contact you listed. Fundraising is not signed here; it uses a separate agreement when you request a campaign.",
+  },
+  {
+    title: "Activate & Open Payment Collection",
+    summary:
+      "Use Organizer Login → Start With My Code with your PP- code, create a password, then open Payment Collection.",
+    detail:
+      "Your Organization Account is ready for dues, fees, invoices, and participant payment campaigns — available nationwide. Connect payouts when you are ready to receive funds.",
+  },
+  {
+    title: "Create Campaigns or Single Payment Links",
+    summary:
+      "Launch a payment campaign for a team or program, or create a standalone payment link for one payee.",
+    detail:
+      "Set amounts, dates, and whether the Electronic Payment Fee is added at checkout (standard) or deducted from the charge. Invite co-organizers for specific campaigns.",
+  },
+  {
+    title: "Participants Join & Pay",
+    summary:
+      "Share a join code or personal pay link (with QR). Participants register once; each gets a unique checkout link.",
+    detail:
+      "Track who has paid from the campaign dashboard. Paid counts and personal links stay with the campaign — not mixed with fundraising donations.",
+  },
+  {
+    title: "Payout to Your Organization",
+    summary:
+      "Request bank or check payout of cleared payment-campaign balances from your dashboard.",
+    detail:
+      "Payment collection payouts are separate from fundraising. Each campaign’s net balance is yours to request when funds have cleared.",
+  },
+];
+
+const FUNDRAISING_STEPS: Step[] = [
   {
     title: "Request a Fundraiser",
     summary:
-      "The Organizer (coach, sponsor, or lead fundraising contact) submits one intake form for the school program.",
+      "The Organizer submits an Illinois fundraiser request and signs the Fundraising Services Agreement.",
     detail:
-      "Usually the Head Organizer or fundraising contact completes the form with school and district details. Their email is the one Heart & Hustle ties to the HH campaign setup code. School administration typically signs required Illinois paperwork when Heart & Hustle sends it—not necessarily the person who submitted this form.",
+      "Usually the Head Organizer or fundraising contact completes the form with school and district details. Their email is tied to the HH campaign setup code. School administration typically signs required Illinois paperwork when Heart & Hustle sends it.",
   },
   {
     title: "Compliance & Illinois Paperwork",
-    summary: "We review every request and complete required steps before any campaign goes live.",
+    summary:
+      "We review every request and complete required Illinois steps before any campaign goes live.",
     detail:
       "Heart & Hustle follows Illinois-oriented compliance practices. Required paperwork is sent, collected, and verified. Requests remain pending until this step is satisfied.",
   },
@@ -41,41 +82,28 @@ const STEPS: {
     summary:
       "Approved programs receive a one-time HH campaign setup code tied to the Organizer’s email.",
     detail:
-      "Heart & Hustle emails the code to the Organizer (or your team’s designated contact). That code is only for creating the campaign on the website—not for participants joining in the app.",
+      "That code is only for creating the fundraising campaign on the website — not for participants joining in the app, and not for payment collection (which uses PP- codes).",
   },
   {
     title: "Organizer Activates & Builds the Campaign",
     summary:
-      "The Organizer opens Organizer Login, enters their email and code, creates a password, then completes fundraiser details.",
+      "Organizer Login → Start With My Code, then complete fundraiser details, goals, and dates.",
     detail:
-      "On the website they use Organizer Login → Start With My Code: same email the code was assigned to, the HH code, then a password they’ll use on return visits. After that they enter school and team info, goals, dates, and optional logos. When the campaign is active, the platform assigns a 7-character team join code for participants (plus an optional legacy web link for bookmarks).",
+      "When the campaign is active, the platform assigns a 7-character team join code for participants (plus an optional web link).",
   },
   {
     title: "Participants Join & Share",
     summary:
-      "Participants join in the mobile app with the 7-character team code from their Organizer.",
+      "Participants join in the mobile app with the team code and get a personal donation link.",
     detail:
-      "Each participant gets a personal donation link. Contacts and reminder texting use the same participant model whether someone uses the mobile app or the web—one record per person per campaign.",
+      "Contacts and reminder texting use the same participant model whether someone uses the mobile app or the web — one record per person per campaign.",
   },
   {
-    title: "Donations & Tracking",
+    title: "Donations, Close & Payout",
     summary:
-      "Supporters donate through secure checkout; progress is visible to Organizers and participants.",
+      "Supporters donate through secure checkout; after the end date, Heart & Hustle prepares your program’s share for payout.",
     detail:
-      "Donations are processed through Stripe. The campaign dashboard shows raised amounts and activity so the team can see momentum through the end date.",
-  },
-  {
-    title: "Campaign Closes",
-    summary: "When the scheduled end date passes, fundraising for that campaign is complete.",
-    detail:
-      "Final totals are available in the Organizer Dashboard. After the campaign ends, Heart & Hustle prepares the program’s share for payout as described in the Terms of Service.",
-  },
-  {
-    title: "Payout to Your Program",
-    summary:
-      "Heart & Hustle initiates disbursement of the program’s share after Stripe-cleared funds are available.",
-    detail:
-      "Subject to a W-9 and executed agreement on file, Company initiates disbursement of the organization’s share within three (3) business days after applicable funds have cleared through Stripe’s payment processing (settled and available for payout), in the manner described in the Terms of Service — including bank timing, verification, and chargeback holds. See Terms of Service (Section 7) for the full payout terms.",
+      "Subject to a W-9 and executed agreement on file, Company initiates disbursement within three business days after applicable funds have cleared through Stripe, as described in the Terms of Service.",
   },
 ];
 
@@ -83,7 +111,7 @@ function StepBlock({
   step,
   index,
 }: {
-  step: (typeof STEPS)[number];
+  step: Step;
   index: number;
 }) {
   return (
@@ -92,9 +120,9 @@ function StepBlock({
         {String(index + 1).padStart(2, "0")}
       </p>
       <div className="max-w-2xl">
-        <h2 className="font-display text-2xl font-medium tracking-tight text-hh-dark sm:text-3xl">
+        <h3 className="font-display text-2xl font-medium tracking-tight text-hh-dark sm:text-3xl">
           {step.title}
-        </h2>
+        </h3>
         <p className="mt-3 text-base font-medium leading-relaxed text-hh-dark">
           {step.summary}
         </p>
@@ -109,7 +137,10 @@ function StepBlock({
 export default function HowItWorksPage() {
   return (
     <div className="hh-paper min-h-screen">
-      <HowToJsonLd steps={STEPS} />
+      <HowToJsonLd
+        paymentSteps={PAYMENT_STEPS}
+        fundraisingSteps={FUNDRAISING_STEPS}
+      />
       <section className="relative min-h-[22rem] overflow-hidden sm:min-h-[28rem] lg:min-h-[32rem]">
         <MarketingSiteHeader overlay />
         <MarketingPhoto
@@ -126,28 +157,73 @@ export default function HowItWorksPage() {
         <div className="hh-grain absolute inset-0" aria-hidden />
         <div className="relative z-[2] mx-auto flex min-h-[22rem] max-w-[90rem] flex-col justify-end px-4 pb-10 pt-28 sm:min-h-[28rem] sm:px-8 sm:pb-14 lg:min-h-[32rem] lg:px-10 lg:pt-36">
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/75 sm:text-xs">
-            End-to-end overview
+            Two products · One platform
           </p>
           <h1 className="mt-3 font-display text-4xl font-medium tracking-tight text-white sm:text-6xl">
-            How Fundraising Works
+            How It Works
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/85 sm:text-lg">
-            From your first request through the day we hand off your program’s
-            share, here is the full path for {BRAND.name} campaigns — built for
-            schools, youth sports, park districts, and similar Illinois
-            programs.
+            {BRAND.name} is built for organizations that need a payment system
+            that works — and fundraising when the season calls for it. Choose
+            your path below.
           </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a
+              href="#payments"
+              className="inline-flex items-center border border-white/55 bg-transparent px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
+            >
+              Payment Collection
+            </a>
+            <a
+              href="#fundraising"
+              className="inline-flex items-center border border-white/55 bg-transparent px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
+            >
+              Fundraising (Illinois)
+            </a>
+          </div>
         </div>
       </section>
 
       <main>
-        <ol className="mx-auto max-w-4xl px-4 sm:px-8 lg:px-10">
-          {STEPS.slice(0, 3).map((step, i) => (
-            <StepBlock key={step.title} step={step} index={i} />
-          ))}
-        </ol>
+        <section
+          id="payments"
+          className="scroll-mt-8 border-b border-black/10"
+        >
+          <div className="mx-auto max-w-4xl px-4 pt-14 sm:px-8 sm:pt-20 lg:px-10">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-hh-primary">
+              Path 1 · Nationwide
+            </p>
+            <h2 className="mt-2 font-display text-3xl font-medium tracking-tight text-hh-dark sm:text-4xl">
+              Payment Collection
+            </h2>
+            <p className="mt-3 max-w-2xl text-base leading-relaxed text-neutral-700">
+              Dues, fees, invoices, and participant payment links — not
+              donations. Separate from fundraising, with its own agreement and
+              PP- setup codes.
+            </p>
+          </div>
+          <ol className="mx-auto max-w-4xl px-4 sm:px-8 lg:px-10">
+            {PAYMENT_STEPS.map((step, i) => (
+              <StepBlock key={step.title} step={step} index={i} />
+            ))}
+          </ol>
+          <div className="mx-auto max-w-4xl px-4 pb-14 sm:px-8 sm:pb-16 lg:px-10">
+            <Link
+              href="/register-organization"
+              className="inline-flex items-center bg-hh-primary px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
+            >
+              Register My Organization
+            </Link>
+            <Link
+              href="/request-payments"
+              className="ml-3 inline-flex items-center border border-hh-dark px-6 py-3 text-sm font-medium tracking-[0.04em] text-hh-dark hover:bg-hh-dark hover:text-white"
+            >
+              Collect Payments
+            </Link>
+          </div>
+        </section>
 
-        <div className="relative my-4">
+        <div className="relative">
           <MarketingPhoto
             src="/marketing/gym.jpg"
             alt="Empty running track"
@@ -157,37 +233,43 @@ export default function HowItWorksPage() {
           <div className="hh-grain absolute inset-0" aria-hidden />
         </div>
 
-        <ol className="mx-auto max-w-4xl px-4 sm:px-8 lg:px-10" start={4}>
-          {STEPS.slice(3, 6).map((step, i) => (
-            <StepBlock key={step.title} step={step} index={i + 3} />
-          ))}
-        </ol>
-
-        <section className="grid lg:grid-cols-12">
-          <MarketingPhoto
-            src="/marketing/baseball.jpg"
-            alt="Football field with goalposts and bleachers"
-            className="min-h-[16rem] sm:min-h-[22rem] lg:col-span-5 lg:min-h-full"
-            imageClassName="object-[center_70%]"
-            sizes="(min-width: 1024px) 42vw, 100vw"
-          />
-          <ol className="px-4 sm:px-8 lg:col-span-7 lg:px-12" start={7}>
-            {STEPS.slice(6).map((step, i) => (
-              <StepBlock key={step.title} step={step} index={i + 6} />
+        <section id="fundraising" className="scroll-mt-8">
+          <div className="mx-auto max-w-4xl px-4 pt-14 sm:px-8 sm:pt-20 lg:px-10">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-hh-primary">
+              Path 2 · Illinois only
+            </p>
+            <h2 className="mt-2 font-display text-3xl font-medium tracking-tight text-hh-dark sm:text-4xl">
+              100% Return Fundraising
+            </h2>
+            <p className="mt-3 max-w-2xl text-base leading-relaxed text-neutral-700">
+              Charitable donation campaigns for schools, youth sports, park
+              districts, and similar Illinois programs. Stated gifts go to your
+              program; processing is separate at checkout.
+            </p>
+          </div>
+          <ol className="mx-auto max-w-4xl px-4 sm:px-8 lg:px-10">
+            {FUNDRAISING_STEPS.slice(0, 3).map((step, i) => (
+              <StepBlock key={step.title} step={step} index={i} />
             ))}
           </ol>
-        </section>
 
-        <section className="mx-auto max-w-3xl px-4 py-16 sm:px-8 sm:py-24">
-          <h2 className="font-display text-3xl font-medium tracking-tight text-hh-dark sm:text-4xl">
-            Ready to Begin?
-          </h2>
-          <p className="mt-4 max-w-xl text-base leading-relaxed text-neutral-700">
-            Schools start with a request. Approved Organizers use{" "}
-            <strong>Organizer Login</strong> with their emailed code the first
-            time, then email and password after that.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-4">
+          <div className="relative my-4">
+            <MarketingPhoto
+              src="/marketing/baseball.jpg"
+              alt="Football field with goalposts and bleachers"
+              className="h-44 sm:h-64 lg:h-80"
+              imageClassName="object-[center_70%]"
+            />
+            <div className="hh-grain absolute inset-0" aria-hidden />
+          </div>
+
+          <ol className="mx-auto max-w-4xl px-4 sm:px-8 lg:px-10" start={4}>
+            {FUNDRAISING_STEPS.slice(3).map((step, i) => (
+              <StepBlock key={step.title} step={step} index={i + 3} />
+            ))}
+          </ol>
+
+          <div className="mx-auto max-w-4xl px-4 pb-14 sm:px-8 sm:pb-16 lg:px-10">
             <Link
               href="/request-fundraiser"
               className="inline-flex items-center bg-hh-primary px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
@@ -196,9 +278,35 @@ export default function HowItWorksPage() {
             </Link>
             <Link
               href="/coach/login"
-              className="inline-flex items-center border border-hh-dark px-6 py-3 text-sm font-medium tracking-[0.04em] text-hh-dark hover:bg-hh-dark hover:text-white"
+              className="ml-3 inline-flex items-center border border-hh-dark px-6 py-3 text-sm font-medium tracking-[0.04em] text-hh-dark hover:bg-hh-dark hover:text-white"
             >
               Organizer Login
+            </Link>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-3xl px-4 py-16 sm:px-8 sm:py-24">
+          <h2 className="font-display text-3xl font-medium tracking-tight text-hh-dark sm:text-4xl">
+            One Account. Both Paths.
+          </h2>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-neutral-700">
+            Most groups start by registering an Organization Account. From your
+            organizer dashboard you can run payment collection anytime and
+            request Illinois fundraisers when you need them — each with its own
+            agreement and setup codes.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-4">
+            <Link
+              href="/register-organization"
+              className="inline-flex items-center bg-hh-primary px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
+            >
+              Register My Organization
+            </Link>
+            <Link
+              href="/start"
+              className="inline-flex items-center border border-hh-dark px-6 py-3 text-sm font-medium tracking-[0.04em] text-hh-dark hover:bg-hh-dark hover:text-white"
+            >
+              Compare Options
             </Link>
           </div>
         </section>

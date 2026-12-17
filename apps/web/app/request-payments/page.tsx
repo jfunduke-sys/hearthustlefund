@@ -160,6 +160,15 @@ export default function RequestPaymentsPage() {
               </div>
             </div>
             <div>
+              <Label>Title / Role</Label>
+              <Input
+                className="mt-1"
+                name="signer_title"
+                placeholder="Athletic Director, Principal, Booster President…"
+                required
+              />
+            </div>
+            <div>
               <Label>Email (Setup Code Goes Here)</Label>
               <Input className="mt-1" name="admin_email" type="email" required />
             </div>
@@ -196,15 +205,10 @@ export default function RequestPaymentsPage() {
             <div>
               <Label>Typed Legal Name (Signature)</Label>
               <Input className="mt-1" name="signer_name" required />
-            </div>
-            <div>
-              <Label>Title / Role</Label>
-              <Input
-                className="mt-1"
-                name="signer_title"
-                placeholder="Athletic Director"
-                required
-              />
+              <p className="mt-1 text-xs text-slate-500">
+                Your title above is used on the agreement and shown as Account
+                Admin on your dashboard.
+              </p>
             </div>
             <label className="flex items-start gap-2 text-sm">
               <Checkbox

@@ -180,7 +180,7 @@ export default async function OrgPaymentCampaignPage({
         .order("created_at", { ascending: true }),
       admin
         .from("payment_account_members")
-        .select("user_id, email, role")
+        .select("user_id, email, role, first_name, last_name, title")
         .eq("payment_account_id", paymentAccountId)
         .eq("role", "owner"),
     ]);
@@ -188,30 +188,53 @@ export default async function OrgPaymentCampaignPage({
   async function resolvePersonName(
     userId: string | null | undefined,
     email: string | null | undefined
-  ): Promise<{ name: string | null; email: string | null }> {
+  ): Promise<{ name: string | null; email: string | null; title: string | null }> {
     const fallbackEmail = email?.trim().toLowerCase() || null;
     if (!userId) {
-      return { name: nameFromEmail(fallbackEmail), email: fallbackEmail };
+      return {
+        name: nameFromEmail(fallbackEmail),
+        email: fallbackEmail,
+        title: null,
+      };
     }
     try {
       const { data } = await admin.auth.admin.getUserById(userId);
       const user = data.user;
       const meta = user?.user_metadata as
-        | { full_name?: string; name?: string }
+        | {
+            full_name?: string;
+            name?: string;
+            title?: string;
+            first_name?: string;
+            last_name?: string;
+          }
         | null
         | undefined;
       const fromMeta =
         (typeof meta?.full_name === "string" && meta.full_name.trim()) ||
         (typeof meta?.name === "string" && meta.name.trim()) ||
+        [meta?.first_name, meta?.last_name]
+          .map((s) => (typeof s === "string" ? s.trim() : ""))
+          .filter(Boolean)
+          .join(" ") ||
         null;
+      const titleFromMeta =
+        typeof meta?.title === "string" && meta.title.trim()
+          ? meta.title.trim()
+          : null;
       const resolvedEmail =
         (user?.email?.trim().toLowerCase() || null) ?? fallbackEmail;
       return {
         name: fromMeta || nameFromEmail(resolvedEmail),
         email: resolvedEmail,
+        title: titleFromMeta,
       };
     } catch {
-      return { name: nameFromEmail(fallbackEmail), email: fallbackEmail };
+      return {
+        name: nameFromEmail(fallbackEmail),
+        email: fallbackEmail,
+        title: null,
+      };
     }
   }
 
@@ -299,16 +322,80 @@ export default async function OrgPaymentCampaignPage({
     (i) => ({ email: i.email as string })
   );
 
-  const ownerRow = (accountOwnersRes.error ? [] : accountOwnersRes.data ?? [])[0];
+  type OwnerMemberRow = {
+    user_id: string;
+    email: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+    title?: string | null;
+  };
+  let ownerRows: OwnerMemberRow[] = accountOwnersRes.error
+    ? []
+    : ((accountOwnersRes.data as OwnerMemberRow[] | null) ?? []);
+  if (
+    accountOwnersRes.error &&
+    (accountOwnersRes.error.message.includes("first_name") ||
+      accountOwnersRes.error.message.includes("last_name") ||
+      accountOwnersRes.error.message.includes("title"))
+  ) {
+    const basic = await admin
+      .from("payment_account_members")
+      .select("user_id, email, role")
+      .eq("payment_account_id", paymentAccountId)
+      .eq("role", "owner");
+    ownerRows = (basic.data as OwnerMemberRow[] | null) ?? [];
+  }
+
+  let requestProfile: {
+    firstName: string | null;
+    lastName: string | null;
+    title: string | null;
+  } | null = null;
+  const paymentRequestId =
+    (account as { payment_request_id?: string | null }).payment_request_id ??
+    null;
+  if (paymentRequestId) {
+    const { data: req } = await admin
+      .from("payment_requests")
+      .select("admin_first_name, admin_last_name, signer_title")
+      .eq("id", paymentRequestId)
+      .maybeSingle();
+    if (req) {
+      requestProfile = {
+        firstName: String(req.admin_first_name ?? "").trim() || null,
+        lastName: String(req.admin_last_name ?? "").trim() || null,
+        title: String(req.signer_title ?? "").trim() || null,
+      };
+    }
+  }
+
+  const ownerRow = ownerRows[0];
   const accountAdmin = ownerRow
     ? await resolvePersonName(
         ownerRow.user_id as string,
         (ownerRow.email as string | null) ?? null
-      ).then((p) => ({
-        name: p.name,
-        email: p.email,
-        role: "Account Admin" as const,
-      }))
+      ).then((p) => {
+        const storedName = [ownerRow.first_name, ownerRow.last_name]
+          .map((s) => String(s ?? "").trim())
+          .filter(Boolean)
+          .join(" ");
+        const requestName = requestProfile
+          ? [requestProfile.firstName, requestProfile.lastName]
+              .filter(Boolean)
+              .join(" ")
+          : "";
+        const title =
+          String(ownerRow.title ?? "").trim() ||
+          requestProfile?.title ||
+          p.title ||
+          null;
+        return {
+          name: storedName || requestName || p.name,
+          email: p.email,
+          title,
+          role: "Account Admin" as const,
+        };
+      })
     : null;
 
   let coOrganizerRows: Array<{

@@ -6,7 +6,7 @@ import { MarketingPhoto } from "@/components/marketing-photo";
 import { BRAND } from "@/lib/brand";
 import { marketingSocial, MARKETING_SITE_DESCRIPTION } from "@/lib/marketing-seo";
 
-const homeTitle = `100% Return School & Sports Fundraising | ${BRAND.name}`;
+const homeTitle = `Payments & Fundraising for Organizations | ${BRAND.name}`;
 const homeDescription = MARKETING_SITE_DESCRIPTION;
 
 export const metadata: Metadata = {
@@ -36,14 +36,14 @@ export default function HomePage() {
           <div className="hh-grain absolute inset-0" aria-hidden />
           <div className="relative z-[2] mx-auto flex min-h-[100svh] max-w-[90rem] flex-col justify-end px-4 pb-10 pt-28 sm:px-8 sm:pb-14 lg:px-10 lg:pb-20 lg:pt-36">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/80 sm:text-xs">
-              Heart &amp; Hustle Fundraising
+              Heart &amp; Hustle
             </p>
             <h1 className="mt-4 max-w-4xl font-display text-[2.35rem] font-medium leading-[1.05] tracking-tight text-white sm:text-6xl lg:text-7xl">
               Built by Heart. Powered by Hustle.
             </h1>
             <div className="mt-6 max-w-2xl border-l-[3px] border-white/45 pl-5 sm:mt-8 sm:pl-6">
               <p className="font-display text-[1.65rem] font-medium leading-[1.12] text-white sm:text-3xl lg:text-[2.15rem]">
-                100% Back to Your Program.
+                Payments and fundraising. One platform.
               </p>
               <p
                 className="mt-4 text-base font-semibold leading-snug tracking-[0.03em] text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.65)] sm:text-lg"
@@ -57,13 +57,14 @@ export default function HomePage() {
               </p>
             </div>
             <h2 className="mt-7 max-w-xl text-lg font-medium leading-snug text-white sm:mt-8 sm:text-2xl">
-              The #1 fundraising platform for high school athletics, activities,
-              and booster clubs.
+              The one-stop shop for schools, youth sports, and community
+              organizations that need a payment system that works — plus
+              fundraising when you need it.
             </h2>
             <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/80 sm:text-base">
-              100% return sports and school fundraising—built for teams, clubs,
-              and activities, with the same simple tools for youth nonprofits and
-              other community programs.
+              Collect dues, fees, and invoices nationwide. Run 100% return
+              fundraisers in Illinois. Separate products, one organizer
+              dashboard.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3 sm:mt-10">
               <Link
@@ -93,31 +94,32 @@ export default function HomePage() {
             <ul className="max-w-md space-y-8 text-base leading-relaxed text-neutral-700 sm:text-lg">
               <li>
                 <strong className="font-semibold text-hh-dark">
-                  100% Return to Your Program
+                  Payment Collection Nationwide
                 </strong>{" "}
-                — stated donations go to your team, club, or activity. Payment
-                processing is separate at checkout, not taken from the gift.
+                — dues, fees, invoices, and participant payment links. Clear
+                campaigns, personal share links, and payouts to your
+                organization.
               </li>
               <li>
                 <strong className="font-semibold text-hh-dark">
-                  Made for High Schools
+                  100% Return Fundraising (Illinois)
                 </strong>{" "}
-                — athletics, activities, and booster clubs first, with the same
-                tools available to other nonprofits.
+                — stated donations go to your program. Payment processing is
+                separate at checkout, not taken from the gift.
+              </li>
+              <li>
+                <strong className="font-semibold text-hh-dark">
+                  Built for Organizations
+                </strong>{" "}
+                — athletics, activities, booster clubs, park districts, and
+                youth programs — with one Main Organizer account.
               </li>
               <li>
                 <strong className="font-semibold text-hh-dark">
                   Zero Data Selling
                 </strong>{" "}
-                — student, donor, and participant information stays in your
-                campaign.
-              </li>
-              <li>
-                <strong className="font-semibold text-hh-dark">
-                  Quick Payouts
-                </strong>{" "}
-                — after donations clear through Stripe, funds typically reach
-                your program within about 2–3 business days.
+                — student, payer, donor, and participant information stays in
+                your campaigns.
               </li>
               <li>
                 <strong className="font-semibold text-hh-dark">
@@ -149,18 +151,21 @@ export default function HomePage() {
 
         <section className="mx-auto max-w-3xl px-4 py-16 sm:px-8 sm:py-24 lg:px-10">
           <h2 className="font-display text-3xl font-medium tracking-tight text-hh-dark sm:text-5xl">
-            Why High Schools Choose {BRAND.name}
+            Why Organizations Choose {BRAND.name}
           </h2>
           <p className="mt-6 max-w-2xl text-base leading-relaxed text-neutral-700 sm:text-lg">
-            Most fundraising platforms take a hidden cut, push products nobody
-            asked for, or turn your participants and donors into a marketing list
-            for sale. We don&apos;t. Every campaign runs on{" "}
+            Most tools force you to stitch together a payment processor, a
+            fundraiser site, and spreadsheets. We don&apos;t. Register once,
+            then run{" "}
             <strong className="font-semibold text-hh-dark">
-              100% return school fundraising
-            </strong>
-            —stated gifts go to your program, not a platform fee. Coaches,
-            athletic directors, activity sponsors, and booster clubs get personal
-            donation links—not catalogs and quota pressure.
+              payment collection
+            </strong>{" "}
+            for programs that need dues and fees, and{" "}
+            <strong className="font-semibold text-hh-dark">
+              100% return fundraising
+            </strong>{" "}
+            for Illinois campaigns — with separate agreements so each product
+            stays clear for your board and parents.
           </p>
         </section>
 
@@ -175,22 +180,22 @@ export default function HomePage() {
           <div className="flex flex-col justify-center gap-12 px-4 py-12 sm:px-8 lg:col-span-5 lg:px-12 lg:py-16">
             <div className="max-w-sm">
               <p className="font-display text-2xl font-medium text-hh-dark">
-                Built for Teams, Not Catalogs
+                Payment System That Fits
               </p>
               <p className="mt-3 text-sm leading-relaxed text-neutral-700 sm:text-base">
-                Personal donation links and optional texting replace order forms,
-                deliveries, and quota pressure—so Organizers and advisors focus
-                on participants.
+                Campaigns for teams and programs, participant join codes,
+                personal pay links with QR, and bank or check payouts — without
+                treating dues like donations.
               </p>
             </div>
             <div className="max-w-sm">
               <p className="font-display text-2xl font-medium text-hh-dark">
-                Privacy You Can Stand Behind
+                Fundraising Without the Catalog
               </p>
               <p className="mt-3 text-sm leading-relaxed text-neutral-700 sm:text-base">
-                Designed to be FERPA and COPPA compliant. We don&apos;t sell
-                student, donor, or participant data. Supporters give to the
-                team—not to a marketplace built on reselling leads.
+                Personal donation links and optional texting replace order forms
+                and quota pressure — so Organizers focus on participants, not
+                product sales.
               </p>
             </div>
           </div>
@@ -203,20 +208,18 @@ export default function HomePage() {
                 Quick Payouts
               </p>
               <p className="mt-3 text-sm leading-relaxed text-neutral-700 sm:text-base">
-                We initiate disbursement within three business days after
-                applicable donations have cleared through Stripe; you often see
-                funds in about 2–3 business days after that clearance (payout
-                timing is described in Section 7 of our terms of service).
+                After funds clear through Stripe, you can request payout to your
+                organization&apos;s bank or by check — for payment campaigns and
+                fundraisers alike.
               </p>
             </div>
             <div className="max-w-sm">
               <p className="font-display text-2xl font-medium text-hh-dark">
-                Local, Not Faceless
+                Privacy You Can Stand Behind
               </p>
               <p className="mt-3 text-sm leading-relaxed text-neutral-700 sm:text-base">
-                Heart &amp; Hustle is built and operated in Illinois. You work
-                with people who know Illinois high schools, booster clubs, and
-                community programs—not an anonymous national help desk.
+                Designed to be FERPA and COPPA compliant. We don&apos;t sell
+                student, payer, donor, or participant data.
               </p>
             </div>
           </div>
@@ -244,6 +247,9 @@ export default function HomePage() {
           />
           <div className="hh-grain absolute inset-0" aria-hidden />
           <div className="relative z-[2] flex min-h-[22rem] max-w-xl flex-col justify-end px-4 py-12 sm:min-h-[28rem] sm:px-8 lg:min-h-[36rem] lg:px-10 lg:py-16">
+            <p className="mb-4 text-base leading-relaxed text-white/85 sm:text-lg">
+              Ready for one account that handles payments and fundraising?
+            </p>
             <div className="flex flex-wrap items-center gap-3">
               <Link
                 href="/register-organization"
@@ -252,16 +258,10 @@ export default function HomePage() {
                 Register My Organization
               </Link>
               <Link
-                href="/request-payments"
+                href="/how-it-works"
                 className="inline-flex w-fit items-center border border-white/55 bg-transparent px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
               >
-                Collect Payments
-              </Link>
-              <Link
-                href="/request-fundraiser"
-                className="inline-flex w-fit items-center border border-white/55 bg-transparent px-6 py-3 text-sm font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
-              >
-                Request Fundraiser
+                How It Works
               </Link>
             </div>
           </div>

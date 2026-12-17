@@ -15,10 +15,10 @@ export default function StartPage() {
           What Do You Want to Set Up?
         </h1>
         <p className="mt-3 text-slate-600">
-          Most groups start by registering an Organization Account (Main
-          Organizer). You can also request payment collection or a fundraiser on
-          their own. Fundraising and payment collection stay separate products
-          with separate agreements.
+          Heart &amp; Hustle is the one-stop shop: payment collection nationwide
+          and 100% return fundraising in Illinois. Most groups start by
+          registering an Organization Account (Main Organizer). You can also
+          request either product on its own — each keeps its own agreement.
         </p>
         <div className="mt-8 grid gap-4">
           <Link

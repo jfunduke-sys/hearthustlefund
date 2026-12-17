@@ -124,11 +124,17 @@ export async function activatePaymentAccount(input: {
   // Idempotent: if this PP code already created an account, reopen it.
   const { data: existing } = await admin
     .from("payment_accounts")
-    .select("id")
+    .select("id, payment_request_id")
     .eq("code_used", code)
     .maybeSingle();
   if (existing) {
     await detachUserFromCancelledPaymentAccounts(user.id);
+    const profile = await loadOrganizerProfileFromRequest(
+      admin,
+      (existing.payment_request_id as string | null) ??
+        (row.payment_request_id as string | null) ??
+        null
+    );
     const { data: mem } = await admin
       .from("payment_account_members")
       .select("id")
@@ -136,16 +142,16 @@ export async function activatePaymentAccount(input: {
       .eq("user_id", user.id)
       .maybeSingle();
     if (!mem) {
-      const { error: memErr } = await admin
-        .from("payment_account_members")
-        .insert({
-          payment_account_id: existing.id,
-          user_id: user.id,
-          email,
-          role: "owner",
-        });
-      if (memErr) throw new Error(memErr.message);
+      await insertOwnerMembership(admin, {
+        paymentAccountId: existing.id as string,
+        userId: user.id,
+        email,
+        profile,
+      });
+    } else {
+      await ensureOwnerMembershipProfile(admin, mem.id as string, profile);
     }
+    await syncOrganizerAuthMetadata(admin, user.id, profile);
     // Client does a full navigation — do not revalidatePath (RSC digests).
     return { accountId: existing.id as string };
   }
@@ -172,12 +178,13 @@ export async function activatePaymentAccount(input: {
   let school_state: string | null = null;
   const payment_request_id: string | null = row.payment_request_id;
   let payment_agreement_id: string | null = null;
+  let profile: OrganizerProfile = emptyOrganizerProfile();
 
   if (row.payment_request_id) {
     const { data: req } = await admin
       .from("payment_requests")
       .select(
-        "organization_name, program_name, school_state, payment_agreement_id"
+        "organization_name, program_name, school_state, payment_agreement_id, admin_first_name, admin_last_name, signer_title"
       )
       .eq("id", row.payment_request_id)
       .maybeSingle();
@@ -186,6 +193,11 @@ export async function activatePaymentAccount(input: {
       program_name = req.program_name || program_name;
       school_state = req.school_state;
       payment_agreement_id = req.payment_agreement_id;
+      profile = {
+        firstName: String(req.admin_first_name ?? "").trim() || null,
+        lastName: String(req.admin_last_name ?? "").trim() || null,
+        title: String(req.signer_title ?? "").trim() || null,
+      };
     }
   }
 
@@ -208,13 +220,13 @@ export async function activatePaymentAccount(input: {
     .single();
   if (error || !account) throw new Error(error?.message ?? "Could not activate.");
 
-  const { error: memErr } = await admin.from("payment_account_members").insert({
-    payment_account_id: account.id,
-    user_id: user.id,
+  await insertOwnerMembership(admin, {
+    paymentAccountId: account.id as string,
+    userId: user.id,
     email,
-    role: "owner",
+    profile,
   });
-  if (memErr) throw new Error(memErr.message);
+  await syncOrganizerAuthMetadata(admin, user.id, profile);
 
   await admin
     .from("payment_account_codes")
@@ -229,6 +241,116 @@ export async function activatePaymentAccount(input: {
   // Revalidating here re-renders RSC routes inside the action and surfaces as
   // opaque "Server Components render" digests in production.
   return { accountId: account.id as string };
+}
+
+type OrganizerProfile = {
+  firstName: string | null;
+  lastName: string | null;
+  title: string | null;
+};
+
+function emptyOrganizerProfile(): OrganizerProfile {
+  return { firstName: null, lastName: null, title: null };
+}
+
+async function loadOrganizerProfileFromRequest(
+  admin: ReturnType<typeof createAdminClient>,
+  paymentRequestId: string | null
+): Promise<OrganizerProfile> {
+  if (!paymentRequestId) return emptyOrganizerProfile();
+  const { data: req } = await admin
+    .from("payment_requests")
+    .select("admin_first_name, admin_last_name, signer_title")
+    .eq("id", paymentRequestId)
+    .maybeSingle();
+  if (!req) return emptyOrganizerProfile();
+  return {
+    firstName: String(req.admin_first_name ?? "").trim() || null,
+    lastName: String(req.admin_last_name ?? "").trim() || null,
+    title: String(req.signer_title ?? "").trim() || null,
+  };
+}
+
+async function insertOwnerMembership(
+  admin: ReturnType<typeof createAdminClient>,
+  input: {
+    paymentAccountId: string;
+    userId: string;
+    email: string;
+    profile: OrganizerProfile;
+  }
+) {
+  const base = {
+    payment_account_id: input.paymentAccountId,
+    user_id: input.userId,
+    email: input.email,
+    role: "owner" as const,
+  };
+  const withNames = await admin.from("payment_account_members").insert({
+    ...base,
+    first_name: input.profile.firstName,
+    last_name: input.profile.lastName,
+    title: input.profile.title,
+  });
+  if (
+    withNames.error &&
+    (withNames.error.message.includes("first_name") ||
+      withNames.error.message.includes("last_name") ||
+      withNames.error.message.includes("title"))
+  ) {
+    const { error } = await admin.from("payment_account_members").insert(base);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  if (withNames.error) throw new Error(withNames.error.message);
+}
+
+async function ensureOwnerMembershipProfile(
+  admin: ReturnType<typeof createAdminClient>,
+  memberId: string,
+  profile: OrganizerProfile
+) {
+  if (!profile.firstName && !profile.lastName && !profile.title) return;
+  const { error } = await admin
+    .from("payment_account_members")
+    .update({
+      first_name: profile.firstName,
+      last_name: profile.lastName,
+      title: profile.title,
+    })
+    .eq("id", memberId);
+  if (
+    error &&
+    (error.message.includes("first_name") ||
+      error.message.includes("last_name") ||
+      error.message.includes("title"))
+  ) {
+    return;
+  }
+  if (error) throw new Error(error.message);
+}
+
+async function syncOrganizerAuthMetadata(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string,
+  profile: OrganizerProfile
+) {
+  const fullName = [profile.firstName, profile.lastName]
+    .filter(Boolean)
+    .join(" ");
+  if (!fullName && !profile.title) return;
+  try {
+    await admin.auth.admin.updateUserById(userId, {
+      user_metadata: {
+        ...(fullName ? { full_name: fullName, name: fullName } : {}),
+        ...(profile.firstName ? { first_name: profile.firstName } : {}),
+        ...(profile.lastName ? { last_name: profile.lastName } : {}),
+        ...(profile.title ? { title: profile.title } : {}),
+      },
+    });
+  } catch {
+    // Non-fatal: dashboard can still resolve from payment_account_members / request.
+  }
 }
 
 export type PaymentInvitePreview =

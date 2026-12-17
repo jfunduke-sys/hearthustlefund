@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ToggleSwitch } from "@/components/ui/toggle-switch";
 
 type StandaloneBillRow = {
   id: string;
@@ -735,18 +736,18 @@ export default function OrgPaymentsClient({
                 access to this campaign only.
               </p>
             </div>
-            <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
-              <Checkbox
-                checked={!newPayerCoversEpf}
-                onCheckedChange={(v) => setNewPayerCoversEpf(v !== true)}
-                className="mt-0.5"
-              />
-              <span>
-                Deduct the Electronic Payment Fee from the amount due
-                (otherwise the payer pays the fee on top at checkout —
-                recommended default).
-              </span>
-            </label>
+            <ToggleSwitch
+              className="mt-4"
+              id="epf-create-campaign"
+              checked={newPayerCoversEpf}
+              onCheckedChange={setNewPayerCoversEpf}
+              label="Electronic Payment Fee"
+              description={
+                newPayerCoversEpf
+                  ? "Added to the total at checkout (standard)."
+                  : "Deducted from the amount charged."
+              }
+            />
             <Button
               className="mt-4"
               disabled={pending}
