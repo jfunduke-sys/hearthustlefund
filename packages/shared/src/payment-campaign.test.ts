@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computePaymentCampaignBalance } from "./payment-account";
+import {
+  canRefundProgramPayment,
+  computePaymentCampaignBalance,
+} from "./payment-account";
 
 test("campaign total stays lifetime; net drops after payout", () => {
   const before = computePaymentCampaignBalance({
@@ -29,4 +32,23 @@ test("open campaign can accumulate again after a partial payout", () => {
   });
   assert.equal(bal.campaignTotal, 140);
   assert.equal(bal.netBalance, 40);
+});
+
+test("refund allowed only while amount fits unsettled net", () => {
+  assert.equal(
+    canRefundProgramPayment({ amount: 50, netBalance: 50 }),
+    true
+  );
+  assert.equal(
+    canRefundProgramPayment({ amount: 50, netBalance: 40 }),
+    false
+  );
+  assert.equal(
+    canRefundProgramPayment({
+      amount: 50,
+      netBalance: 100,
+      alreadyRefunded: true,
+    }),
+    false
+  );
 });

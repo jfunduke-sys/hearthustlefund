@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import {
+  canRefundProgramPayment,
   computePaymentCampaignBalance,
   computePayoutOptions,
   isPayoutMethod,
@@ -19,6 +20,8 @@ import {
   allocatePaymentCampaignJoinCode,
   ensurePaymentCampaignJoinCode,
 } from "@/lib/payment-campaign-join-code";
+import { markProgramPaymentRefunded } from "@/lib/mark-program-payment-refunded";
+import { isStripePaymentIntentId } from "@/lib/stripe-donation-fee";
 
 function appBaseUrl() {
   return (
@@ -669,21 +672,155 @@ export async function getCampaignBalance(
       paidOutAmounts: [],
     });
   }
-  const { data: payments } = await admin
+  const paymentsFull = await admin
     .from("program_payments")
-    .select("amount")
+    .select("amount, refunded_at")
     .eq("payment_campaign_id", campaignId);
+  let activePayments: Array<{ amount: number }> = [];
+  if (paymentsFull.error?.message.includes("refunded_at")) {
+    const basic = await admin
+      .from("program_payments")
+      .select("amount")
+      .eq("payment_campaign_id", campaignId);
+    activePayments = (basic.data ?? []).map((p) => ({
+      amount: Number(p.amount),
+    }));
+  } else {
+    activePayments = (paymentsFull.data ?? [])
+      .filter((p) => !p.refunded_at)
+      .map((p) => ({ amount: Number(p.amount) }));
+  }
   const { data: payouts } = await admin
     .from("payment_campaign_payouts")
     .select("amount, status")
     .eq("payment_campaign_id", campaignId)
     .in("status", [...PAYOUT_BALANCE_STATUSES]);
   return computePaymentCampaignBalance({
-    collectedAmounts: (payments ?? []).map((p) => Number(p.amount)),
+    collectedAmounts: activePayments.map((p) => Number(p.amount)),
     paidOutAmounts: (payouts ?? []).map((p) => Number(p.amount)),
     lastPayoutAmount: campaign.last_payout_amount,
     lastPayoutAt: campaign.last_payout_at,
   });
+}
+
+/**
+ * Account Admin refund for a campaign payment that is still covered by
+ * unsettled net (not reserved by a pending/paid payout).
+ */
+export async function refundProgramPayment(input: {
+  paymentAccountId: string;
+  campaignId: string;
+  paymentId: string;
+}) {
+  const user = await requireUser();
+  const membership = await assertMember(input.paymentAccountId, user.id);
+  if (membership.role !== "owner") {
+    throw new Error("Only the Account Admin can refund payments.");
+  }
+  await assertCampaignAccess(
+    input.paymentAccountId,
+    input.campaignId,
+    user.id,
+    membership.role
+  );
+
+  const admin = createAdminClient();
+  type PaymentRefundRow = {
+    id: string;
+    amount: number;
+    stripe_payment_id: string;
+    payment_campaign_id: string | null;
+    payment_account_id: string | null;
+    refunded_at?: string | null;
+    payer_email?: string | null;
+  };
+  const paymentFull = await admin
+    .from("program_payments")
+    .select(
+      "id, amount, stripe_payment_id, payment_campaign_id, payment_account_id, refunded_at, payer_email"
+    )
+    .eq("id", input.paymentId)
+    .maybeSingle();
+  let payment: PaymentRefundRow | null = null;
+  if (paymentFull.error?.message.includes("refunded_at")) {
+    const basic = await admin
+      .from("program_payments")
+      .select(
+        "id, amount, stripe_payment_id, payment_campaign_id, payment_account_id, payer_email"
+      )
+      .eq("id", input.paymentId)
+      .maybeSingle();
+    if (basic.error) throw new Error(basic.error.message);
+    payment = basic.data as PaymentRefundRow | null;
+  } else if (paymentFull.error) {
+    throw new Error(paymentFull.error.message);
+  } else {
+    payment = paymentFull.data as PaymentRefundRow | null;
+  }
+  if (!payment) throw new Error("Payment not found.");
+  if (payment.payment_campaign_id !== input.campaignId) {
+    throw new Error("Payment does not belong to this campaign.");
+  }
+  if (payment.payment_account_id !== input.paymentAccountId) {
+    throw new Error("Payment does not belong to this account.");
+  }
+  if (payment.refunded_at) {
+    throw new Error("This payment was already refunded.");
+  }
+
+  const balance = await getCampaignBalance(input.campaignId);
+  if (
+    !canRefundProgramPayment({
+      amount: Number(payment.amount),
+      netBalance: balance.netBalance,
+      alreadyRefunded: false,
+    })
+  ) {
+    throw new Error(
+      "This payment is already included in a payout (or reserved by a pending payout). Refund it outside Heart & Hustle, or contact support."
+    );
+  }
+
+  const sk = process.env.STRIPE_SECRET_KEY;
+  if (!sk) throw new Error("Stripe is not configured.");
+  const stripePaymentId = String(payment.stripe_payment_id || "");
+  if (!isStripePaymentIntentId(stripePaymentId)) {
+    throw new Error("This payment has no refundable Stripe PaymentIntent.");
+  }
+
+  const stripe = new Stripe(sk);
+  let refund: Stripe.Refund;
+  try {
+    refund = await stripe.refunds.create({
+      payment_intent: stripePaymentId,
+      reason: "requested_by_customer",
+      metadata: {
+        hh_product: "program_payment",
+        payment_account_id: input.paymentAccountId,
+        payment_campaign_id: input.campaignId,
+        program_payment_id: payment.id,
+        refunded_by: user.id,
+      },
+    });
+  } catch (e: unknown) {
+    const msg =
+      e instanceof Error ? e.message : "Stripe could not refund this payment.";
+    throw new Error(msg);
+  }
+
+  const marked = await markProgramPaymentRefunded({
+    paymentId: payment.id,
+    stripeRefundId: refund.id,
+    refundedBy: user.id,
+  });
+  if (!marked.ok) throw new Error(marked.error);
+
+  revalidate();
+  revalidatePath(`/org/payments/c/${input.campaignId}`);
+  return {
+    refundId: refund.id,
+    amount: Number(payment.amount),
+  };
 }
 
 /**

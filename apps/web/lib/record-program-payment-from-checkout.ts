@@ -153,14 +153,23 @@ export async function recordProgramPaymentFromCheckoutSession(
     return { inserted: false, skipped: false, error: insErr.message };
   }
 
-  const { data: paidRows } = await admin
+  const paidFull = await admin
     .from("program_payments")
-    .select("amount")
+    .select("amount, refunded_at")
     .eq("bill_id", billId);
-  const paidTotal = (paidRows ?? []).reduce(
-    (s, r) => s + Number(r.amount),
-    0
-  );
+  let paidTotal = 0;
+  if (paidFull.error?.message.includes("refunded_at")) {
+    const basic = await admin
+      .from("program_payments")
+      .select("amount")
+      .eq("bill_id", billId);
+    paidTotal = (basic.data ?? []).reduce((s, r) => s + Number(r.amount), 0);
+  } else {
+    paidTotal = (paidFull.data ?? []).reduce((s, r) => {
+      if (r.refunded_at) return s;
+      return s + Number(r.amount);
+    }, 0);
+  }
   const { data: lines } = await admin
     .from("program_bill_lines")
     .select("quantity, unit_amount")

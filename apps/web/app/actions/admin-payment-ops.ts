@@ -140,17 +140,29 @@ export async function adminRequestCampaignPayout(
     throw new Error("Payment account is not available.");
   }
 
-  const { data: payments } = await admin
+  const paymentsFull = await admin
     .from("program_payments")
-    .select("amount")
+    .select("amount, refunded_at")
     .eq("payment_campaign_id", campaignId);
+  let collectedAmounts: number[] = [];
+  if (paymentsFull.error?.message.includes("refunded_at")) {
+    const basic = await admin
+      .from("program_payments")
+      .select("amount")
+      .eq("payment_campaign_id", campaignId);
+    collectedAmounts = (basic.data ?? []).map((p) => Number(p.amount));
+  } else {
+    collectedAmounts = (paymentsFull.data ?? [])
+      .filter((p) => !p.refunded_at)
+      .map((p) => Number(p.amount));
+  }
   const { data: payouts } = await admin
     .from("payment_campaign_payouts")
     .select("amount")
     .eq("payment_campaign_id", campaignId)
     .in("status", ["pending", "paid"]);
   const balance = computePaymentCampaignBalance({
-    collectedAmounts: (payments ?? []).map((p) => Number(p.amount)),
+    collectedAmounts,
     paidOutAmounts: (payouts ?? []).map((p) => Number(p.amount)),
   });
   if (balance.netBalance < MIN_DONATION_DOLLARS) {

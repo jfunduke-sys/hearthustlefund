@@ -40,6 +40,46 @@ export async function POST(request: Request) {
     }
   }
 
+  if (
+    event.type === "charge.refunded" ||
+    event.type === "refund.updated"
+  ) {
+    const { markProgramPaymentRefundedByStripePaymentId } = await import(
+      "@/lib/mark-program-payment-refunded"
+    );
+    if (event.type === "charge.refunded") {
+      const charge = event.data.object as Stripe.Charge;
+      const pi =
+        typeof charge.payment_intent === "string"
+          ? charge.payment_intent
+          : charge.payment_intent?.id;
+      if (pi && charge.refunded) {
+        const refundId =
+          typeof charge.refunds?.data?.[0]?.id === "string"
+            ? charge.refunds.data[0].id
+            : null;
+        await markProgramPaymentRefundedByStripePaymentId({
+          stripePaymentId: pi,
+          stripeRefundId: refundId,
+        });
+      }
+    } else {
+      const refund = event.data.object as Stripe.Refund;
+      if (refund.status === "succeeded" || refund.status === "pending") {
+        const pi =
+          typeof refund.payment_intent === "string"
+            ? refund.payment_intent
+            : refund.payment_intent?.id;
+        if (pi) {
+          await markProgramPaymentRefundedByStripePaymentId({
+            stripePaymentId: pi,
+            stripeRefundId: refund.id,
+          });
+        }
+      }
+    }
+  }
+
   if (event.type === "account.updated") {
     const acct = event.data.object as Stripe.Account;
     const paymentAccountId = acct.metadata?.payment_account_id;

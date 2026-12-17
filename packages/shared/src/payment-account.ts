@@ -98,3 +98,19 @@ export function computePaymentCampaignBalance(input: {
 function roundMoney(n: number) {
   return Math.round(n * 100) / 100;
 }
+
+/**
+ * Organizer may refund a campaign payment only while its amount is still
+ * covered by unsettled net (not reserved by pending/paid payouts).
+ */
+export function canRefundProgramPayment(input: {
+  amount: number;
+  netBalance: number;
+  alreadyRefunded?: boolean;
+}): boolean {
+  if (input.alreadyRefunded) return false;
+  const amount = Number(input.amount) || 0;
+  const net = Number(input.netBalance) || 0;
+  if (amount <= 0) return false;
+  return amount <= net + 0.001;
+}

@@ -126,17 +126,42 @@ export async function GET(request: Request) {
 
   // Paid totals from program_payments when present.
   const participantIds = rows.map((r) => r.id as string);
-  const { data: payments } = await admin
+  const paymentsFull = await admin
     .from("program_payments")
-    .select("payment_campaign_participant_id, amount, bill_id")
+    .select("payment_campaign_participant_id, amount, bill_id, refunded_at")
     .in("payment_campaign_participant_id", participantIds);
 
   const paidByParticipant = new Map<string, number>();
-  for (const p of payments ?? []) {
-    const pid = p.payment_campaign_participant_id as string | null;
-    if (!pid) continue;
-    const amt = Number(p.amount) || 0;
-    paidByParticipant.set(pid, (paidByParticipant.get(pid) ?? 0) + amt);
+  const addPaid = (
+    rows: Array<{
+      payment_campaign_participant_id: string | null;
+      amount: number;
+      refunded_at?: string | null;
+    }>
+  ) => {
+    for (const p of rows) {
+      if (p.refunded_at) continue;
+      const pid = p.payment_campaign_participant_id;
+      if (!pid) continue;
+      paidByParticipant.set(pid, (paidByParticipant.get(pid) ?? 0) + (Number(p.amount) || 0));
+    }
+  };
+
+  if (paymentsFull.error?.message.includes("refunded_at")) {
+    const basic = await admin
+      .from("program_payments")
+      .select("payment_campaign_participant_id, amount, bill_id")
+      .in("payment_campaign_participant_id", participantIds);
+    addPaid((basic.data ?? []) as Array<{
+      payment_campaign_participant_id: string | null;
+      amount: number;
+    }>);
+  } else {
+    addPaid((paymentsFull.data ?? []) as Array<{
+      payment_campaign_participant_id: string | null;
+      amount: number;
+      refunded_at?: string | null;
+    }>);
   }
 
   const site = getSiteUrl().replace(/\/$/, "");

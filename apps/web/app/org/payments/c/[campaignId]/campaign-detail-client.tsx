@@ -16,6 +16,7 @@ import {
   ensurePaymentCampaignHasJoinCode,
   invitePaymentCampaignCoOrganizers,
   reopenPaymentCampaign,
+  refundProgramPayment,
   requestCampaignPayout,
   setPaymentCampaignLogo,
   startPaymentAccountConnectOnboarding,
@@ -81,6 +82,8 @@ type PaymentRow = {
   createdAt: string | null;
   billToken: string | null;
   billTitle: string | null;
+  refundedAt: string | null;
+  canRefund: boolean;
 };
 
 export default function CampaignDetailClient({
@@ -569,8 +572,10 @@ export default function CampaignDetailClient({
         <section className="rounded-xl border bg-white p-5">
           <h2 className="font-semibold text-hh-dark">Payments</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Each payment shows the participant and who paid. Multiple
-            participants can pay into this campaign.
+            Each payment shows the participant and who paid. Account Admins can
+            refund a payment while it is still in unsettled balance (not part of
+            a pending or completed payout). After payout, refund outside Heart
+            &amp; Hustle.
           </p>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -581,13 +586,18 @@ export default function CampaignDetailClient({
                   <th className="px-2 py-2">Amount</th>
                   <th className="px-2 py-2">When</th>
                   <th className="px-2 py-2">Method</th>
+                  <th className="px-2 py-2">Status</th>
                   <th className="px-2 py-2">Link</th>
+                  {isAdmin ? <th className="px-2 py-2">Actions</th> : null}
                 </tr>
               </thead>
               <tbody>
                 {payments.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-2 py-6 text-slate-500">
+                    <td
+                      colSpan={isAdmin ? 8 : 7}
+                      className="px-2 py-6 text-slate-500"
+                    >
                       No payments yet. Share the participant join link above.
                     </td>
                   </tr>
@@ -616,6 +626,22 @@ export default function CampaignDetailClient({
                             ? "Card"
                             : p.method ?? "—"}
                       </td>
+                      <td className="px-2 py-2 text-xs">
+                        {p.refundedAt ? (
+                          <span className="font-semibold text-slate-600">
+                            Refunded
+                          </span>
+                        ) : p.canRefund ? (
+                          <span className="text-emerald-700">Refundable</span>
+                        ) : (
+                          <span
+                            className="text-slate-500"
+                            title="Included in a pending or completed payout"
+                          >
+                            Paid out
+                          </span>
+                        )}
+                      </td>
                       <td className="px-2 py-2">
                         {p.billToken ? (
                           <a
@@ -630,6 +656,59 @@ export default function CampaignDetailClient({
                           "—"
                         )}
                       </td>
+                      {isAdmin ? (
+                        <td className="px-2 py-2">
+                          {p.refundedAt ? (
+                            <span className="text-xs text-slate-400">—</span>
+                          ) : p.canRefund ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={pending}
+                              onClick={() => {
+                                if (
+                                  !window.confirm(
+                                    `Refund $${p.amount.toFixed(2)} to the payer? This cannot be undone from the dashboard.`
+                                  )
+                                ) {
+                                  return;
+                                }
+                                setMsg(null);
+                                setErr(null);
+                                start(async () => {
+                                  try {
+                                    const res = await refundProgramPayment({
+                                      paymentAccountId,
+                                      campaignId: campaign.id,
+                                      paymentId: p.id,
+                                    });
+                                    setMsg(
+                                      `Refunded $${res.amount.toFixed(2)}. Stripe will email the payer if refund emails are enabled.`
+                                    );
+                                    router.refresh();
+                                  } catch (e: unknown) {
+                                    setErr(
+                                      e instanceof Error
+                                        ? e.message
+                                        : "Refund failed."
+                                    );
+                                  }
+                                });
+                              }}
+                            >
+                              Refund
+                            </Button>
+                          ) : (
+                            <span
+                              className="text-xs text-slate-500"
+                              title="Issue the refund yourself outside Heart & Hustle after funds were paid out"
+                            >
+                              Not available
+                            </span>
+                          )}
+                        </td>
+                      ) : null}
                     </tr>
                   ))
                 )}

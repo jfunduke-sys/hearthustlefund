@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRAND } from "@/lib/brand";
 import {
+  canRefundProgramPayment,
   computePaymentCampaignBalance,
   type PaymentCampaignStatus,
 } from "@heart-and-hustle/shared";
@@ -157,7 +158,7 @@ export default async function OrgPaymentCampaignPage({
       admin
         .from("program_payments")
         .select(
-          "id, bill_id, amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at"
+          "id, bill_id, amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
         )
         .eq("payment_campaign_id", campaignId)
         .order("created_at", { ascending: false }),
@@ -258,6 +259,7 @@ export default async function OrgPaymentCampaignPage({
     checkout_payment_method?: string | null;
     payment_campaign_participant_id?: string | null;
     created_at?: string | null;
+    refunded_at?: string | null;
   };
   type BillDb = {
     id: string;
@@ -271,14 +273,22 @@ export default async function OrgPaymentCampaignPage({
     created_at: string;
   };
 
-  // Fallbacks when participant/student columns are missing.
+  // Fallbacks when participant/student/refund columns are missing.
   let paymentRows: PaymentDb[] = !paymentsRes.error
     ? ((paymentsRes.data as PaymentDb[] | null) ?? [])
     : [];
   if (paymentsRes.error) {
+    const wantRefund =
+      paymentsRes.error.message.includes("refunded_at") ||
+      paymentsRes.error.message.includes("student_name") ||
+      paymentsRes.error.message.includes("payment_campaign_participant");
     const basic = await admin
       .from("program_payments")
-      .select("id, bill_id, amount, payer_name, payer_email, created_at")
+      .select(
+        wantRefund && paymentsRes.error.message.includes("refunded_at")
+          ? "id, bill_id, amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at"
+          : "id, bill_id, amount, payer_name, payer_email, created_at"
+      )
       .eq("payment_campaign_id", campaignId)
       .order("created_at", { ascending: false });
     paymentRows = (basic.data as PaymentDb[] | null) ?? [];
@@ -484,6 +494,7 @@ export default async function OrgPaymentCampaignPage({
 
   const paidByParticipant: Record<string, number> = {};
   for (const p of paymentRows) {
+    if (p.refunded_at) continue;
     const pid = p.payment_campaign_participant_id as string | null | undefined;
     if (!pid) continue;
     paidByParticipant[pid] =
@@ -503,6 +514,17 @@ export default async function OrgPaymentCampaignPage({
     };
   });
 
+  const activePaymentAmounts = paymentRows
+    .filter((p) => !p.refunded_at)
+    .map((p) => Number(p.amount));
+
+  const bal = computePaymentCampaignBalance({
+    collectedAmounts: activePaymentAmounts,
+    paidOutAmounts: (payoutsRes.data ?? []).map((p) => Number(p.amount)),
+    lastPayoutAmount: campaign.last_payout_amount,
+    lastPayoutAt: campaign.last_payout_at,
+  });
+
   const payments = paymentRows.map((p) => {
     const bill = billById[p.bill_id as string];
     const pid = p.payment_campaign_participant_id as string | null | undefined;
@@ -515,9 +537,11 @@ export default async function OrgPaymentCampaignPage({
     const payerFromPayment =
       (p.payer_name as string | null | undefined)?.trim() || null;
     const payerFallback = bill?.payer_name?.trim() || null;
+    const refundedAt = p.refunded_at ?? null;
+    const amount = Number(p.amount);
     return {
       id: p.id as string,
-      amount: Number(p.amount),
+      amount,
       studentName: studentFromPayment || studentFallback || "—",
       payerName: payerFromPayment || payerFallback || "—",
       payerEmail: (p.payer_email as string | null | undefined) ?? null,
@@ -525,14 +549,13 @@ export default async function OrgPaymentCampaignPage({
       createdAt: (p.created_at as string) ?? null,
       billToken: bill?.token ?? null,
       billTitle: bill?.title ?? null,
+      refundedAt,
+      canRefund: canRefundProgramPayment({
+        amount,
+        netBalance: bal.netBalance,
+        alreadyRefunded: Boolean(refundedAt),
+      }),
     };
-  });
-
-  const bal = computePaymentCampaignBalance({
-    collectedAmounts: paymentRows.map((p) => Number(p.amount)),
-    paidOutAmounts: (payoutsRes.data ?? []).map((p) => Number(p.amount)),
-    lastPayoutAmount: campaign.last_payout_amount,
-    lastPayoutAt: campaign.last_payout_at,
   });
 
   const base = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "";
