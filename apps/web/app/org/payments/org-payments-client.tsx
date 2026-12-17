@@ -8,7 +8,6 @@ import {
   SALES_TAX_ORG_ACKNOWLEDGMENT,
   SALES_TAX_ORG_ACKNOWLEDGMENT_HEADING,
   formatShortUsDateRange,
-  programPaymentCardFeeDescription,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
   type PayoutMethod,
@@ -72,7 +71,6 @@ export default function OrgPaymentsClient({
   schoolName,
   teamName,
   appBase = "",
-  brand,
   role,
   campaigns,
   standaloneBills,
@@ -82,7 +80,7 @@ export default function OrgPaymentsClient({
   schoolName: string;
   teamName: string;
   appBase?: string;
-  brand: string;
+  brand?: string;
   role: PaymentAccountMemberRole;
   campaigns: CampaignRow[];
   standaloneBills: StandaloneBillRow[];
@@ -158,8 +156,7 @@ export default function OrgPaymentsClient({
               {teamName} · {schoolName}
             </h1>
             <p className="mt-1 text-xs text-white/70">
-              Not fundraising. {brand} does not collect sales tax. Card fee:{" "}
-              {programPaymentCardFeeDescription()}.
+              Payment collection — not fundraising.
             </p>
           </div>
           <Link
@@ -741,11 +738,11 @@ export default function OrgPaymentsClient({
               id="epf-create-campaign"
               checked={newPayerCoversEpf}
               onCheckedChange={setNewPayerCoversEpf}
-              label="Electronic Payment Fee"
+              label="Add checkout processing to the payer's total"
               description={
                 newPayerCoversEpf
-                  ? "Added to the total at checkout (standard)."
-                  : "Deducted from the amount charged."
+                  ? "On — payer's checkout total includes processing (standard)."
+                  : "Off — processing is taken from the amount due."
               }
             />
             <Button

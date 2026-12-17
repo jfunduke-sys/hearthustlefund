@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   formatShortUsDateRange,
-  programPaymentCardFeeDescription,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
   type PayoutMethod,
@@ -75,6 +74,8 @@ type Campaign = {
 type PaymentRow = {
   id: string;
   amount: number;
+  /** Full amount charged to the payer (org amount + fee when added at checkout). */
+  totalCharged: number | null;
   studentName: string;
   payerName: string;
   payerEmail: string | null;
@@ -91,7 +92,6 @@ export default function CampaignDetailClient({
   schoolName,
   teamName,
   appBase,
-  brand,
   role,
   connect,
   campaign,
@@ -101,7 +101,7 @@ export default function CampaignDetailClient({
   schoolName: string;
   teamName: string;
   appBase: string;
-  brand: string;
+  brand?: string;
   role: PaymentAccountMemberRole;
   connect: {
     accountId: string | null;
@@ -221,8 +221,7 @@ export default function CampaignDetailClient({
               {teamName} · {schoolName}
             </p>
             <p className="mt-1 text-xs text-white/70">
-              Not fundraising. {brand} does not collect sales tax. Card fee:{" "}
-              {programPaymentCardFeeDescription()}.
+              Payment collection — not fundraising.
             </p>
           </div>
           <Link
@@ -667,9 +666,13 @@ export default function CampaignDetailClient({
                               size="sm"
                               disabled={pending}
                               onClick={() => {
+                                const charged =
+                                  p.totalCharged != null && p.totalCharged > 0
+                                    ? p.totalCharged
+                                    : p.amount;
                                 if (
                                   !window.confirm(
-                                    `Refund $${p.amount.toFixed(2)} to the payer? This cannot be undone from the dashboard.`
+                                    `Refund the full amount charged to the payer (about $${charged.toFixed(2)}, including any checkout processing)?\n\nThe organization credit for this payment was $${p.amount.toFixed(2)}. This cannot be undone from the dashboard.`
                                   )
                                 ) {
                                   return;
@@ -684,7 +687,7 @@ export default function CampaignDetailClient({
                                       paymentId: p.id,
                                     });
                                     setMsg(
-                                      `Refunded $${res.amount.toFixed(2)}. Stripe will email the payer if refund emails are enabled.`
+                                      `Refund issued. Stripe returns the full amount charged to the payer (organization credit was $${res.amount.toFixed(2)}).`
                                     );
                                     router.refresh();
                                   } catch (e: unknown) {
@@ -791,11 +794,11 @@ export default function CampaignDetailClient({
                 id="epf-edit-campaign"
                 checked={editPayerCoversEpf}
                 onCheckedChange={setEditPayerCoversEpf}
-                label="Electronic Payment Fee"
+                label="Add checkout processing to the payer's total"
                 description={
                   editPayerCoversEpf
-                    ? "Added to the total at checkout (standard)."
-                    : "Deducted from the amount charged."
+                    ? "On — payer's checkout total includes processing (standard)."
+                    : "Off — processing is taken from the amount due."
                 }
               />
               <Button

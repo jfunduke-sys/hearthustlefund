@@ -158,7 +158,7 @@ export default async function OrgPaymentCampaignPage({
       admin
         .from("program_payments")
         .select(
-          "id, bill_id, amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
+          "id, bill_id, amount, total_charged_amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
         )
         .eq("payment_campaign_id", campaignId)
         .order("created_at", { ascending: false }),
@@ -253,6 +253,7 @@ export default async function OrgPaymentCampaignPage({
     id: string;
     bill_id: string;
     amount: number;
+    total_charged_amount?: number | null;
     student_name?: string | null;
     payer_name?: string | null;
     payer_email?: string | null;
@@ -278,17 +279,15 @@ export default async function OrgPaymentCampaignPage({
     ? ((paymentsRes.data as PaymentDb[] | null) ?? [])
     : [];
   if (paymentsRes.error) {
-    const wantRefund =
-      paymentsRes.error.message.includes("refunded_at") ||
-      paymentsRes.error.message.includes("student_name") ||
-      paymentsRes.error.message.includes("payment_campaign_participant");
+    const msg = paymentsRes.error.message;
+    const selectWithoutRefund = msg.includes("refunded_at")
+      ? "id, bill_id, amount, total_charged_amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at"
+      : msg.includes("total_charged_amount")
+        ? "id, bill_id, amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
+        : "id, bill_id, amount, payer_name, payer_email, created_at";
     const basic = await admin
       .from("program_payments")
-      .select(
-        wantRefund && paymentsRes.error.message.includes("refunded_at")
-          ? "id, bill_id, amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at"
-          : "id, bill_id, amount, payer_name, payer_email, created_at"
-      )
+      .select(selectWithoutRefund)
       .eq("payment_campaign_id", campaignId)
       .order("created_at", { ascending: false });
     paymentRows = (basic.data as PaymentDb[] | null) ?? [];
@@ -539,9 +538,15 @@ export default async function OrgPaymentCampaignPage({
     const payerFallback = bill?.payer_name?.trim() || null;
     const refundedAt = p.refunded_at ?? null;
     const amount = Number(p.amount);
+    const totalChargedRaw = p.total_charged_amount;
+    const totalCharged =
+      totalChargedRaw != null && Number.isFinite(Number(totalChargedRaw))
+        ? Number(totalChargedRaw)
+        : null;
     return {
       id: p.id as string,
       amount,
+      totalCharged,
       studentName: studentFromPayment || studentFallback || "—",
       payerName: payerFromPayment || payerFallback || "—",
       payerEmail: (p.payer_email as string | null | undefined) ?? null,
