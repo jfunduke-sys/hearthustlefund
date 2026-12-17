@@ -666,13 +666,9 @@ export default function CampaignDetailClient({
                               size="sm"
                               disabled={pending}
                               onClick={() => {
-                                const charged =
-                                  p.totalCharged != null && p.totalCharged > 0
-                                    ? p.totalCharged
-                                    : p.amount;
                                 if (
                                   !window.confirm(
-                                    `Refund the full amount charged to the payer (about $${charged.toFixed(2)}, including any checkout processing)?\n\nThe organization credit for this payment was $${p.amount.toFixed(2)}. This cannot be undone from the dashboard.`
+                                    `Refund the full amount charged to the payer ($${p.amount.toFixed(2)} plus any electronic payment fees)?`
                                   )
                                 ) {
                                   return;
@@ -681,13 +677,13 @@ export default function CampaignDetailClient({
                                 setErr(null);
                                 start(async () => {
                                   try {
-                                    const res = await refundProgramPayment({
+                                    await refundProgramPayment({
                                       paymentAccountId,
                                       campaignId: campaign.id,
                                       paymentId: p.id,
                                     });
                                     setMsg(
-                                      `Refund issued. Stripe returns the full amount charged to the payer (organization credit was $${res.amount.toFixed(2)}).`
+                                      "Refund issued. The full amount charged was returned to the payer."
                                     );
                                     router.refresh();
                                   } catch (e: unknown) {
