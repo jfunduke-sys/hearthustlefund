@@ -324,8 +324,15 @@ export async function POST(request: Request) {
     sessionParams.payment_method_types = ["card"];
   }
 
-  if (b.payer_email?.trim()) {
-    sessionParams.customer_email = b.payer_email.trim();
+  const payerEmail = b.payer_email?.trim() || "";
+  if (payerEmail) {
+    // customer_email pre-fills Checkout; receipt_email is what Stripe uses for
+    // payment + refund receipt emails when those Dashboard toggles are on.
+    sessionParams.customer_email = payerEmail;
+    sessionParams.payment_intent_data = {
+      ...(sessionParams.payment_intent_data ?? {}),
+      receipt_email: payerEmail,
+    };
   }
 
   const session = await stripe.checkout.sessions.create(sessionParams);

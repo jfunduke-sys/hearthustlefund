@@ -87,7 +87,8 @@ export async function POST(request: Request) {
   // —— Existing 90/10 path (unchanged economics) ——
   if (feeModel !== "keep_100") {
     const amountCents = Math.round(b.amountDollars * 100);
-    const session = await stripe.checkout.sessions.create({
+    const donorEmail = b.donor_email?.trim() || "";
+    const sessionParams: Stripe.Checkout.SessionCreateParams = {
       mode: "payment",
       line_items: [
         {
@@ -117,7 +118,14 @@ export async function POST(request: Request) {
         total_charged_cents: String(amountCents),
         stated_donation_cents: String(amountCents),
       },
-    });
+    };
+    if (donorEmail) {
+      sessionParams.customer_email = donorEmail;
+      sessionParams.payment_intent_data = {
+        receipt_email: donorEmail,
+      };
+    }
+    const session = await stripe.checkout.sessions.create(sessionParams);
     return NextResponse.json({ sessionId: session.id });
   }
 
@@ -261,8 +269,15 @@ export async function POST(request: Request) {
     sessionParams.payment_method_types = ["card"];
   }
 
-  if (b.donor_email?.trim()) {
-    sessionParams.customer_email = b.donor_email.trim();
+  const donorEmail = b.donor_email?.trim() || "";
+  if (donorEmail) {
+    // customer_email pre-fills Checkout; receipt_email drives Stripe payment +
+    // refund receipt emails when those Dashboard toggles are on.
+    sessionParams.customer_email = donorEmail;
+    sessionParams.payment_intent_data = {
+      ...(sessionParams.payment_intent_data ?? {}),
+      receipt_email: donorEmail,
+    };
   }
 
   const session = await stripe.checkout.sessions.create(sessionParams);
