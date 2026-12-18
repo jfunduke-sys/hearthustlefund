@@ -9,6 +9,7 @@ import {
   type FeeModel,
 } from "@heart-and-hustle/shared";
 import { getPrimaryLivePaymentMembership } from "@/lib/payment-account-membership";
+import { notifySuperAdminOfFundraiserIntake } from "@/lib/notify-superadmin-intake";
 
 export type FundraiserRequestInput = {
   school_name: string;
@@ -357,6 +358,36 @@ export async function submitFundraiserRequest(
       .from("organization_agreements")
       .update({ school_request_id: requestRow.id })
       .eq("id", agreementId);
+
+    try {
+      await notifySuperAdminOfFundraiserIntake({
+        requestId: requestRow.id as string,
+        schoolName,
+        district,
+        activity,
+        contactName: adminFull,
+        email: clean(input.admin_email),
+        phone: clean(input.admin_phone),
+        city: schoolCity,
+        state: schoolState,
+        startDate,
+        endDate,
+        estimatedGoal: goal,
+        signerName: clean(input.signer_name),
+        signerTitle: clean(input.signer_title),
+        notes: noteParts.length ? noteParts.join("\n\n") : null,
+        submittedAt: now,
+      });
+    } catch (notifyError) {
+      console.error(
+        "[superadmin-intake-email] Fundraiser intake SuperAdmin notification failed",
+        notifyError
+      );
+    }
+  } else {
+    console.error(
+      "[superadmin-intake-email] Fundraiser request saved without an id; SuperAdmin email skipped."
+    );
   }
 
   return { ok: true };

@@ -14,6 +14,7 @@ import {
   hasBlockingPaymentDuplicate,
   hasBlockingPaymentEmailConflict,
 } from "@/lib/payment-account-duplicates";
+import { notifySuperAdminOfPaymentIntake } from "@/lib/notify-superadmin-intake";
 
 export type PaymentRequestInput = {
   organization_name: string;
@@ -183,6 +184,38 @@ export async function submitPaymentCollectionRequest(
       .from("payment_agreements")
       .update({ payment_request_id: requestRow.id })
       .eq("id", agreement.id);
+
+    try {
+      await notifySuperAdminOfPaymentIntake({
+        kind: source,
+        requestId: requestRow.id as string,
+        organizationName: orgName,
+        district,
+        contactName: adminFull,
+        title: clean(input.signer_title),
+        email: clean(input.admin_email),
+        phone: clean(input.admin_phone),
+        city,
+        state,
+        program:
+          clean(input.program_name) ||
+          (source === "organization_registration"
+            ? "Organization Account"
+            : null),
+        notes: noteParts.length ? noteParts.join("\n\n") : null,
+        submittedAt: now,
+        signerName: clean(input.signer_name),
+      });
+    } catch (notifyError) {
+      console.error(
+        "[superadmin-intake-email] Payment intake SuperAdmin notification failed",
+        notifyError
+      );
+    }
+  } else {
+    console.error(
+      "[superadmin-intake-email] Payment request saved without an id; SuperAdmin email skipped."
+    );
   }
 
   return { ok: true };

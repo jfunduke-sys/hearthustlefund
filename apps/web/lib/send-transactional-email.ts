@@ -13,13 +13,14 @@ export type SendEmailResult =
   | { ok: false; error: string; skipped?: boolean };
 
 /**
- * Sends plain-text transactional email via Resend.
+ * Sends transactional email via Resend (plain text, optional HTML).
  * Returns skipped if RESEND_API_KEY is not configured (dev / pre-setup).
  */
 export async function sendTransactionalEmail(input: {
   to: string;
   subject: string;
   text: string;
+  html?: string;
   replyTo?: string;
 }): Promise<SendEmailResult> {
   const key = process.env.RESEND_API_KEY?.trim();
@@ -38,11 +39,13 @@ export async function sendTransactionalEmail(input: {
 
   try {
     const resend = new Resend(key);
+    const html = input.html?.trim();
     const { data, error } = await resend.emails.send({
       from: FROM,
       to: [to],
       subject: input.subject,
       text: input.text,
+      ...(html ? { html } : {}),
       replyTo: input.replyTo?.trim() || REPLY_TO,
     });
     if (error) {
