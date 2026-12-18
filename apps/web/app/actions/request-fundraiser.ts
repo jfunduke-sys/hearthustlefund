@@ -72,6 +72,8 @@ function validate(input: FundraiserRequestInput): string | null {
   if (!clean(input.school_street)) return "Street address is required.";
   if (!clean(input.school_city)) return "City is required.";
   if (!clean(input.school_state)) return "State is required.";
+  if (clean(input.school_state).toUpperCase() !== "IL")
+    return "Fundraising campaigns are currently available in Illinois only.";
   if (clean(input.school_zip).replace(/\D/g, "").length < 5)
     return "ZIP code must include at least 5 digits.";
   if (!clean(input.sport_club_activity))
@@ -167,7 +169,7 @@ export async function getFundraiserRequestPrefill(): Promise<FundraiserRequestPr
   const { data: account } = await admin
     .from("payment_accounts")
     .select(
-      "id, organization_name, program_name, school_state, payment_request_id"
+      "id, organization_name, program_name, payment_request_id"
     )
     .eq("id", accountId)
     .maybeSingle();
@@ -184,8 +186,6 @@ export async function getFundraiserRequestPrefill(): Promise<FundraiserRequestPr
   let schoolDistrict = "";
   let schoolStreet = "";
   let schoolCity = "";
-  let schoolState =
-    String(account.school_state ?? "").trim() || "IL";
   let schoolZip = "";
   let adminPhone = "";
   let reqFirst = "";
@@ -196,7 +196,7 @@ export async function getFundraiserRequestPrefill(): Promise<FundraiserRequestPr
     const { data: req } = await admin
       .from("payment_requests")
       .select(
-        "organization_name, school_district, school_street, school_city, school_state, school_zip, admin_first_name, admin_last_name, admin_email, admin_phone, program_name"
+        "organization_name, school_district, school_street, school_city, school_zip, admin_first_name, admin_last_name, admin_email, admin_phone, program_name"
       )
       .eq("id", account.payment_request_id)
       .maybeSingle();
@@ -204,7 +204,6 @@ export async function getFundraiserRequestPrefill(): Promise<FundraiserRequestPr
       schoolDistrict = String(req.school_district ?? "").trim();
       schoolStreet = String(req.school_street ?? "").trim();
       schoolCity = String(req.school_city ?? "").trim();
-      schoolState = String(req.school_state ?? "").trim() || schoolState;
       schoolZip = String(req.school_zip ?? "").trim();
       adminPhone = String(req.admin_phone ?? "").trim();
       reqFirst = String(req.admin_first_name ?? "").trim();
@@ -225,7 +224,7 @@ export async function getFundraiserRequestPrefill(): Promise<FundraiserRequestPr
     schoolDistrict: schoolDistrict || orgName,
     schoolStreet,
     schoolCity,
-    schoolState: schoolState || "IL",
+    schoolState: "IL",
     schoolZip,
     sportClubActivity: String(account.program_name ?? "").trim(),
     adminFirstName: adminFirstName || reqFirst,

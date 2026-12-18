@@ -133,6 +133,7 @@ test("intake notification includes duplicate flags from lookup matches", async (
           kind: "org_account",
           id: "acct-1",
           name: "Lincoln High School",
+          district: "District 200",
           city: "Chicago",
           state: "IL",
           email: "jane@example.com",
@@ -208,6 +209,23 @@ test("lookup failures still send the alert and do not throw", async () => {
     /^Duplicate \/ Risk Flags: lookup failed — review in SuperAdmin$/m
   );
   assert.equal(errors.length, 1);
+});
+
+test("hung email sends time out and do not throw", async () => {
+  const errors: string[] = [];
+  await notifySuperAdminOfFundraiserIntake(fundraiserInput, {
+    loadMatches: async () => [],
+    timeoutMs: 20,
+    sendEmail: () =>
+      new Promise(() => {
+        /* intentionally never resolves */
+      }),
+    logError: (message) => {
+      errors.push(message);
+    },
+  });
+  assert.equal(errors.length, 1);
+  assert.match(errors[0] ?? "", /Fundraiser intake SuperAdmin notification failed/);
 });
 
 test("thrown send errors are swallowed so intake submission can succeed", async () => {

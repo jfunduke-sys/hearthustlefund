@@ -144,6 +144,8 @@ export async function submitPaymentCollectionRequest(
     noteParts.unshift(
       "Source: Organization registration (Main Organizer). Payment Collection Services Agreement signed at intake. Fundraising agreements are separate and signed when a fundraiser is requested."
     );
+  } else {
+    noteParts.unshift("Source: Payment collection request.");
   }
 
   const { data: requestRow, error: insertError } = await admin

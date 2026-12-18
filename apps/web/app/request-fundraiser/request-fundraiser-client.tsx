@@ -53,7 +53,8 @@ function validateRequestForm(fd: FormData): string | null {
   if (!street) return "Street address is required.";
   if (!city) return "City is required.";
   if (!state) return "State is required.";
-  if (state.length < 2) return "Please enter a valid state.";
+  if (state.toUpperCase() !== "IL")
+    return "Fundraising campaigns are currently available in Illinois only.";
   if (!zip) return "ZIP code is required.";
   const zipDigits = zip.replace(/\D/g, "");
   if (zipDigits.length < 5) return "ZIP code must include at least 5 digits.";
@@ -352,7 +353,7 @@ export default function RequestFundraiserClient({
                         name="school_state"
                         required
                         readOnly
-                        defaultValue={prefill.schoolState || "IL"}
+                        defaultValue="IL"
                         autoComplete="address-level1"
                         title="Campaigns are currently available in Illinois only."
                         className={`${fieldClass} bg-transparent`}

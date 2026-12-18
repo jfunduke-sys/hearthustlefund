@@ -2,13 +2,11 @@ import {
   formatDisplayDate,
   formatDisplayDateTime,
   normalizePaymentEntityKey,
+  paymentEntitiesLikelyMatch,
 } from "@heart-and-hustle/shared";
 
 export const DEFAULT_SUPERADMIN_INTAKE_NOTIFY_EMAIL =
   "jason.fundukian@hearthustlefund.com";
-
-export const SUPERADMIN_INTAKE_ADMIN_URL =
-  "https://www.hearthustlefund.com/admin";
 
 export const INTAKE_SUBJECT_PREFIX = "[H&H Intake]";
 
@@ -26,6 +24,7 @@ export type IntakeMatchRecord = {
   kind: IntakeMatchKind;
   id: string;
   name: string;
+  district: string | null;
   city: string | null;
   state: string | null;
   email: string | null;
@@ -78,11 +77,20 @@ export type BuiltIntakeEmail = {
   html: string;
 };
 
+type IntakeEnv = Record<string, string | undefined>;
+
 export function getSuperAdminIntakeNotifyEmail(
-  env: NodeJS.ProcessEnv = process.env
+  env: IntakeEnv = process.env
 ): string {
   const configured = env.SUPERADMIN_INTAKE_NOTIFY_EMAIL?.trim();
   return configured || DEFAULT_SUPERADMIN_INTAKE_NOTIFY_EMAIL;
+}
+
+export function getSuperAdminIntakeAdminUrl(env: IntakeEnv = process.env): string {
+  const base =
+    env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") ||
+    "https://www.hearthustlefund.com";
+  return `${base}/admin`;
 }
 
 function dash(value: string | null | undefined): string {
@@ -143,14 +151,21 @@ function renderText(fields: Array<[string, string]>): string {
   return fields.map(([label, value]) => `${label}: ${value}`).join("\n");
 }
 
-function renderHtml(title: string, fields: Array<[string, string]>): string {
+function renderHtml(
+  title: string,
+  fields: Array<[string, string]>,
+  adminUrl: string
+): string {
   const rows = fields
-    .map(
-      ([label, value]) =>
-        `<tr><th align="left" style="padding:4px 12px 4px 0;vertical-align:top;white-space:nowrap;">${escapeHtml(
-          label
-        )}</th><td style="padding:4px 0;">${escapeHtml(value)}</td></tr>`
-    )
+    .map(([label, value]) => {
+      const cell =
+        label === "SuperAdmin URL"
+          ? `<a href="${escapeHtml(adminUrl)}">${escapeHtml(value)}</a>`
+          : escapeHtml(value);
+      return `<tr><th align="left" style="padding:4px 12px 4px 0;vertical-align:top;white-space:nowrap;">${escapeHtml(
+        label
+      )}</th><td style="padding:4px 0;">${cell}</td></tr>`;
+    })
     .join("");
   return `<!DOCTYPE html><html><body><p>${escapeHtml(
     title
@@ -167,7 +182,8 @@ function paymentTypeLabel(
 
 export function buildFundraiserIntakeEmail(
   input: FundraiserIntakeEmailInput,
-  to = getSuperAdminIntakeNotifyEmail()
+  to = getSuperAdminIntakeNotifyEmail(),
+  adminUrl = getSuperAdminIntakeAdminUrl()
 ): BuiltIntakeEmail {
   const school = singleLine(input.schoolName) || "Unknown school";
   const activity = singleLine(input.activity) || "Unknown activity";
@@ -188,20 +204,21 @@ export function buildFundraiserIntakeEmail(
     ["Signer", formatSigner(input.signerName, input.signerTitle)],
     ["Notes", dash(singleLine(input.notes))],
     ["Submitted At", formatDisplayDateTime(input.submittedAt)],
-    ["SuperAdmin URL", SUPERADMIN_INTAKE_ADMIN_URL],
+    ["SuperAdmin URL", adminUrl],
     ["Duplicate / Risk Flags", formatFlags(input.riskFlags)],
   ];
   return {
     to,
     subject,
     text: renderText(fields),
-    html: renderHtml(subject, fields),
+    html: renderHtml(subject, fields, adminUrl),
   };
 }
 
 export function buildPaymentIntakeEmail(
   input: PaymentIntakeEmailInput,
-  to = getSuperAdminIntakeNotifyEmail()
+  to = getSuperAdminIntakeNotifyEmail(),
+  adminUrl = getSuperAdminIntakeAdminUrl()
 ): BuiltIntakeEmail {
   const org = singleLine(input.organizationName) || "Unknown organization";
   const isRegistration = input.kind === "organization_registration";
@@ -225,14 +242,14 @@ export function buildPaymentIntakeEmail(
     ["Program", program],
     ["Notes", dash(singleLine(input.notes))],
     ["Submitted At", formatDisplayDateTime(input.submittedAt)],
-    ["SuperAdmin URL", SUPERADMIN_INTAKE_ADMIN_URL],
+    ["SuperAdmin URL", adminUrl],
     ["Duplicate / Risk Flags", formatFlags(input.riskFlags)],
   ];
   return {
     to,
     subject,
     text: renderText(fields),
-    html: renderHtml(subject, fields),
+    html: renderHtml(subject, fields, adminUrl),
   };
 }
 
@@ -246,7 +263,7 @@ function emailsMatch(a: string | null | undefined, b: string | null | undefined)
   return Boolean(left && right && left === right);
 }
 
-function orgCityStateMatch(
+function fundraiserSchoolMatch(
   candidate: { name: string; city: string; state: string },
   record: IntakeMatchRecord
 ): boolean {
@@ -283,6 +300,7 @@ export function evaluateIntakeRiskFlags(input: {
   kind: IntakeRequestKind;
   email: string;
   organizationName: string;
+  district: string;
   city: string;
   state: string;
   phone: string;
@@ -308,16 +326,35 @@ export function evaluateIntakeRiskFlags(input: {
         ) || match.id}" (${singleLine(match.status) || "unknown"})`
       );
     }
-    if (
-      orgCityStateMatch(
+
+    const paymentLike =
+      input.kind !== "fundraiser" &&
+      paymentEntitiesLikelyMatch(
+        {
+          organizationName: input.organizationName,
+          schoolDistrict: input.district,
+          schoolState: input.state,
+          schoolCity: input.city,
+        },
+        {
+          organizationName: match.name,
+          schoolDistrict: match.district ?? match.name,
+          schoolState: match.state,
+          schoolCity: match.city,
+        }
+      );
+    const fundraiserLike =
+      input.kind === "fundraiser" &&
+      fundraiserSchoolMatch(
         {
           name: input.organizationName,
           city: input.city,
           state: input.state,
         },
         match
-      )
-    ) {
+      );
+
+    if (paymentLike || fundraiserLike) {
       const place = cityState(match.city ?? "", match.state ?? "");
       push(
         `Matching organization name + city/state with ${matchKindLabel(

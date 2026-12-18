@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DEFAULT_SUPERADMIN_INTAKE_NOTIFY_EMAIL,
-  SUPERADMIN_INTAKE_ADMIN_URL,
   buildFundraiserIntakeEmail,
   buildPaymentIntakeEmail,
   evaluateIntakeRiskFlags,
+  getSuperAdminIntakeAdminUrl,
   getSuperAdminIntakeNotifyEmail,
 } from "./superadmin-intake-email";
 
@@ -21,6 +21,19 @@ test("intake notify email defaults to Jason and honors the env override", () => 
       SUPERADMIN_INTAKE_NOTIFY_EMAIL: "  ops@example.com  ",
     }),
     "ops@example.com"
+  );
+});
+
+test("intake SuperAdmin URL uses NEXT_PUBLIC_APP_URL when set", () => {
+  assert.equal(
+    getSuperAdminIntakeAdminUrl({}),
+    "https://www.hearthustlefund.com/admin"
+  );
+  assert.equal(
+    getSuperAdminIntakeAdminUrl({
+      NEXT_PUBLIC_APP_URL: "https://staging.example.com/",
+    }),
+    "https://staging.example.com/admin"
   );
 });
 
@@ -67,7 +80,7 @@ test("fundraiser intake email uses the parseable subject and labeled fields", ()
   assert.match(mail.text, /^Submitted At: /m);
   assert.match(
     mail.text,
-    new RegExp(`^SuperAdmin URL: ${SUPERADMIN_INTAKE_ADMIN_URL}$`, "m")
+    new RegExp(`^SuperAdmin URL: ${getSuperAdminIntakeAdminUrl()}$`, "m")
   );
   assert.match(mail.text, /^Duplicate \/ Risk Flags: none detected$/m);
   assert.match(mail.html, /Type/);
@@ -147,6 +160,7 @@ test("risk flags cover email, org/city/state, non-IL, missing fields, and notes"
     kind: "fundraiser",
     email: "Coach@Example.com",
     organizationName: "Lincoln High School",
+    district: "District 200",
     city: "Chicago",
     state: "WI",
     phone: "123",
@@ -158,6 +172,7 @@ test("risk flags cover email, org/city/state, non-IL, missing fields, and notes"
         kind: "org_account",
         id: "acct-1",
         name: "Lincoln High School",
+        district: "District 200",
         city: "Chicago",
         state: "WI",
         email: "coach@example.com",
@@ -167,6 +182,7 @@ test("risk flags cover email, org/city/state, non-IL, missing fields, and notes"
         kind: "payment_request",
         id: "pay-1",
         name: "Other Club",
+        district: "Other District",
         city: "Madison",
         state: "WI",
         email: "other@example.com",
@@ -191,6 +207,7 @@ test("risk flags report none when nothing matches", () => {
     kind: "organization_registration",
     email: "new@example.com",
     organizationName: "Brand New Club",
+    district: "Peoria District",
     city: "Peoria",
     state: "IL",
     phone: "3095550100",
@@ -198,6 +215,64 @@ test("risk flags report none when nothing matches", () => {
     signerTitle: "President",
     notes: "Please call after 3pm",
     matches: [],
+  });
+  assert.deepEqual(flags, []);
+});
+
+test("payment intake flags a district match even when org names differ", () => {
+  const flags = evaluateIntakeRiskFlags({
+    kind: "organization_registration",
+    email: "new@example.com",
+    organizationName: "Lincoln Boosters",
+    district: "Lincoln High School",
+    city: "Chicago",
+    state: "IL",
+    phone: "3125550100",
+    signerName: "Pat New",
+    signerTitle: "President",
+    notes: null,
+    matches: [
+      {
+        kind: "org_account",
+        id: "acct-2",
+        name: "Lincoln High School",
+        district: "District 200",
+        city: "Chicago",
+        state: "IL",
+        email: "owner@example.com",
+        status: "active",
+      },
+    ],
+  });
+  assert.deepEqual(flags, [
+    'Matching organization name + city/state with Organization Account "Lincoln High School" (Chicago, IL)',
+  ]);
+});
+
+test("fundraiser intake does not treat a shared district as a duplicate school", () => {
+  const flags = evaluateIntakeRiskFlags({
+    kind: "fundraiser",
+    email: "coach@example.com",
+    organizationName: "Lincoln High School",
+    district: "District 200",
+    city: "Chicago",
+    state: "IL",
+    phone: "3125550100",
+    signerName: "Jane Doe",
+    signerTitle: "Coach",
+    notes: null,
+    matches: [
+      {
+        kind: "fundraiser_request",
+        id: "req-2",
+        name: "Oak Park High School",
+        district: "District 200",
+        city: "Oak Park",
+        state: "IL",
+        email: "other@example.com",
+        status: "approved",
+      },
+    ],
   });
   assert.deepEqual(flags, []);
 });
@@ -225,4 +300,10 @@ test("HTML body escapes labeled field values", () => {
   });
   assert.match(mail.html, /A &amp; B &lt;School&gt;/);
   assert.doesNotMatch(mail.html, /A & B <School>/);
+  assert.match(
+    mail.html,
+    new RegExp(
+      `<a href="${getSuperAdminIntakeAdminUrl()}">${getSuperAdminIntakeAdminUrl()}</a>`
+    )
+  );
 });

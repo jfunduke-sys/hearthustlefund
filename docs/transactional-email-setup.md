@@ -47,5 +47,7 @@ When a new intake request is submitted (fundraiser, organization registration,
 or standalone payment-collection), the server also emails SuperAdmin with a
 parseable `[H&H Intake]` alert. The recipient defaults to
 `jason.fundukian@hearthustlefund.com` and can be overridden with
-`SUPERADMIN_INTAKE_NOTIFY_EMAIL`. A send failure is logged and does not
-block the customer's submission.
+`SUPERADMIN_INTAKE_NOTIFY_EMAIL`. The SuperAdmin link uses
+`NEXT_PUBLIC_APP_URL`. A send or duplicate-lookup failure is logged and does
+not block the customer's submission. If lookup fails, the alert still sends
+with `Duplicate / Risk Flags: lookup failed — review in SuperAdmin`.
