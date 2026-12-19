@@ -34,6 +34,7 @@ export type PaymentRequestRow = {
   admin_email: string;
   status: string;
   created_at: string;
+  request_source?: "organization_registration" | "payment_collection";
 };
 
 export type PaymentAccountMatchRow = {
@@ -60,9 +61,13 @@ type LaunchPayload = {
 export function PaymentRequestsAdmin({
   requests,
   accounts = [],
+  sourceFilter,
+  openOnly = false,
 }: {
   requests: PaymentRequestRow[];
   accounts?: PaymentAccountMatchRow[];
+  sourceFilter?: "organization_registration" | "payment_collection";
+  openOnly?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -71,8 +76,11 @@ export function PaymentRequestsAdmin({
   const [launch, setLaunch] = useState<LaunchPayload | null>(null);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
 
-  const open = requests.filter((r) => r.status === "pending");
-  const rest = requests.filter((r) => r.status !== "pending");
+  const scoped = sourceFilter
+    ? requests.filter((r) => r.request_source === sourceFilter)
+    : requests;
+  const open = scoped.filter((r) => r.status === "pending");
+  const rest = openOnly ? [] : scoped.filter((r) => r.status !== "pending");
 
   const matchesByRequest = useMemo(() => {
     const map = new Map<
@@ -127,12 +135,19 @@ export function PaymentRequestsAdmin({
 
   return (
     <div className="space-y-4">
+      <h2 className="text-lg font-semibold text-hh-dark">
+        {sourceFilter === "organization_registration"
+          ? "Open Organization Registration Requests"
+          : sourceFilter === "payment_collection"
+            ? "Open Payment Campaign Requests"
+            : "Payment Collection Requests"}
+      </h2>
       <p className="text-sm text-slate-600">
-        Payment Collection requests use the commercial agreement, not the
-        Illinois fundraising FSA. Approving issues a PP- code and emails
-        instructions from no-reply@hearthustlefund.com when Resend is configured.
-        Duplicate school/district matches are blocked unless you invite onto the
-        existing account or explicitly approve anyway.
+        These requests use the commercial agreement, not the Illinois fundraising
+        FSA. Approving issues a PP- code and emails instructions from
+        no-reply@hearthustlefund.com when Resend is configured. Duplicate
+        school/district matches are blocked unless you invite onto the existing
+        account or explicitly approve anyway.
       </p>
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
       {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}

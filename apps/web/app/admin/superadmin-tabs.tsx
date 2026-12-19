@@ -33,7 +33,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -63,6 +62,7 @@ import {
   type AdminPaymentCampaignRow,
 } from "./payment-ops-admin";
 import { formatFundraiserLaunchEmailDraft } from "@/lib/organizer-launch-emails";
+import type { AdminView } from "./admin-view";
 
 function requestBadge(status: string) {
   switch (status) {
@@ -117,6 +117,7 @@ type Props = {
   paymentCampaigns?: AdminPaymentCampaignRow[];
   /** Paid Connect electronic transfer fees kept by H&H, keyed by fundraiser id. */
   fundraiserTransferFeesById?: Record<string, number>;
+  view: AdminView;
 };
 
 type CodeModalPayload = {
@@ -157,6 +158,7 @@ export function SuperadminTabs({
   paymentAccountMatches = [],
   paymentCampaigns = [],
   fundraiserTransferFeesById = {},
+  view,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -290,35 +292,130 @@ export function SuperadminTabs({
     void navigator.clipboard.writeText(c);
   }
 
+  const show = (section: AdminView) => view === section;
+
   return (
     <>
-      <Tabs defaultValue="open-requests" className="w-full">
-        <TabsList className="flex h-auto min-h-10 flex-wrap gap-1 print:hidden">
-          <TabsTrigger value="program-agreement">Program Agreement</TabsTrigger>
-          <TabsTrigger value="open-requests">Open Requests</TabsTrigger>
-          <TabsTrigger value="payment-requests">Payment Collection</TabsTrigger>
-          <TabsTrigger value="approved">Approved Fundraisers</TabsTrigger>
-          <TabsTrigger value="campaign-support">Campaign Support</TabsTrigger>
-          <TabsTrigger value="active">Active Fundraisers</TabsTrigger>
-          <TabsTrigger value="closed">Closed Fundraisers</TabsTrigger>
-        </TabsList>
+      {view.startsWith("fundraisers-") ? (
+        <nav
+          aria-label="Fundraiser sections"
+          className="mb-4 flex flex-wrap gap-2 text-sm print:hidden"
+        >
+          <Link
+            href="/admin/fundraisers?status=active"
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5"
+          >
+            Active
+          </Link>
+          <Link
+            href="/admin/fundraisers?status=closed"
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5"
+          >
+            Closed
+          </Link>
+          <Link
+            href="/admin/fundraisers?status=approved"
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5"
+          >
+            Approved codes
+          </Link>
+          <Link
+            href="/admin/fundraisers?status=support"
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5"
+          >
+            Campaign support
+          </Link>
+        </nav>
+      ) : null}
 
-        <TabsContent value="program-agreement" className="mt-6">
-          <FundraisingServicesAgreementAdminPanel />
-        </TabsContent>
+      {view.startsWith("payments-") ? (
+        <nav
+          aria-label="Payment campaign sections"
+          className="mb-4 flex flex-wrap gap-2 text-sm print:hidden"
+        >
+          <Link
+            href="/admin/payments?status=open"
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5"
+          >
+            Active
+          </Link>
+          <Link
+            href="/admin/payments?status=closed"
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5"
+          >
+            Closed
+          </Link>
+        </nav>
+      ) : null}
 
-        <TabsContent value="payment-requests" className="mt-6 space-y-10">
-          <PaymentRequestsAdmin
-            requests={paymentRequests}
-            accounts={paymentAccountMatches}
-          />
-          <PaymentOpsAdmin
-            accounts={paymentAccounts}
-            campaigns={paymentCampaigns}
-          />
-        </TabsContent>
+      {view.startsWith("organizations-") ? (
+        <nav
+          aria-label="Organization sections"
+          className="mb-4 flex flex-wrap gap-2 text-sm print:hidden"
+        >
+          <Link
+            href="/admin/organizations?status=active"
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5"
+          >
+            Active
+          </Link>
+          <Link
+            href="/admin/organizations?status=closed"
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5"
+          >
+            Closed
+          </Link>
+        </nav>
+      ) : null}
 
-        <TabsContent value="open-requests" className="mt-6">
+      <div className="w-full">
+        {show("agreement") ? (
+          <div className="mt-2">
+            <FundraisingServicesAgreementAdminPanel />
+          </div>
+        ) : null}
+
+        {show("inbox-organizations") || show("inbox-payments") ? (
+          <div className="mt-2">
+            <PaymentRequestsAdmin
+              requests={paymentRequests}
+              accounts={paymentAccountMatches}
+              sourceFilter={
+                view === "inbox-organizations"
+                  ? "organization_registration"
+                  : "payment_collection"
+              }
+              openOnly
+            />
+          </div>
+        ) : null}
+
+        {show("payments-open") || show("payments-closed") ? (
+          <div className="mt-2">
+            <PaymentOpsAdmin
+              accounts={paymentAccounts}
+              campaigns={paymentCampaigns}
+              mode="campaigns"
+              campaignStatus={view === "payments-closed" ? "closed" : "open"}
+            />
+          </div>
+        ) : null}
+
+        {show("organizations-active") || show("organizations-closed") ? (
+          <div className="mt-2">
+            <PaymentOpsAdmin
+              accounts={paymentAccounts}
+              campaigns={paymentCampaigns}
+              mode="accounts"
+              accountStatus={
+                view === "organizations-closed" ? "closed" : "active"
+              }
+            />
+          </div>
+        ) : null}
+
+        {show("inbox-fundraisers") ? (
+          <div className="mt-2">
           <Card>
             <CardHeader>
               <CardTitle>Open Requests</CardTitle>
@@ -451,9 +548,11 @@ export function SuperadminTabs({
               </Table>
             </CardContent>
           </Card>
-        </TabsContent>
+          </div>
+        ) : null}
 
-        <TabsContent value="approved" className="mt-6 space-y-6">
+        {show("fundraisers-approved") ? (
+          <div className="mt-2 space-y-6">
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4">
               <div>
@@ -630,9 +729,11 @@ export function SuperadminTabs({
               </Table>
             </CardContent>
           </Card>
-        </TabsContent>
+          </div>
+        ) : null}
 
-        <TabsContent value="campaign-support" className="mt-6">
+        {show("fundraisers-support") ? (
+          <div className="mt-2">
           <Card>
             <CardHeader>
               <CardTitle>Campaign Support</CardTitle>
@@ -710,9 +811,11 @@ export function SuperadminTabs({
               </Table>
             </CardContent>
           </Card>
-        </TabsContent>
+          </div>
+        ) : null}
 
-        <TabsContent value="active" className="mt-6">
+        {show("fundraisers-active") ? (
+          <div className="mt-2">
           <Card>
             <CardHeader>
               <CardTitle>Active Fundraisers</CardTitle>
@@ -787,9 +890,11 @@ export function SuperadminTabs({
               </Table>
             </CardContent>
           </Card>
-        </TabsContent>
+          </div>
+        ) : null}
 
-        <TabsContent value="closed" className="mt-6">
+        {show("fundraisers-closed") ? (
+          <div className="mt-2">
           <Card>
             <CardHeader>
               <CardTitle>Closed Fundraisers</CardTitle>
@@ -951,8 +1056,9 @@ export function SuperadminTabs({
               </p>
             </CardContent>
           </Card>
-        </TabsContent>
-      </Tabs>
+          </div>
+        ) : null}
+      </div>
 
       <Dialog open={!!codeModal} onOpenChange={() => setCodeModal(null)}>
         <DialogContent>

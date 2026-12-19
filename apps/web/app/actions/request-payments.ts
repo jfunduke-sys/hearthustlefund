@@ -148,33 +148,48 @@ export async function submitPaymentCollectionRequest(
     noteParts.unshift("Source: Payment collection request.");
   }
 
-  const { data: requestRow, error: insertError } = await admin
+  const requestInsert = {
+    organization_name: orgName,
+    school_district: district,
+    school_street: street,
+    school_city: city,
+    school_state: state,
+    school_zip: zip,
+    school_address: `${street}, ${city}, ${state} ${zip}`,
+    program_name:
+      clean(input.program_name) ||
+      (source === "organization_registration" ? "Organization Account" : null),
+    admin_name: adminFull,
+    admin_first_name: clean(input.admin_first_name),
+    admin_last_name: clean(input.admin_last_name),
+    admin_email: clean(input.admin_email),
+    admin_phone: clean(input.admin_phone),
+    notes: noteParts.length ? noteParts.join("\n\n") : null,
+    request_source: source,
+    status: "pending",
+    payment_agreement_id: agreement.id,
+    signer_name: clean(input.signer_name),
+    signer_title: clean(input.signer_title) || null,
+    sales_tax_org_acknowledged: true,
+  };
+
+  let { data: requestRow, error: insertError } = await admin
     .from("payment_requests")
-    .insert({
-      organization_name: orgName,
-      school_district: district,
-      school_street: street,
-      school_city: city,
-      school_state: state,
-      school_zip: zip,
-      school_address: `${street}, ${city}, ${state} ${zip}`,
-      program_name:
-        clean(input.program_name) ||
-        (source === "organization_registration" ? "Organization Account" : null),
-      admin_name: adminFull,
-      admin_first_name: clean(input.admin_first_name),
-      admin_last_name: clean(input.admin_last_name),
-      admin_email: clean(input.admin_email),
-      admin_phone: clean(input.admin_phone),
-      notes: noteParts.length ? noteParts.join("\n\n") : null,
-      status: "pending",
-      payment_agreement_id: agreement.id,
-      signer_name: clean(input.signer_name),
-      signer_title: clean(input.signer_title) || null,
-      sales_tax_org_acknowledged: true,
-    })
+    .insert(requestInsert)
     .select("id")
     .single();
+
+  if (insertError?.message?.includes("request_source")) {
+    const withoutSource: Record<string, unknown> = { ...requestInsert };
+    delete withoutSource.request_source;
+    const retry = await admin
+      .from("payment_requests")
+      .insert(withoutSource)
+      .select("id")
+      .single();
+    requestRow = retry.data;
+    insertError = retry.error;
+  }
 
   if (insertError) {
     await admin.from("payment_agreements").delete().eq("id", agreement.id);

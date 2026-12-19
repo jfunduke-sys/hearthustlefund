@@ -5,6 +5,7 @@ import Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { assertSuperAdmin } from "@/app/actions/admin";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
+import { allocatePaymentCampaignJoinCode } from "@/lib/payment-campaign-join-code";
 import {
   computePaymentCampaignBalance,
   computePayoutOptions,
@@ -14,6 +15,8 @@ import {
 
 function revalidateAdminPayments() {
   revalidatePath("/admin");
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/organizations");
   revalidatePath("/org/payments");
   revalidatePath("/organizer");
 }
@@ -312,6 +315,197 @@ export async function adminMarkPaymentCampaignCheckPaid(
     .eq("id", payoutId);
   if (error) throw new Error(error.message);
   revalidateAdminPayments();
+}
+
+export async function adminCreatePaymentCampaign(input: {
+  paymentAccountId: string;
+  title: string;
+  description?: string | null;
+  amountDue: number;
+}) {
+  const user = await assertSuperAdmin();
+  const title = input.title.trim();
+  if (title.length < 1) throw new Error("Enter a campaign name.");
+  const amountDue = Number(input.amountDue);
+  if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
+    throw new Error(
+      `Enter the amount due per participant (at least $${MIN_DONATION_DOLLARS}).`
+    );
+  }
+
+  const admin = createAdminClient();
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select("id, status")
+    .eq("id", input.paymentAccountId)
+    .maybeSingle();
+  if (!account) throw new Error("Organization account not found.");
+  if (account.status !== "active") {
+    throw new Error("Campaigns can only be created on an active organization.");
+  }
+
+  let joinCode: string | null = null;
+  try {
+    joinCode = await allocatePaymentCampaignJoinCode(admin);
+  } catch {
+    joinCode = null;
+  }
+
+  const insert: Record<string, unknown> = {
+    payment_account_id: input.paymentAccountId,
+    title,
+    description: input.description?.trim() || null,
+    amount_due: Math.round(amountDue * 100) / 100,
+    payer_covers_epf: true,
+    status: "open",
+    created_by: user.id,
+  };
+  if (joinCode) insert.join_code = joinCode;
+
+  const first = await admin
+    .from("payment_campaigns")
+    .insert(insert)
+    .select("id")
+    .single();
+  if (first.error) {
+    const errMsg = first.error.message ?? "";
+    if (errMsg.includes("join_code") || errMsg.includes("amount_due")) {
+      const retryInsert = { ...insert };
+      if (errMsg.includes("join_code")) delete retryInsert.join_code;
+      if (errMsg.includes("amount_due")) delete retryInsert.amount_due;
+      const retry = await admin
+        .from("payment_campaigns")
+        .insert(retryInsert)
+        .select("id")
+        .single();
+      if (retry.error || !retry.data) {
+        throw new Error(retry.error?.message ?? "Could not create campaign.");
+      }
+      revalidateAdminPayments();
+      return { id: retry.data.id as string };
+    }
+    throw new Error(first.error.message);
+  }
+  if (!first.data) throw new Error("Could not create campaign.");
+  revalidateAdminPayments();
+  return { id: first.data.id as string };
+}
+
+export async function adminUpdatePaymentCampaign(input: {
+  paymentAccountId: string;
+  campaignId: string;
+  title: string;
+  description?: string | null;
+  amountDue?: number | null;
+  adminAssistNote?: string | null;
+}) {
+  await assertSuperAdmin();
+  const title = input.title.trim();
+  if (title.length < 1) throw new Error("Enter a campaign name.");
+
+  const patch: Record<string, unknown> = {
+    title,
+    description: input.description?.trim() || null,
+  };
+  if (input.amountDue !== undefined && input.amountDue !== null) {
+    const amountDue = Number(input.amountDue);
+    if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
+      throw new Error(
+        `Amount due per participant must be at least $${MIN_DONATION_DOLLARS}.`
+      );
+    }
+    patch.amount_due = Math.round(amountDue * 100) / 100;
+  }
+  if (input.adminAssistNote !== undefined) {
+    patch.admin_assist_note = input.adminAssistNote?.trim() || null;
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("payment_campaigns")
+    .update(patch)
+    .eq("id", input.campaignId)
+    .eq("payment_account_id", input.paymentAccountId);
+  if (error) {
+    if (error.message.includes("admin_assist_note")) {
+      delete patch.admin_assist_note;
+      const retry = await admin
+        .from("payment_campaigns")
+        .update(patch)
+        .eq("id", input.campaignId)
+        .eq("payment_account_id", input.paymentAccountId);
+      if (retry.error) throw new Error(retry.error.message);
+    } else {
+      throw new Error(error.message);
+    }
+  }
+  revalidateAdminPayments();
+}
+
+export async function adminUpdatePaymentAccount(input: {
+  paymentAccountId: string;
+  organizationName: string;
+  programName: string;
+  schoolState?: string | null;
+  organizationLogoUrl?: string | null;
+  adminAssistNote?: string | null;
+}) {
+  await assertSuperAdmin();
+  const organizationName = input.organizationName.trim();
+  const programName = input.programName.trim();
+  if (organizationName.length < 1) throw new Error("Enter an organization name.");
+  if (programName.length < 1) throw new Error("Enter a program name.");
+
+  let logoUrl: string | null | undefined = undefined;
+  if (input.organizationLogoUrl !== undefined) {
+    const raw = input.organizationLogoUrl?.trim() || "";
+    if (raw) {
+      if (raw.length > 2048) throw new Error("Logo URL is too long.");
+      if (!/^https:\/\//i.test(raw)) {
+        throw new Error("Logo must be an https URL.");
+      }
+      logoUrl = raw;
+    } else {
+      logoUrl = null;
+    }
+  }
+
+  const patch: Record<string, unknown> = {
+    organization_name: organizationName,
+    program_name: programName,
+    school_state: input.schoolState?.trim() || null,
+  };
+  if (logoUrl !== undefined) patch.organization_logo_url = logoUrl;
+  if (input.adminAssistNote !== undefined) {
+    patch.admin_assist_note = input.adminAssistNote?.trim() || null;
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("payment_accounts")
+    .update(patch)
+    .eq("id", input.paymentAccountId);
+  if (error) {
+    const errMsg = error.message ?? "";
+    if (
+      errMsg.includes("admin_assist_note") ||
+      errMsg.includes("organization_logo_url")
+    ) {
+      if (errMsg.includes("admin_assist_note")) delete patch.admin_assist_note;
+      if (errMsg.includes("organization_logo_url")) {
+        delete patch.organization_logo_url;
+      }
+      const retry = await admin
+        .from("payment_accounts")
+        .update(patch)
+        .eq("id", input.paymentAccountId);
+      if (retry.error) throw new Error(retry.error.message);
+    } else {
+      throw new Error(error.message);
+    }
+  }
+  revalidateAdminPayments();
+  revalidatePath(`/admin/organizations/${input.paymentAccountId}`);
 }
 
 export async function adminGetCampaignDetail(campaignId: string) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   computePaymentCampaignBalance,
@@ -9,12 +10,14 @@ import {
 import {
   adminCancelProgramBill,
   adminClosePaymentCampaign,
+  adminCreatePaymentCampaign,
   adminGetCampaignDetail,
   adminMarkPaymentCampaignCheckPaid,
   adminRefreshPaymentAccountConnect,
   adminReopenPaymentCampaign,
   adminRequestCampaignPayout,
   adminSetPaymentAccountStatus,
+  adminUpdatePaymentCampaign,
 } from "@/app/actions/admin-payment-ops";
 import { PayoutChooser } from "@/components/payout-chooser";
 import { Button } from "@/components/ui/button";
@@ -60,9 +63,15 @@ type DetailState = Awaited<ReturnType<typeof adminGetCampaignDetail>> | null;
 export function PaymentOpsAdmin({
   accounts,
   campaigns,
+  mode = "campaigns",
+  campaignStatus,
+  accountStatus,
 }: {
   accounts: AdminPaymentAccountRow[];
   campaigns: AdminPaymentCampaignRow[];
+  mode?: "campaigns" | "accounts";
+  campaignStatus?: "open" | "closed";
+  accountStatus?: "active" | "closed";
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -74,13 +83,35 @@ export function PaymentOpsAdmin({
   );
   const [filterAccountId, setFilterAccountId] = useState<string>("all");
 
-  const filteredCampaigns = useMemo(
-    () =>
-      filterAccountId === "all"
-        ? campaigns
-        : campaigns.filter((c) => c.payment_account_id === filterAccountId),
-    [campaigns, filterAccountId]
+  const visibleAccounts = useMemo(() => {
+    if (accountStatus === "closed") {
+      return accounts.filter((a) => a.status === "cancelled");
+    }
+    if (accountStatus === "active") {
+      return accounts.filter(
+        (a) => a.status === "active" || a.status === "suspended"
+      );
+    }
+    return accounts;
+  }, [accounts, accountStatus]);
+
+  const filteredCampaigns = useMemo(() => {
+    const byStatus = campaignStatus
+      ? campaigns.filter((c) => c.status === campaignStatus)
+      : campaigns;
+    return filterAccountId === "all"
+      ? byStatus
+      : byStatus.filter((c) => c.payment_account_id === filterAccountId);
+  }, [campaigns, campaignStatus, filterAccountId]);
+
+  const [createAccountId, setCreateAccountId] = useState(
+    accounts.find((a) => a.status === "active")?.id ?? ""
   );
+  const [createTitle, setCreateTitle] = useState("");
+  const [createAmountDue, setCreateAmountDue] = useState("");
+  const [editTitle, setEditTitle] = useState("");
+  const [editAmountDue, setEditAmountDue] = useState("");
+  const [editDescription, setEditDescription] = useState("");
 
   function run(fn: () => Promise<string>) {
     setErr(null);
@@ -98,18 +129,89 @@ export function PaymentOpsAdmin({
   return (
     <div className="space-y-8">
       <div>
-        <h3 className="text-base font-semibold text-hh-dark">
-          Payment Accounts &amp; campaigns
-        </h3>
+        <h2 className="text-lg font-semibold text-hh-dark">
+          {mode === "accounts"
+            ? accountStatus === "closed"
+              ? "Closed Organization Accounts"
+              : "Active Registered Organizations"
+            : campaignStatus === "closed"
+              ? "Closed Payment Campaigns"
+              : campaignStatus === "open"
+                ? "Active Payment Campaigns"
+                : "Payment Campaigns"}
+        </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Manage live payment-collection accounts and campaigns (separate from
-          fundraising). Close/reopen campaigns, cancel bills, refresh Connect,
-          suspend accounts, or payout a campaign net when needed.
+          {mode === "accounts"
+            ? "Assist organization setup, Connect payouts, members, and account status."
+            : "Create, edit, close, reopen, or payout payment campaigns for an organization."}
         </p>
         {err ? <p className="mt-2 text-sm text-red-600">{err}</p> : null}
         {msg ? <p className="mt-2 text-sm text-emerald-700">{msg}</p> : null}
       </div>
 
+      {mode === "campaigns" &&
+      campaignStatus !== "closed" &&
+      accounts.some((a) => a.status === "active") ? (
+        <section className="rounded-lg border bg-white p-4">
+          <h3 className="font-semibold text-hh-dark">Create payment campaign</h3>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <label className="text-sm">
+              Organization
+              <select
+                className="mt-1 w-full rounded-md border px-2 py-2"
+                value={createAccountId}
+                onChange={(e) => setCreateAccountId(e.target.value)}
+              >
+                <option value="">Select organization</option>
+                {accounts
+                  .filter((a) => a.status === "active")
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.organization_name} · {a.program_name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              Campaign name
+              <input
+                className="mt-1 w-full rounded-md border px-2 py-2"
+                value={createTitle}
+                onChange={(e) => setCreateTitle(e.target.value)}
+              />
+            </label>
+            <label className="text-sm">
+              Amount due per participant
+              <input
+                className="mt-1 w-full rounded-md border px-2 py-2"
+                value={createAmountDue}
+                onChange={(e) => setCreateAmountDue(e.target.value)}
+                inputMode="decimal"
+              />
+            </label>
+          </div>
+          <Button
+            className="mt-3"
+            disabled={pending || !createAccountId}
+            onClick={() =>
+              run(async () => {
+                await adminCreatePaymentCampaign({
+                  paymentAccountId: createAccountId,
+                  title: createTitle,
+                  amountDue: Number(createAmountDue),
+                });
+                setCreateTitle("");
+                setCreateAmountDue("");
+                return "Payment campaign created.";
+              })
+            }
+          >
+            Create Campaign
+          </Button>
+        </section>
+      ) : null}
+
+      {mode === "accounts" ? (
       <section className="overflow-x-auto rounded-lg border bg-white">
         <table className="w-full text-left text-sm">
           <thead className="border-b bg-slate-50 text-xs uppercase text-slate-500">
@@ -122,17 +224,22 @@ export function PaymentOpsAdmin({
             </tr>
           </thead>
           <tbody>
-            {accounts.length === 0 ? (
+            {visibleAccounts.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-3 py-6 text-slate-500">
-                  No payment accounts yet.
+                  No organization accounts in this list.
                 </td>
               </tr>
             ) : (
-              accounts.map((a) => (
+              visibleAccounts.map((a) => (
                 <tr key={a.id} className="border-t">
                   <td className="px-3 py-2">
-                    <p className="font-medium">{a.organization_name}</p>
+                    <Link
+                      href={`/admin/organizations/${a.id}`}
+                      className="font-medium text-hh-primary underline-offset-2 hover:underline"
+                    >
+                      {a.organization_name}
+                    </Link>
                     <p className="text-xs text-slate-500">{a.program_name}</p>
                   </td>
                   <td className="px-3 py-2 capitalize">
@@ -162,13 +269,8 @@ export function PaymentOpsAdmin({
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={pending}
-                        onClick={() => setFilterAccountId(a.id)}
-                      >
-                        View campaigns
+                      <Button size="sm" variant="outline" asChild>
+                        <Link href={`/admin/organizations/${a.id}`}>Assist</Link>
                       </Button>
                       {a.stripe_connect_account_id ? (
                         <Button
@@ -230,7 +332,9 @@ export function PaymentOpsAdmin({
           </tbody>
         </table>
       </section>
+      ) : null}
 
+      {mode === "campaigns" ? (
       <section>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <h4 className="font-semibold text-hh-dark">Campaigns</h4>
@@ -273,7 +377,15 @@ export function PaymentOpsAdmin({
               ) : (
                 filteredCampaigns.map((c) => (
                   <tr key={c.id} className="border-t">
-                    <td className="px-3 py-2 font-medium">{c.title}</td>
+                    <td className="px-3 py-2 font-medium">
+                      {c.title}
+                      <Link
+                        href={`/admin/organizations/${c.payment_account_id}`}
+                        className="mt-1 block text-xs font-normal text-hh-primary underline-offset-2 hover:underline"
+                      >
+                        Organization assist
+                      </Link>
+                    </td>
                     <td className="px-3 py-2 text-xs">
                       {c.organization_name}
                       <br />
@@ -307,6 +419,13 @@ export function PaymentOpsAdmin({
                             run(async () => {
                               const d = await adminGetCampaignDetail(c.id);
                               setDetail(d);
+                              setEditTitle(d.campaign.title ?? "");
+                              setEditAmountDue(
+                                d.campaign.amount_due != null
+                                  ? String(d.campaign.amount_due)
+                                  : ""
+                              );
+                              setEditDescription(d.campaign.description ?? "");
                               return "Campaign detail loaded.";
                             })
                           }
@@ -360,8 +479,17 @@ export function PaymentOpsAdmin({
           </table>
         </div>
       </section>
+      ) : null}
 
-      <Dialog open={!!detail} onOpenChange={() => setDetail(null)}>
+      <Dialog
+        open={!!detail}
+        onOpenChange={() => {
+          setDetail(null);
+          setEditTitle("");
+          setEditAmountDue("");
+          setEditDescription("");
+        }}
+      >
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
@@ -377,6 +505,57 @@ export function PaymentOpsAdmin({
 
           {detail ? (
             <div className="space-y-6 text-sm">
+              <section className="rounded-md border p-3">
+                <h5 className="mb-2 font-semibold">Edit campaign</h5>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label>
+                    Campaign name
+                    <input
+                      className="mt-1 w-full rounded-md border px-2 py-2"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Amount due
+                    <input
+                      className="mt-1 w-full rounded-md border px-2 py-2"
+                      value={editAmountDue}
+                      onChange={(e) => setEditAmountDue(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <label className="mt-3 block">
+                  Description
+                  <textarea
+                    className="mt-1 w-full rounded-md border px-2 py-2"
+                    rows={3}
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                  />
+                </label>
+                <Button
+                  className="mt-3"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() =>
+                    run(async () => {
+                      await adminUpdatePaymentCampaign({
+                        paymentAccountId: detail.campaign.payment_account_id,
+                        campaignId: detail.campaign.id,
+                        title: editTitle,
+                        description: editDescription,
+                        amountDue: Number(editAmountDue),
+                      });
+                      const d = await adminGetCampaignDetail(detail.campaign.id);
+                      setDetail(d);
+                      return "Campaign updated.";
+                    })
+                  }
+                >
+                  Save Changes
+                </Button>
+              </section>
               <section>
                 <h5 className="mb-2 font-semibold">Bills / pay links</h5>
                 <ul className="divide-y rounded-md border">

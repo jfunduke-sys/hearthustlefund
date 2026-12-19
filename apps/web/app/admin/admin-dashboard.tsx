@@ -15,6 +15,8 @@ import type {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SuperadminTabs } from "./superadmin-tabs";
+import { AdminQuickAccess } from "./admin-quick-access";
+import type { AdminView } from "./admin-view";
 import type {
   PaymentAccountMatchRow,
   PaymentRequestRow,
@@ -38,12 +40,21 @@ type Props = {
   paymentCampaigns?: AdminPaymentCampaignRow[];
   fundraiserTransferFeesById?: Record<string, number>;
   summary: {
-    openRequests: number;
+    openFundraiserRequests: number;
+    openOrganizationRequests: number;
+    openPaymentRequests: number;
     activeFundraisers: number;
+    closedFundraisers: number;
+    activePaymentCampaigns: number;
+    closedPaymentCampaigns: number;
+    activeOrganizations: number;
+    closedOrganizations: number;
     totalRaised: number;
     totalDonors: number;
     totalCodes: number;
   };
+  view?: AdminView;
+  currentPath?: string;
 };
 
 export default function AdminDashboard({
@@ -60,6 +71,8 @@ export default function AdminDashboard({
   paymentCampaigns = [],
   fundraiserTransferFeesById = {},
   summary,
+  view = "home",
+  currentPath = "/admin",
 }: Props) {
   const router = useRouter();
 
@@ -104,77 +117,72 @@ export default function AdminDashboard({
             </p>
           </div>
         ) : null}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-slate-600">
-                Open Requests
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-bold text-hh-dark">
-                {summary.openRequests}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Pending + in progress (not approved/rejected)
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-slate-600">
-                Active Fundraisers
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-bold text-hh-dark">
-                {summary.activeFundraisers}
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-slate-600">
-                Total Raised (All Time)
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-bold text-hh-dark">
-                ${summary.totalRaised.toFixed(2)}
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-slate-600">
-                Codes / Donors
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-bold text-hh-dark">
-                {summary.totalCodes}{" "}
-                <span className="text-lg font-normal text-slate-500">
-                  / {summary.totalDonors} donors
-                </span>
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+        <AdminQuickAccess counts={summary} currentPath={currentPath} />
 
-        <SuperadminTabs
-          requests={requests}
-          requestsFetchError={requestsFetchError}
-          fundraisers={fundraisers}
-          codes={codes}
-          donations={donations}
-          athletes={athletes}
-          contacts={contacts}
-          paymentRequests={paymentRequests}
-          paymentAccounts={paymentAccounts}
-          paymentAccountMatches={paymentAccountMatches}
-          paymentCampaigns={paymentCampaigns}
-          fundraiserTransferFeesById={fundraiserTransferFeesById}
-        />
+        {view === "home" ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 print:hidden">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-slate-600">
+                  Open inbox
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-3xl font-bold text-hh-dark">
+                  {summary.openFundraiserRequests +
+                    summary.openOrganizationRequests +
+                    summary.openPaymentRequests}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Fundraiser, organization, and payment requests waiting for review
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-slate-600">
+                  Total Raised (All Time)
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-3xl font-bold text-hh-dark">
+                  ${summary.totalRaised.toFixed(2)}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-slate-600">
+                  Codes / Donors
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-3xl font-bold text-hh-dark">
+                  {summary.totalCodes}{" "}
+                  <span className="text-lg font-normal text-slate-500">
+                    / {summary.totalDonors} donors
+                  </span>
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        ) : (
+          <SuperadminTabs
+            view={view}
+            requests={requests}
+            requestsFetchError={requestsFetchError}
+            fundraisers={fundraisers}
+            codes={codes}
+            donations={donations}
+            athletes={athletes}
+            contacts={contacts}
+            paymentRequests={paymentRequests}
+            paymentAccounts={paymentAccounts}
+            paymentAccountMatches={paymentAccountMatches}
+            paymentCampaigns={paymentCampaigns}
+            fundraiserTransferFeesById={fundraiserTransferFeesById}
+          />
+        )}
       </main>
     </div>
   );

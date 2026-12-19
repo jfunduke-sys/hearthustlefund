@@ -33,6 +33,9 @@ create table if not exists public.payment_requests (
   admin_email text not null,
   admin_phone text not null,
   notes text,
+  request_source text not null default 'payment_collection' check (
+    request_source in ('organization_registration', 'payment_collection')
+  ),
   status text not null default 'pending' check (
     status in ('pending', 'approved', 'rejected')
   ),

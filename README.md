@@ -22,7 +22,7 @@ Monorepo for the **Heart & Hustle Fundraising** MVP: Next.js web (admin, coach, 
 ## Web setup
 
 1. Copy `apps/web/.env.example` → `apps/web/.env.local` and fill values.  
-2. In Supabase SQL editor, run `apps/web/supabase/schema.sql` (fresh project). Create Storage bucket **`logos`** as public if not created by script. On an existing project, also run `apps/web/supabase/migrations/fix_intake_storage_and_rpc_grants.sql`.  
+2. In Supabase SQL editor, run `apps/web/supabase/schema.sql` (fresh project). Create Storage bucket **`logos`** as public if not created by script. On an existing project, also run `apps/web/supabase/migrations/fix_intake_storage_and_rpc_grants.sql` and `apps/web/supabase/migrations/add_payment_request_source.sql`.  
    **Fundraiser codes** are always tied to one **coach email**; the coach must enter **that same email** with their code on **Coach login → Start with my code** (or use it when registering manually). If you already created `fundraiser_codes` with nullable `assigned_to_email`, backfill then run:  
    `alter table public.fundraiser_codes alter column assigned_to_email set not null;` (only after every row has a value).  
    If you started from an **older** schema without `athlete_contacts.phone_normalized`, run `apps/web/supabase/migrations/001_contact_dedupe_coach_participant.sql` once (skip if you only ever used the current `schema.sql`).  
