@@ -51,6 +51,8 @@ type Props = {
   stated: number;
   paid: number;
   pageUrl: string;
+  admitCode?: string | null;
+  admitHref?: string | null;
 };
 
 export default function PayForm({
@@ -66,6 +68,8 @@ export default function PayForm({
   stated,
   paid,
   pageUrl,
+  admitCode = null,
+  admitHref = null,
 }: Props) {
   const remaining = Math.round((stated - paid) * 100) / 100;
   const closed =
@@ -209,11 +213,24 @@ export default function PayForm({
         </ul>
 
         {closed ? (
-          <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
-            {bill.status === "cancelled"
-              ? "This payment request is no longer open."
-              : "This payment is complete."}
-          </p>
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
+            <p>
+              {bill.status === "cancelled"
+                ? "This payment request is no longer open."
+                : "This payment is complete."}
+            </p>
+            {admitCode && admitHref ? (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 text-center">
+                <p className="font-semibold text-emerald-900">Admit code</p>
+                <p className="mt-1 font-mono text-2xl font-bold tracking-wider text-hh-dark">
+                  {admitCode}
+                </p>
+                <Link href={admitHref} className="mt-2 inline-block text-hh-primary underline">
+                  Open ticket QR
+                </Link>
+              </div>
+            ) : null}
+          </div>
         ) : (
           <div className="space-y-4 rounded-xl border bg-white p-5">
             {collectStudentName ? (

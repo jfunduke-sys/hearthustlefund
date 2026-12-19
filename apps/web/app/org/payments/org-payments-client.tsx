@@ -64,6 +64,7 @@ type CampaignRow = {
   coOrganizers: { email: string | null }[];
   pendingInvites: { email: string }[];
   latestPayLinkToken: string | null;
+  kind?: "payment" | "event";
 };
 
 export default function OrgPaymentsClient({
@@ -104,6 +105,7 @@ export default function OrgPaymentsClient({
   const [newEndDate, setNewEndDate] = useState("");
   const [newCoEmails, setNewCoEmails] = useState("");
   const [newPayerCoversEpf, setNewPayerCoversEpf] = useState(true);
+  const [newKind, setNewKind] = useState<"payment" | "event">("payment");
   const [payoutFor, setPayoutFor] = useState<CampaignRow | null>(null);
   const [taxOk, setTaxOk] = useState(false);
   const [billKind, setBillKind] =
@@ -267,6 +269,11 @@ export default function OrgPaymentsClient({
                           >
                             {c.title}
                           </Link>
+                          {c.kind === "event" ? (
+                            <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-hh-primary">
+                              Event
+                            </p>
+                          ) : null}
                           {c.activityName ? (
                             <p className="mt-0.5 text-xs text-slate-500">
                               {c.activityName}
@@ -308,6 +315,14 @@ export default function OrgPaymentsClient({
                         </td>
                         <td className="px-2 py-2">
                           <div className="flex flex-wrap gap-2">
+                            {c.kind === "event" ? (
+                              <Link
+                                href={`/org/payments/c/${encodeURIComponent(c.id)}/check-in`}
+                                className="text-hh-primary underline"
+                              >
+                                Check in
+                              </Link>
+                            ) : null}
                             {isAdmin && c.netBalance > 0 ? (
                               <button
                                 type="button"
@@ -638,13 +653,43 @@ export default function OrgPaymentsClient({
           <section className="rounded-xl border bg-white p-5">
             <h2 className="font-semibold text-hh-dark">Create a Campaign</h2>
             <p className="mt-1 text-sm text-slate-600">
-              One per purpose (field trip, uniforms, banquet meals). Participants
-              join with a shared link and each get a personal pay link for the
-              preset amount due.
+              One per purpose (field trip, uniforms, banquet meals, or a ticketed
+              event). Participants join with a shared link and each get a
+              personal pay link for the preset amount due.
             </p>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                className={`rounded-lg border px-3 py-3 text-left text-sm ${
+                  newKind === "payment"
+                    ? "border-hh-primary bg-red-50"
+                    : "border-slate-200 bg-white"
+                }`}
+                onClick={() => setNewKind("payment")}
+              >
+                <span className="font-semibold text-hh-dark">Payment campaign</span>
+                <span className="mt-1 block text-slate-600">
+                  Dues, fees, trips, and other program payments.
+                </span>
+              </button>
+              <button
+                type="button"
+                className={`rounded-lg border px-3 py-3 text-left text-sm ${
+                  newKind === "event"
+                    ? "border-hh-primary bg-red-50"
+                    : "border-slate-200 bg-white"
+                }`}
+                onClick={() => setNewKind("event")}
+              >
+                <span className="font-semibold text-hh-dark">Event</span>
+                <span className="mt-1 block text-slate-600">
+                  Sell tickets, then scan admit codes at the door.
+                </span>
+              </button>
+            </div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
               <div>
-                <Label>Campaign name</Label>
+                <Label>{newKind === "event" ? "Event name" : "Campaign name"}</Label>
                 <Input
                   className="mt-1"
                   value={newTitle}
@@ -664,7 +709,11 @@ export default function OrgPaymentsClient({
             </div>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <div>
-                <Label>Amount due per participant ($)</Label>
+                <Label>
+                  {newKind === "event"
+                    ? "Ticket price per person ($)"
+                    : "Amount due per participant ($)"}
+                </Label>
                 <div className="relative mt-1">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
                     $
@@ -730,7 +779,8 @@ export default function OrgPaymentsClient({
               />
               <p className="mt-1 text-xs text-slate-500">
                 One or more emails, separated by commas or new lines. Each gets
-                access to this campaign only.
+                access to this campaign only. For events, invite door staff so
+                they can scan tickets at each entrance.
               </p>
             </div>
             <ToggleSwitch
@@ -768,6 +818,7 @@ export default function OrgPaymentsClient({
                     coOrganizerEmails: newCoEmails
                       ? newCoEmails.split(/[\n,;]+/)
                       : [],
+                    kind: newKind,
                   });
                   setNewTitle("");
                   setNewActivityName("");
@@ -777,6 +828,7 @@ export default function OrgPaymentsClient({
                   setNewEndDate("");
                   setNewCoEmails("");
                   setNewPayerCoversEpf(true);
+                  setNewKind("payment");
                   router.push(campaignHref(res.id));
                   if (res.inviteCount && res.inviteCount > 0) {
                     if (res.emailSent) {
@@ -791,7 +843,7 @@ export default function OrgPaymentsClient({
                 })
               }
             >
-              Create Campaign
+              {newKind === "event" ? "Create Event" : "Create Campaign"}
             </Button>
           </section>
         ) : null}

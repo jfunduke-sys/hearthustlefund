@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markProgramBillViewed } from "@/app/actions/program-bills";
 import PayForm from "./pay-form";
+import { loadEventTicketByBillId } from "@/lib/event-tickets";
+import { formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
@@ -94,6 +96,8 @@ export default async function PayPage({
   const participantId =
     (bill.payment_campaign_participant_id as string | null | undefined) ?? null;
   const studentNameLocked = Boolean(participantId && studentName);
+  const ticket =
+    bill.status === "paid" ? await loadEventTicketByBillId(bill.id as string) : null;
 
   return (
     <PayForm
@@ -120,6 +124,10 @@ export default async function PayPage({
       stated={stated}
       paid={paid}
       pageUrl={pageUrl}
+      admitCode={ticket ? formatAdmitCodeDisplay(ticket.admitCode) : null}
+      admitHref={
+        ticket ? `/admit/${encodeURIComponent(ticket.admitCode)}` : null
+      }
     />
   );
 }

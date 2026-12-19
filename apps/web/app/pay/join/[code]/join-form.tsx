@@ -16,6 +16,7 @@ type Props = {
   organizationName: string | null;
   programName: string | null;
   amountDue: number | null;
+  kind?: "payment" | "event";
 };
 
 export default function JoinPaymentCampaignForm({
@@ -25,6 +26,7 @@ export default function JoinPaymentCampaignForm({
   organizationName,
   programName,
   amountDue,
+  kind = "payment",
 }: Props) {
   const router = useRouter();
   const [studentName, setStudentName] = useState("");
@@ -78,7 +80,7 @@ export default function JoinPaymentCampaignForm({
         ) : null}
         {amountDue != null && !closed ? (
           <p className="text-lg font-semibold tabular-nums text-hh-dark">
-            Amount due: ${amountDue.toFixed(2)}
+            {kind === "event" ? "Ticket price" : "Amount due"}: ${amountDue.toFixed(2)}
           </p>
         ) : null}
         <p className="text-xs text-slate-500">Powered by {BRAND.name}</p>
@@ -93,9 +95,9 @@ export default function JoinPaymentCampaignForm({
             className="space-y-4 rounded-xl border bg-white p-5"
           >
             <p className="text-sm text-slate-600">
-              Enter the participant name to get a personal pay link and QR code
-              for the preset amount. Send that link to a parent or payer —
-              payment is credited to this participant on the campaign.
+              {kind === "event"
+                ? "Enter the guest name to get a personal ticket pay link. After payment, that guest receives a one-time admit code for the door."
+                : "Enter the participant name to get a personal pay link and QR code for the preset amount. Send that link to a parent or payer — payment is credited to this participant on the campaign."}
             </p>
             <div>
               <Label htmlFor="studentName">Participant name</Label>
@@ -147,7 +149,11 @@ export default function JoinPaymentCampaignForm({
               className="w-full bg-hh-primary text-white hover:bg-hh-primary/90"
               disabled={loading}
             >
-              {loading ? "Creating pay link…" : "Get My Link & QR"}
+              {loading
+                ? "Creating pay link…"
+                : kind === "event"
+                  ? "Get Ticket Pay Link"
+                  : "Get My Link & QR"}
             </Button>
           </form>
         )}

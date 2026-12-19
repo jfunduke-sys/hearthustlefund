@@ -2,7 +2,10 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
-import { paymentCampaignAcceptsNewPayments } from "@heart-and-hustle/shared";
+import {
+  paymentCampaignAcceptsNewPayments,
+  paymentCampaignKind,
+} from "@heart-and-hustle/shared";
 import {
   isValidPaymentCampaignJoinCode,
   normalizePaymentCampaignJoinCode,
@@ -54,16 +57,46 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
   }
   const phone = phoneDigits.length >= 10 ? phoneDigits : null;
   const userId = input.userId?.trim() || null;
-  const billKind = input.billKind === "event_ticket" ? "event_ticket" : "team_dues";
+  let billKind: "team_dues" | "event_ticket" =
+    input.billKind === "event_ticket" ? "event_ticket" : "team_dues";
 
   const admin = createAdminClient();
-  const { data: campaign, error: campErr } = await admin
-    .from("payment_campaigns")
-    .select(
-      "id, title, status, start_date, end_date, payment_account_id, join_code, created_by, amount_due"
-    )
-    .eq("join_code", code)
-    .maybeSingle();
+  const campaignSelect =
+    "id, title, status, start_date, end_date, payment_account_id, join_code, created_by, amount_due, kind";
+  type JoinCampaignRow = {
+    id: string;
+    title: string;
+    status: string;
+    start_date: string | null;
+    end_date: string | null;
+    payment_account_id: string;
+    join_code: string | null;
+    created_by: string;
+    amount_due: number | null;
+    kind?: string | null;
+  };
+  let campaign: JoinCampaignRow | null = null;
+  let campErr: { message?: string } | null = null;
+  {
+    const first = await admin
+      .from("payment_campaigns")
+      .select(campaignSelect)
+      .eq("join_code", code)
+      .maybeSingle();
+    campaign = first.data as JoinCampaignRow | null;
+    campErr = first.error;
+    if (campErr?.message?.includes("kind")) {
+      const fallback = await admin
+        .from("payment_campaigns")
+        .select(
+          "id, title, status, start_date, end_date, payment_account_id, join_code, created_by, amount_due"
+        )
+        .eq("join_code", code)
+        .maybeSingle();
+      campaign = fallback.data as JoinCampaignRow | null;
+      campErr = fallback.error;
+    }
+  }
   if (campErr?.message?.includes("amount_due")) {
     throw new Error(
       "Campaign amount-due column is missing. Run the payment campaign amount due migration in Supabase."
@@ -71,6 +104,9 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
   }
   if (!campaign) {
     throw new Error("Join Code not found. Check with your coach or organizer.");
+  }
+  if (paymentCampaignKind((campaign as { kind?: string | null }).kind) === "event") {
+    billKind = "event_ticket";
   }
   if (
     !paymentCampaignAcceptsNewPayments({
@@ -366,13 +402,41 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
     return { ok: false as const, error: "Enter a valid join code." };
   }
   const admin = createAdminClient();
-  const { data: campaign, error: campErr } = await admin
-    .from("payment_campaigns")
-    .select(
-      "id, title, status, start_date, end_date, payment_account_id, join_code, amount_due"
-    )
-    .eq("join_code", code)
-    .maybeSingle();
+  type LookupCampaignRow = {
+    id: string;
+    title: string;
+    status: string;
+    start_date: string | null;
+    end_date: string | null;
+    payment_account_id: string;
+    join_code: string | null;
+    amount_due: number | null;
+    kind?: string | null;
+  };
+  let campaign: LookupCampaignRow | null = null;
+  let campErr: { message?: string } | null = null;
+  {
+    const first = await admin
+      .from("payment_campaigns")
+      .select(
+        "id, title, status, start_date, end_date, payment_account_id, join_code, amount_due, kind"
+      )
+      .eq("join_code", code)
+      .maybeSingle();
+    campaign = first.data as LookupCampaignRow | null;
+    campErr = first.error;
+    if (campErr?.message?.includes("kind")) {
+      const fallback = await admin
+        .from("payment_campaigns")
+        .select(
+          "id, title, status, start_date, end_date, payment_account_id, join_code, amount_due"
+        )
+        .eq("join_code", code)
+        .maybeSingle();
+      campaign = fallback.data as LookupCampaignRow | null;
+      campErr = fallback.error;
+    }
+  }
   if (campErr?.message?.includes("amount_due")) {
     return {
       ok: false as const,
@@ -421,5 +485,6 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
     programName: account.program_name as string,
     joinCode: campaign.join_code as string,
     amountDue,
+    kind: paymentCampaignKind((campaign as { kind?: string | null }).kind),
   };
 }

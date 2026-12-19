@@ -5,6 +5,7 @@ import {
   fetchStripeFeeCentsForPaymentIntent,
   isStripePaymentIntentId,
 } from "@/lib/stripe-donation-fee";
+import { issueEventTicketForPaidBill } from "@/lib/event-tickets";
 
 export async function recordProgramPaymentFromCheckoutSession(
   session: Stripe.Checkout.Session,
@@ -37,10 +38,22 @@ export async function recordProgramPaymentFromCheckoutSession(
   const admin = createAdminClient();
   const { data: existing } = await admin
     .from("program_payments")
-    .select("id")
+    .select("id, bill_id")
     .eq("stripe_payment_id", paymentId)
     .maybeSingle();
   if (existing) {
+    const existingBillId = (existing.bill_id as string | null) || billId;
+    if (existingBillId) {
+      await issueEventTicketForPaidBill({
+        billId: existingBillId,
+        paymentId: existing.id as string,
+      }).catch((err: unknown) => {
+        console.error(
+          "[event ticket]",
+          err instanceof Error ? err.message : err
+        );
+      });
+    }
     return { inserted: false, skipped: false };
   }
 
@@ -185,6 +198,23 @@ export async function recordProgramPaymentFromCheckoutSession(
     .from("program_bills")
     .update({ status: nextStatus })
     .eq("id", billId);
+
+  if (nextStatus === "paid") {
+    const { data: paymentRowSaved } = await admin
+      .from("program_payments")
+      .select("id")
+      .eq("stripe_payment_id", paymentId)
+      .maybeSingle();
+    await issueEventTicketForPaidBill({
+      billId,
+      paymentId: (paymentRowSaved?.id as string | undefined) ?? null,
+    }).catch((err: unknown) => {
+      console.error(
+        "[event ticket]",
+        err instanceof Error ? err.message : err
+      );
+    });
+  }
 
   return { inserted: true, skipped: false };
 }

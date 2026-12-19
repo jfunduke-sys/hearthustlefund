@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { voidEventTicketForBill } from "@/lib/event-tickets";
 
 /**
  * Marks a program payment refunded and refreshes the parent bill status.
@@ -60,6 +61,14 @@ export async function markProgramPaymentRefunded(input: {
   const billId = payment.bill_id as string | null;
   if (billId) {
     await refreshProgramBillStatusAfterRefund(admin, billId);
+    const { data: bill } = await admin
+      .from("program_bills")
+      .select("status")
+      .eq("id", billId)
+      .maybeSingle();
+    if (bill?.status === "refunded") {
+      await voidEventTicketForBill(billId);
+    }
   }
 
   return { ok: true, alreadyRefunded: false };

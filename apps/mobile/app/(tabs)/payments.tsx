@@ -63,13 +63,27 @@ export default function PaymentsTab() {
   }
 
   async function copyLink(m: PaymentMembership) {
-    if (!m.payUrl) return;
-    Clipboard.setString(m.payUrl);
+    const value = m.paid && m.admitUrl ? m.admitUrl : m.payUrl;
+    if (!value) return;
+    Clipboard.setString(value);
     setCopiedId(m.participantId);
     setTimeout(() => setCopiedId(null), 2000);
   }
 
   async function shareLink(m: PaymentMembership) {
+    if (m.paid && m.admitUrl) {
+      const message = `Admit code for ${m.fullName} — ${m.campaignTitle}: ${m.admitCode ?? ""} ${m.admitUrl}`;
+      try {
+        await Share.share({
+          title: m.campaignTitle,
+          message,
+          url: Platform.OS === "ios" ? m.admitUrl : undefined,
+        });
+      } catch {
+        /* dismissed */
+      }
+      return;
+    }
     if (!m.payUrl) return;
     const message = `Pay $${m.amountDue.toFixed(2)} for ${m.fullName} — ${m.campaignTitle} (${m.organizationName}): ${m.payUrl}`;
     try {
@@ -115,8 +129,8 @@ export default function PaymentsTab() {
     >
       <Text style={styles.heading}>My Payments</Text>
       <Text style={styles.lede}>
-        Share your personal pay link or QR. Open Pay to complete checkout in
-        the secure browser.
+        Share your personal pay link or QR. After an event ticket is paid, show
+        the admit code at the door.
       </Text>
       {error ? <Text style={styles.err}>{error}</Text> : null}
 
@@ -155,7 +169,26 @@ export default function PaymentsTab() {
               : null}
           </Text>
 
-          {m.qrUrl ? (
+          {m.paid && m.admitQrUrl ? (
+            <>
+              <Text style={styles.admitLabel}>Admit code · scan once</Text>
+              <Image
+                source={{ uri: m.admitQrUrl }}
+                style={styles.qr}
+                accessibilityLabel="Event admit QR code"
+              />
+              {m.admitCode ? (
+                <Text style={styles.admitCode}>{m.admitCode}</Text>
+              ) : null}
+              {m.ticketStatus === "checked_in" ? (
+                <Text style={styles.usedNote}>This ticket has already been used.</Text>
+              ) : m.ticketStatus === "void" ? (
+                <Text style={styles.usedNote}>This ticket is no longer valid.</Text>
+              ) : (
+                <Text style={styles.readyNote}>Ready to scan at the door.</Text>
+              )}
+            </>
+          ) : m.qrUrl ? (
             <Image
               source={{ uri: m.qrUrl }}
               style={styles.qr}
@@ -163,7 +196,11 @@ export default function PaymentsTab() {
             />
           ) : null}
 
-          {m.payUrl ? (
+          {m.paid && m.admitUrl ? (
+            <Text style={styles.link} numberOfLines={2}>
+              {m.admitUrl}
+            </Text>
+          ) : m.payUrl ? (
             <Text style={styles.link} numberOfLines={2}>
               {m.payUrl}
             </Text>
@@ -172,7 +209,11 @@ export default function PaymentsTab() {
           <View style={styles.actions}>
             <Pressable style={styles.btnDark} onPress={() => void copyLink(m)}>
               <Text style={styles.btnText}>
-                {copiedId === m.participantId ? "Copied" : "Copy Link"}
+                {copiedId === m.participantId
+                  ? "Copied"
+                  : m.paid && m.admitUrl
+                    ? "Copy Ticket"
+                    : "Copy Link"}
               </Text>
             </Pressable>
             <Pressable style={styles.btnOutline} onPress={() => void shareLink(m)}>
@@ -180,7 +221,14 @@ export default function PaymentsTab() {
             </Pressable>
           </View>
 
-          {m.payUrl ? (
+          {m.paid && m.admitUrl ? (
+            <Pressable
+              style={styles.btnPrimary}
+              onPress={() => void Linking.openURL(m.admitUrl!)}
+            >
+              <Text style={styles.btnText}>Show Ticket</Text>
+            </Pressable>
+          ) : m.payUrl ? (
             <Pressable
               style={styles.btnPrimary}
               onPress={() => void Linking.openURL(m.payUrl!)}
@@ -243,6 +291,38 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: "800",
     color: "#1A1A2E",
+  },
+  admitLabel: {
+    marginTop: 14,
+    textAlign: "center",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    color: "#166534",
+  },
+  admitCode: {
+    marginTop: 8,
+    textAlign: "center",
+    fontSize: 22,
+    fontWeight: "800",
+    letterSpacing: 1.5,
+    color: "#1A1A2E",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+  },
+  readyNote: {
+    marginTop: 6,
+    textAlign: "center",
+    fontSize: 13,
+    color: "#166534",
+    fontWeight: "600",
+  },
+  usedNote: {
+    marginTop: 6,
+    textAlign: "center",
+    fontSize: 13,
+    color: "#92400e",
+    fontWeight: "600",
   },
   qr: {
     marginTop: 14,

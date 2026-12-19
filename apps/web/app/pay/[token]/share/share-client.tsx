@@ -13,6 +13,9 @@ export default function PayLinkShareClient({
   organizationName,
   programName,
   printHref,
+  admitUrl = null,
+  admitCode = null,
+  ticketStatus = null,
 }: {
   payUrl: string;
   studentName: string;
@@ -21,15 +24,19 @@ export default function PayLinkShareClient({
   organizationName: string;
   programName: string | null;
   printHref: string;
+  admitUrl?: string | null;
+  admitCode?: string | null;
+  ticketStatus?: string | null;
 }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedQr, setCopiedQr] = useState(false);
   const [copyErr, setCopyErr] = useState<string | null>(null);
 
-  const qrSrc = useMemo(
-    () => (payUrl ? `/api/qr?url=${encodeURIComponent(payUrl)}` : ""),
-    [payUrl]
-  );
+  const showAdmit = Boolean(admitUrl && admitCode);
+  const qrSrc = useMemo(() => {
+    const target = showAdmit && admitUrl ? admitUrl : payUrl;
+    return target ? `/api/qr?url=${encodeURIComponent(target)}` : "";
+  }, [admitUrl, payUrl, showAdmit]);
 
   async function copyLink() {
     setCopyErr(null);
@@ -87,10 +94,12 @@ export default function PayLinkShareClient({
       </header>
       <main className="mx-auto max-w-lg space-y-5 px-4 py-8">
         <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
-          Your personal pay link
+          {showAdmit ? "Your event ticket" : "Your personal pay link"}
         </p>
         <h1 className="text-2xl font-extrabold text-hh-dark">
-          Send this to your parent or payer
+          {showAdmit
+            ? "Show this admit code at the door"
+            : "Send this to your parent or payer"}
         </h1>
         <p className="text-slate-600">
           {studentName}
@@ -104,9 +113,30 @@ export default function PayLinkShareClient({
           Amount due: ${amountDue.toFixed(2)}
         </p>
         <p className="text-sm text-slate-600">
-          Do not pay here yourself unless you are the payer. Copy the link or
-          share the QR so someone else can open the payment page.
+          {showAdmit
+            ? "This admit code works once. Door staff can scan the QR with a camera or barcode scanner."
+            : "Do not pay here yourself unless you are the payer. Copy the link or share the QR so someone else can open the payment page."}
         </p>
+        {showAdmit ? (
+          <section className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-5 text-center">
+            <p className="text-sm font-semibold text-emerald-900">Admit code</p>
+            <p className="font-mono text-3xl font-bold tracking-wider text-hh-dark">
+              {admitCode}
+            </p>
+            {ticketStatus === "checked_in" ? (
+              <p className="text-sm text-amber-800">This ticket has already been used.</p>
+            ) : ticketStatus === "void" ? (
+              <p className="text-sm text-red-700">This ticket is no longer valid.</p>
+            ) : (
+              <p className="text-sm text-emerald-800">Ready to scan.</p>
+            )}
+            {admitUrl ? (
+              <a href={admitUrl} className="text-sm text-hh-primary underline">
+                Open ticket page
+              </a>
+            ) : null}
+          </section>
+        ) : null}
 
         <section className="space-y-3 rounded-xl border bg-white p-5">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
@@ -129,7 +159,9 @@ export default function PayLinkShareClient({
             QR code
           </h2>
           <p className="text-sm text-slate-600">
-            Someone can scan this to open the same payment page.
+            {showAdmit
+              ? "Door staff scan this QR to check in the ticket."
+              : "Someone can scan this to open the same payment page."}
           </p>
           {qrSrc ? (
             // eslint-disable-next-line @next/next/no-img-element

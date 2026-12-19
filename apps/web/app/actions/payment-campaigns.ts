@@ -11,6 +11,8 @@ import {
   computePayoutOptions,
   isPayoutMethod,
   paymentCampaignShouldAutoClose,
+  paymentCampaignKind,
+  type PaymentCampaignKind,
   type PayoutMethod,
 } from "@heart-and-hustle/shared";
 import { getPaymentMembership } from "@/app/actions/payment-accounts";
@@ -20,6 +22,7 @@ import {
   allocatePaymentCampaignJoinCode,
   ensurePaymentCampaignJoinCode,
 } from "@/lib/payment-campaign-join-code";
+import { allocateLightShowJoinCode } from "@/lib/event-tickets";
 import { markProgramPaymentRefunded } from "@/lib/mark-program-payment-refunded";
 import { isStripePaymentIntentId } from "@/lib/stripe-donation-fee";
 
@@ -152,6 +155,8 @@ export async function createPaymentCampaign(input: {
   coOrganizerEmails?: string[] | null;
   /** @deprecated Prefer coOrganizerEmails */
   coOrganizerEmail?: string | null;
+  /** payment = dues/fees. event = tickets + door check-in. */
+  kind?: PaymentCampaignKind | null;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -180,6 +185,7 @@ export async function createPaymentCampaign(input: {
   );
 
   const payerCoversEpf = input.payerCoversEpf !== false;
+  const kind = paymentCampaignKind(input.kind);
 
   const admin = createAdminClient();
   let joinCode: string | null = null;
@@ -187,6 +193,14 @@ export async function createPaymentCampaign(input: {
     joinCode = await allocatePaymentCampaignJoinCode(admin);
   } catch {
     joinCode = null;
+  }
+  let lightShowJoinCode: string | null = null;
+  if (kind === "event") {
+    try {
+      lightShowJoinCode = await allocateLightShowJoinCode(admin);
+    } catch {
+      lightShowJoinCode = null;
+    }
   }
 
   const baseInsert: Record<string, unknown> = {
@@ -199,8 +213,13 @@ export async function createPaymentCampaign(input: {
     payer_covers_epf: payerCoversEpf,
     status: "open" as const,
     created_by: user.id,
+    kind,
   };
   if (activityName) baseInsert.activity_name = activityName;
+  if (lightShowJoinCode) {
+    baseInsert.light_show_join_code = lightShowJoinCode;
+    baseInsert.light_show_enabled = false;
+  }
 
   let data: { id: string; join_code: string | null } | null = null;
   let error: { message?: string } | null = null;
@@ -218,14 +237,27 @@ export async function createPaymentCampaign(input: {
     error = first.error;
     if (error && !first.data) {
       const errMsg = error.message ?? "";
+      if (
+        kind === "event" &&
+        (errMsg.includes("kind") || errMsg.includes("light_show"))
+      ) {
+        throw new Error(
+          "Event campaign columns are missing. Run the event ticketing migration in Supabase."
+        );
+      }
       const strip: Record<string, unknown> = { ...baseInsert };
       if (errMsg.includes("join_code")) delete strip.join_code;
       if (errMsg.includes("activity_name")) delete strip.activity_name;
       if (errMsg.includes("amount_due")) delete strip.amount_due;
+      if (errMsg.includes("kind")) delete strip.kind;
+      if (errMsg.includes("light_show_join_code")) delete strip.light_show_join_code;
+      if (errMsg.includes("light_show_enabled")) delete strip.light_show_enabled;
       if (
         errMsg.includes("join_code") ||
         errMsg.includes("activity_name") ||
-        errMsg.includes("amount_due")
+        errMsg.includes("amount_due") ||
+        errMsg.includes("kind") ||
+        errMsg.includes("light_show")
       ) {
         const retry = await admin
           .from("payment_campaigns")
@@ -269,6 +301,11 @@ export async function createPaymentCampaign(input: {
     if (error?.message?.includes("activity_name")) {
       throw new Error(
         "Team/club/activity column is missing. Run the payment campaign activity name migration in Supabase."
+      );
+    }
+    if (error?.message?.includes("kind") || error?.message?.includes("light_show")) {
+      throw new Error(
+        "Event campaign columns are missing. Run the event ticketing migration in Supabase."
       );
     }
     throw new Error(error?.message ?? "Could not create campaign.");

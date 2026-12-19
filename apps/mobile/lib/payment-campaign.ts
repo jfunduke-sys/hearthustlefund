@@ -25,6 +25,11 @@ export type PaymentMembership = {
   qrUrl: string | null;
   billKind: string | null;
   proofCode: string | null;
+  campaignKind?: string | null;
+  admitCode?: string | null;
+  admitUrl?: string | null;
+  admitQrUrl?: string | null;
+  ticketStatus?: string | null;
 };
 
 export function payUrl(token: string) {

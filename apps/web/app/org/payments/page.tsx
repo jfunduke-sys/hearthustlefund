@@ -83,13 +83,14 @@ export default async function OrgPaymentsPage({
     logo_url?: string | null;
     payer_covers_epf?: boolean | null;
     join_code?: string | null;
+    kind?: string | null;
     last_payout_amount: number | null;
     last_payout_at: string | null;
     closed_at: string | null;
     created_at: string;
   };
   const fullSelect =
-    "id, title, description, status, start_date, end_date, activity_name, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, created_at";
+    "id, title, description, status, start_date, end_date, activity_name, logo_url, payer_covers_epf, join_code, kind, last_payout_amount, last_payout_at, closed_at, created_at";
   const midSelect =
     "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, created_at";
   const baseSelect =
@@ -107,7 +108,8 @@ export default async function OrgPaymentsPage({
       full.error.message.includes("activity_name") ||
       full.error.message.includes("join_code") ||
       full.error.message.includes("logo_url") ||
-      full.error.message.includes("payer_covers_epf")
+      full.error.message.includes("payer_covers_epf") ||
+      full.error.message.includes("kind")
     ) {
       const mid = await admin
         .from("payment_campaigns")
@@ -325,6 +327,7 @@ export default async function OrgPaymentsPage({
       lastPayoutAt: bal.lastPayoutAt,
       closedAt: c.closed_at as string | null,
       joinCode: (c.join_code as string | null | undefined) ?? null,
+      kind: (c.kind === "event" ? "event" : "payment") as "payment" | "event",
       participantCount: participantCountByCampaign[c.id] ?? 0,
       coOrganizers: coOrgsByCampaign[c.id] ?? [],
       pendingInvites: pendingByCampaign[c.id] ?? [],

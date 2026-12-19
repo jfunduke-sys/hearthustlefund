@@ -20,5 +20,6 @@ export async function GET(
     programName: result.programName,
     joinCode: result.joinCode,
     amountDue: result.amountDue,
+    kind: result.kind ?? "payment",
   });
 }

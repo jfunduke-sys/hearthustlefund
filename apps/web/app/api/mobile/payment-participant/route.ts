@@ -20,8 +20,13 @@ type MembershipDto = {
   payUrl: string | null;
   qrUrl: string | null;
   billKind: string | null;
-  /** Stable proof id for future event check-in (same as pay token today). */
+  /** Pay-link token. Event admit codes are issued separately after payment. */
   proofCode: string | null;
+  campaignKind: string | null;
+  admitCode: string | null;
+  admitUrl: string | null;
+  admitQrUrl: string | null;
+  ticketStatus: string | null;
 };
 
 /**
@@ -96,23 +101,31 @@ export async function GET(request: Request) {
     .map((r) => r.program_bill_id as string | null)
     .filter((id): id is string => Boolean(id));
 
-  const [{ data: campaigns }, { data: accounts }, { data: bills }] =
-    await Promise.all([
-      admin
-        .from("payment_campaigns")
-        .select("id, title, amount_due")
-        .in("id", campaignIds),
-      admin
-        .from("payment_accounts")
-        .select("id, organization_name, program_name")
-        .in("id", accountIds),
-      billIds.length
-        ? admin
-            .from("program_bills")
-            .select("id, status, unique_link_token, kind, payment_campaign_participant_id")
-            .in("id", billIds)
-        : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
-    ]);
+  const campaignQuery = await admin
+    .from("payment_campaigns")
+    .select("id, title, amount_due, kind")
+    .in("id", campaignIds);
+  const campaigns = campaignQuery.error?.message.includes("kind")
+    ? (
+        await admin
+          .from("payment_campaigns")
+          .select("id, title, amount_due")
+          .in("id", campaignIds)
+      ).data
+    : campaignQuery.data;
+
+  const [{ data: accounts }, { data: bills }] = await Promise.all([
+    admin
+      .from("payment_accounts")
+      .select("id, organization_name, program_name")
+      .in("id", accountIds),
+    billIds.length
+      ? admin
+          .from("program_bills")
+          .select("id, status, unique_link_token, kind, payment_campaign_participant_id")
+          .in("id", billIds)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+  ]);
 
   const campById = new Map(
     (campaigns ?? []).map((c) => [c.id as string, c] as const)
@@ -165,6 +178,24 @@ export async function GET(request: Request) {
   }
 
   const site = getSiteUrl().replace(/\/$/, "");
+  const ticketByBill = new Map<
+    string,
+    { admit_code: string; status: string }
+  >();
+  if (billIds.length) {
+    const tickets = await admin
+      .from("event_tickets")
+      .select("program_bill_id, admit_code, status")
+      .in("program_bill_id", billIds);
+    if (!tickets.error) {
+      for (const t of tickets.data ?? []) {
+        ticketByBill.set(t.program_bill_id as string, {
+          admit_code: t.admit_code as string,
+          status: t.status as string,
+        });
+      }
+    }
+  }
   const memberships: MembershipDto[] = [];
 
   for (const row of rows) {
@@ -196,6 +227,15 @@ export async function GET(request: Request) {
     const qrUrl = payUrl
       ? `${site}/api/qr?url=${encodeURIComponent(payUrl)}`
       : null;
+    const billId = (bill?.id as string | undefined) ?? (row.program_bill_id as string | null);
+    const ticket = billId ? ticketByBill.get(billId) : undefined;
+    const admitCode = ticket?.admit_code ?? null;
+    const admitUrl = admitCode
+      ? `${site}/admit/${encodeURIComponent(admitCode)}`
+      : null;
+    const admitQrUrl = admitUrl
+      ? `${site}/api/qr?url=${encodeURIComponent(admitUrl)}`
+      : null;
 
     memberships.push({
       participantId: row.id as string,
@@ -212,7 +252,12 @@ export async function GET(request: Request) {
       payUrl,
       qrUrl,
       billKind: (bill?.kind as string | undefined) ?? "team_dues",
-      proofCode: token,
+      proofCode: admitCode ?? token,
+      campaignKind: ((camp as { kind?: string | null } | undefined)?.kind as string | undefined) ?? "payment",
+      admitCode,
+      admitUrl,
+      admitQrUrl,
+      ticketStatus: ticket?.status ?? null,
     });
   }
 

@@ -48,6 +48,7 @@ type Campaign = {
   /** Preset amount for participant join / personal pay links. */
   amountDue: number | null;
   joinCode: string | null;
+  kind?: "payment" | "event";
   accountAdmin: {
     name: string | null;
     email: string | null;
@@ -254,6 +255,14 @@ export default function CampaignDetailClient({
               ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
+              {campaign.kind === "event" ? (
+                <Link
+                  href={`/org/payments/c/${encodeURIComponent(campaign.id)}/check-in`}
+                  className="inline-flex items-center rounded-md bg-hh-primary px-3 py-2 text-sm font-semibold text-white hover:bg-hh-primary/90"
+                >
+                  Door Check-in
+                </Link>
+              ) : null}
               <a
                 className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
                 href={`/api/org/payment-campaign-export?campaignId=${encodeURIComponent(campaign.id)}`}
@@ -379,10 +388,13 @@ export default function CampaignDetailClient({
         </section>
 
         <section className="rounded-xl border bg-white p-5">
-          <h2 className="font-semibold text-hh-dark">Participant Join Link</h2>
+          <h2 className="font-semibold text-hh-dark">
+            {campaign.kind === "event" ? "Ticket Join Link" : "Participant Join Link"}
+          </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Share this so each participant gets a personal pay link for the
-            preset amount due, credited to their name on this campaign.
+            {campaign.kind === "event"
+              ? "Share this so each guest gets a personal ticket pay link. After payment they receive a one-time admit code for the door."
+              : "Share this so each participant gets a personal pay link for the preset amount due, credited to their name on this campaign."}
           </p>
           {campaign.amountDue != null ? (
             <p className="mt-2 text-sm font-semibold tabular-nums text-hh-dark">
@@ -930,6 +942,9 @@ export default function CampaignDetailClient({
             <p className="mt-1 text-xs text-slate-600">
               Account Admin is always a co-organizer. Invite a coach, teacher,
               or staff for this campaign only.
+              {campaign.kind === "event"
+                ? " For door check-in, invite each scanner. They sign in on their own phone or laptop and can scan at the same time."
+                : ""}
             </p>
             {(campaign.coOrganizers.length > 0 ||
               campaign.pendingInvites.length > 0) && (
