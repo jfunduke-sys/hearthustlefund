@@ -110,7 +110,7 @@ export default function PayLinkShareClient({
           {organizationName}
         </p>
         <p className="text-lg font-semibold tabular-nums text-hh-dark">
-          Amount due: ${amountDue.toFixed(2)}
+          {amountDue === 0 ? "Free ticket" : `Amount due: $${amountDue.toFixed(2)}`}
         </p>
         <p className="text-sm text-slate-600">
           {showAdmit

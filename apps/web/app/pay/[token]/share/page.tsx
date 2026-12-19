@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import PayLinkShareClient from "./share-client";
-import { loadEventTicketByBillId } from "@/lib/event-tickets";
+import {
+  fulfillFreeEventTicket,
+  loadEventTicketByBillId,
+} from "@/lib/event-tickets";
 import { formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -67,8 +70,13 @@ export default async function PayLinkSharePage({
   const studentName =
     (bill.student_name as string | null | undefined)?.trim() ||
     "Participant";
-  const ticket =
-    bill.status === "paid" ? await loadEventTicketByBillId(bill.id as string) : null;
+  if (amountDue === 0) {
+    await fulfillFreeEventTicket(bill.id as string);
+  }
+  const paidBill = amountDue === 0 || bill.status === "paid";
+  const ticket = paidBill
+    ? await loadEventTicketByBillId(bill.id as string)
+    : null;
   const admitUrl = ticket
     ? `${base}/admit/${encodeURIComponent(ticket.admitCode)}`
     : null;

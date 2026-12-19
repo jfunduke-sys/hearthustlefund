@@ -20,6 +20,9 @@ export default function TabsLayout() {
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState(false);
   const [branch, setBranch] = useState<Branch>("pending");
+  const [hasPayments, setHasPayments] = useState(false);
+  const [hasEvents, setHasEvents] = useState(false);
+  const [hasFundraising, setHasFundraising] = useState(false);
 
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => {
@@ -54,6 +57,9 @@ export default function TabsLayout() {
         return;
       }
       if (!cancelled) {
+        setHasFundraising(access.hasFundraising);
+        setHasPayments(access.hasPayments);
+        setHasEvents(access.hasEvents);
         if (access.mode === "payments") setBranch("payments");
         else if (access.mode === "both") setBranch("both");
         else setBranch("fundraising");
@@ -88,8 +94,9 @@ export default function TabsLayout() {
     return <Redirect href="/(coach)/dashboard" />;
   }
 
-  const showFundraising = branch === "fundraising" || branch === "both";
-  const showPayments = branch === "payments" || branch === "both";
+  const showFundraising = hasFundraising;
+  const showPayments = hasPayments;
+  const showEvents = hasEvents;
 
   return (
     <Tabs
@@ -108,6 +115,13 @@ export default function TabsLayout() {
         options={{
           title: "Fundraising",
           href: showFundraising ? undefined : null,
+        }}
+      />
+      <Tabs.Screen
+        name="events"
+        options={{
+          title: "My Events",
+          href: showEvents ? undefined : null,
         }}
       />
       <Tabs.Screen

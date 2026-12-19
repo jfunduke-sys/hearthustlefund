@@ -17,6 +17,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   fetchPaymentMemberships,
+  isEventMembership,
   type PaymentMembership,
 } from "../../lib/payment-campaign";
 import { supabase } from "../../lib/supabase";
@@ -41,7 +42,7 @@ export default function PaymentsTab() {
         return;
       }
       const rows = await fetchPaymentMemberships(session.access_token);
-      setMemberships(rows);
+      setMemberships(rows.filter((row) => !isEventMembership(row)));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load payments.");
     } finally {
@@ -129,8 +130,7 @@ export default function PaymentsTab() {
     >
       <Text style={styles.heading}>My Payments</Text>
       <Text style={styles.lede}>
-        Share your personal pay link or QR. After an event ticket is paid, show
-        the admit code at the door.
+        Share your personal pay link or QR. Event tickets are in My Events.
       </Text>
       {error ? <Text style={styles.err}>{error}</Text> : null}
 
@@ -157,13 +157,17 @@ export default function PaymentsTab() {
                   m.paid ? styles.badgeTextPaid : styles.badgeTextOpen,
                 ]}
               >
-                {m.paid ? "Paid" : "Unpaid"}
+                {m.paid
+                  ? m.amountDue === 0
+                    ? "Claimed"
+                    : "Paid"
+                  : "Unpaid"}
               </Text>
             </View>
           </View>
 
           <Text style={styles.amount}>
-            ${m.amountDue.toFixed(2)}
+            {m.amountDue === 0 ? "Free" : `$${m.amountDue.toFixed(2)}`}
             {m.amountPaid > 0 && !m.paid
               ? ` · $${m.amountPaid.toFixed(2)} received`
               : null}

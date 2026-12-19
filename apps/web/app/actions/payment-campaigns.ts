@@ -5,6 +5,7 @@ import Stripe from "stripe";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
+import { parseCampaignAmountDue } from "@/lib/campaign-amount";
 import {
   canRefundProgramPayment,
   computePaymentCampaignBalance,
@@ -157,6 +158,8 @@ export async function createPaymentCampaign(input: {
   coOrganizerEmail?: string | null;
   /** payment = dues/fees. event = tickets + door check-in. */
   kind?: PaymentCampaignKind | null;
+  /** When true, event tickets are $0 and admit codes issue on join. */
+  freeEvent?: boolean;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -166,12 +169,12 @@ export async function createPaymentCampaign(input: {
   const title = input.title.trim();
   if (title.length < 1) throw new Error("Enter a campaign name.");
   const activityName = input.activityName?.trim() || null;
-  const amountDue = Number(input.amountDue);
-  if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
-    throw new Error(
-      `Enter the amount due per participant (at least $${MIN_DONATION_DOLLARS}).`
-    );
-  }
+  const kind = paymentCampaignKind(input.kind);
+  const amountDue = parseCampaignAmountDue(
+    kind,
+    input.amountDue,
+    input.freeEvent === true
+  );
 
   const startDate = parseOptionalYmd(input.startDate);
   const endDate = parseOptionalYmd(input.endDate);
@@ -185,7 +188,6 @@ export async function createPaymentCampaign(input: {
   );
 
   const payerCoversEpf = input.payerCoversEpf !== false;
-  const kind = paymentCampaignKind(input.kind);
 
   const admin = createAdminClient();
   let joinCode: string | null = null;
@@ -393,6 +395,7 @@ export async function updatePaymentCampaign(input: {
   startDate?: string | null;
   endDate?: string | null;
   payerCoversEpf?: boolean;
+  freeEvent?: boolean;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -409,6 +412,13 @@ export async function updatePaymentCampaign(input: {
   }
 
   const admin = createAdminClient();
+  const { data: existingCampaign } = await admin
+    .from("payment_campaigns")
+    .select("kind")
+    .eq("id", input.campaignId)
+    .eq("payment_account_id", input.paymentAccountId)
+    .maybeSingle();
+  const kind = paymentCampaignKind(existingCampaign?.kind);
   const patch: Record<string, unknown> = {
     title,
     description: input.description?.trim() || null,
@@ -418,14 +428,12 @@ export async function updatePaymentCampaign(input: {
   if (input.activityName !== undefined) {
     patch.activity_name = input.activityName?.trim() || null;
   }
-  if (input.amountDue !== undefined && input.amountDue !== null) {
-    const amountDue = Number(input.amountDue);
-    if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
-      throw new Error(
-        `Amount due per participant must be at least $${MIN_DONATION_DOLLARS}.`
-      );
-    }
-    patch.amount_due = Math.round(amountDue * 100) / 100;
+  if (input.freeEvent === true || (input.amountDue !== undefined && input.amountDue !== null)) {
+    patch.amount_due = parseCampaignAmountDue(
+      kind,
+      input.amountDue,
+      input.freeEvent === true
+    );
   }
   if (typeof input.payerCoversEpf === "boolean") {
     patch.payer_covers_epf = input.payerCoversEpf;

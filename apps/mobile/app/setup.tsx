@@ -20,6 +20,7 @@ import {
 } from "@heart-and-hustle/shared";
 import { getApiBase, supabase } from "../lib/supabase";
 import { getPostAuthHrefForCurrentUser } from "../lib/post-auth-route";
+import { maybeOfferBiometricUnlock } from "../lib/biometric-unlock";
 
 function first(v: string | string[] | undefined) {
   if (Array.isArray(v)) return v[0];
@@ -143,6 +144,7 @@ export default function SetupScreen() {
         );
       }
 
+      await maybeOfferBiometricUnlock();
       router.replace(await getPostAuthHrefForCurrentUser());
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Setup failed");

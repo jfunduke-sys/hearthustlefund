@@ -7,6 +7,7 @@ export type PaymentCampaignLookup = {
   programName: string;
   joinCode: string;
   amountDue: number;
+  kind?: "payment" | "event";
 };
 
 export type PaymentMembership = {
@@ -30,7 +31,12 @@ export type PaymentMembership = {
   admitUrl?: string | null;
   admitQrUrl?: string | null;
   ticketStatus?: string | null;
+  complimentary?: boolean;
 };
+
+export function isEventMembership(m: PaymentMembership): boolean {
+  return m.campaignKind === "event" || m.billKind === "event_ticket";
+}
 
 export function payUrl(token: string) {
   return `${getApiBase()}/pay/${token}`;

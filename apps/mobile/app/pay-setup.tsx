@@ -23,6 +23,7 @@ import {
   signupPaymentParticipant,
 } from "../lib/payment-campaign";
 import { getPostAuthHrefForCurrentUser } from "../lib/post-auth-route";
+import { maybeOfferBiometricUnlock } from "../lib/biometric-unlock";
 import { getSessionUser } from "../lib/auth-user";
 import { supabase } from "../lib/supabase";
 
@@ -94,6 +95,7 @@ export default function PaySetupScreen() {
           fullName: fullName.trim(),
           phone: phone.trim() || null,
         });
+        await maybeOfferBiometricUnlock();
         router.replace(await getPostAuthHrefForCurrentUser());
         return;
       }
@@ -131,6 +133,7 @@ export default function PaySetupScreen() {
           "Account may be ready — open Sign In with this email and password."
         );
       }
+      await maybeOfferBiometricUnlock();
       router.replace(await getPostAuthHrefForCurrentUser());
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Setup failed");

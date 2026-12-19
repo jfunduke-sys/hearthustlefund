@@ -62,6 +62,52 @@ export async function loadCampaignKind(
   return paymentCampaignKind(data?.kind);
 }
 
+async function billLineTotal(
+  admin: SupabaseClient,
+  billId: string
+): Promise<number | null> {
+  const { data: lines } = await admin
+    .from("program_bill_lines")
+    .select("quantity, unit_amount")
+    .eq("bill_id", billId);
+  if (!lines?.length) return null;
+  return lines.reduce(
+    (sum, line) => sum + Number(line.quantity) * Number(line.unit_amount),
+    0
+  );
+}
+
+/** Mark a $0 event bill paid and issue the admit code. Idempotent. */
+export async function fulfillFreeEventTicket(
+  billId: string
+): Promise<IssuedEventTicket | null> {
+  const admin = createAdminClient();
+  const { data: bill } = await admin
+    .from("program_bills")
+    .select("id, status, payment_campaign_id, kind")
+    .eq("id", billId)
+    .maybeSingle();
+  if (!bill?.payment_campaign_id) return null;
+  if (bill.status === "cancelled" || bill.status === "refunded") return null;
+
+  const { data: campaign } = await admin
+    .from("payment_campaigns")
+    .select("kind, amount_due")
+    .eq("id", bill.payment_campaign_id)
+    .maybeSingle();
+  const stated = await billLineTotal(admin, billId);
+  const eventBill = campaign?.kind === "event" || bill.kind === "event_ticket";
+  const free =
+    eventBill &&
+    (Number(campaign?.amount_due) === 0 || stated === 0);
+  if (!free) return loadEventTicketByBillId(billId);
+
+  if (bill.status !== "paid") {
+    await admin.from("program_bills").update({ status: "paid" }).eq("id", billId);
+  }
+  return issueEventTicketForPaidBill({ billId });
+}
+
 /** Issue one admit code after an event ticket bill is paid. Idempotent. */
 export async function issueEventTicketForPaidBill(input: {
   billId: string;

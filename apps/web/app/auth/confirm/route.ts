@@ -2,20 +2,21 @@ import { createServerClient } from "@supabase/ssr";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
-function safeNextPath(next: string | null): string {
+function safeNextPath(next: string | null, type: string): string {
   if (next && next.startsWith("/") && !next.startsWith("//")) return next;
+  if (type === "magiclink" || type === "email") return "/auth/app-signin";
   return "/coach/reset-password";
 }
 
 /**
- * Completes a recovery email on whatever device opened the link.
+ * Completes a recovery or magic-link email on whatever device opened the link.
  * Used with the Reset Password email template: token_hash + type=recovery.
  */
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const tokenHash = searchParams.get("token_hash");
   const type = (searchParams.get("type") ?? "recovery") as EmailOtpType;
-  const next = safeNextPath(searchParams.get("next"));
+  const next = safeNextPath(searchParams.get("next"), type);
 
   if (!tokenHash) {
     return NextResponse.redirect(`${origin}${next}?reset=invalid`);

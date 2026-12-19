@@ -25,6 +25,7 @@ export default function robots(): MetadataRoute.Robots {
         "/hh-enter",
         "/forgot-password",
         "/reset-password",
+        "/auth",
       ],
     },
     sitemap: `${base}/sitemap.xml`,

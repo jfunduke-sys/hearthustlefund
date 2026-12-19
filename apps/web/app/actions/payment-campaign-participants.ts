@@ -1,7 +1,8 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { MIN_DONATION_DOLLARS } from "@/lib/brand";
+import { campaignAmountAllowsJoin } from "@/lib/campaign-amount";
+import { fulfillFreeEventTicket } from "@/lib/event-tickets";
 import {
   paymentCampaignAcceptsNewPayments,
   paymentCampaignKind,
@@ -121,11 +122,17 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
   }
 
   const amount = Number(campaign.amount_due);
-  if (!Number.isFinite(amount) || amount < MIN_DONATION_DOLLARS) {
+  const campaignKind = paymentCampaignKind(
+    (campaign as { kind?: string | null }).kind
+  );
+  if (!campaignAmountAllowsJoin(campaignKind, campaign.amount_due)) {
     throw new Error(
-      "This campaign does not have an amount due set yet. Ask your organizer."
+      campaignKind === "event"
+        ? "This event does not have a ticket price set yet. Ask your organizer."
+        : "This campaign does not have an amount due set yet. Ask your organizer."
     );
   }
+  const joinAmount = Number.isFinite(amount) ? amount : 0;
 
   const { data: account } = await admin
     .from("payment_accounts")
@@ -146,7 +153,7 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
         campaignTitle: campaign.title as string,
         organizationName: account.organization_name as string,
         programName: account.program_name as string,
-        amountDue: amount,
+        amountDue: joinAmount,
       }
     );
     if (existing) return { ...existing, alreadyJoined: true };
@@ -186,7 +193,7 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
           campaignTitle: campaign.title as string,
           organizationName: account.organization_name as string,
           programName: account.program_name as string,
-          amountDue: amount,
+          amountDue: joinAmount,
         }
       );
       if (again) return { ...again, alreadyJoined: true };
@@ -273,7 +280,7 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
         token: retry.data.unique_link_token as string,
         participantId: participant.id,
         studentName,
-        amount,
+        amount: joinAmount,
         campaignTitle: campaign.title as string,
         organizationName: account.organization_name as string,
         programName: account.program_name as string,
@@ -293,7 +300,7 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
     token: bill.unique_link_token as string,
     participantId: participant.id,
     studentName,
-    amount,
+    amount: joinAmount,
     campaignTitle: campaign.title as string,
     organizationName: account.organization_name as string,
     programName: account.program_name as string,
@@ -333,6 +340,10 @@ async function finishJoin(input: {
     .from("payment_campaign_participants")
     .update({ program_bill_id: input.billId })
     .eq("id", input.participantId);
+
+  if (input.amount === 0) {
+    await fulfillFreeEventTicket(input.billId);
+  }
 
   return {
     token: input.token,
@@ -384,6 +395,21 @@ async function loadExistingMembership(
     token = (bill?.unique_link_token as string | undefined) ?? null;
   }
   if (!token) return null;
+
+  if (meta.amountDue === 0) {
+    const billId =
+      (row.program_bill_id as string | null) ||
+      (
+        await admin
+          .from("program_bills")
+          .select("id")
+          .eq("payment_campaign_participant_id", row.id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      ).data?.id;
+    if (billId) await fulfillFreeEventTicket(billId as string);
+  }
 
   return {
     token,
@@ -459,14 +485,18 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
       error: "This campaign is closed or outside its dates.",
     };
   }
+  const kind = paymentCampaignKind((campaign as { kind?: string | null }).kind);
   const amountDue = Number(campaign.amount_due);
-  if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
+  if (!campaignAmountAllowsJoin(kind, campaign.amount_due)) {
     return {
       ok: false as const,
       error:
-        "This campaign does not have an amount due set yet. Ask your organizer.",
+        kind === "event"
+          ? "This event does not have a ticket price set yet. Ask your organizer."
+          : "This campaign does not have an amount due set yet. Ask your organizer.",
     };
   }
+  const joinAmountDue = Number.isFinite(amountDue) ? amountDue : 0;
   const { data: account } = await admin
     .from("payment_accounts")
     .select("organization_name, program_name, status")
@@ -484,7 +514,7 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
     organizationName: account.organization_name as string,
     programName: account.program_name as string,
     joinCode: campaign.join_code as string,
-    amountDue,
-    kind: paymentCampaignKind((campaign as { kind?: string | null }).kind),
+    amountDue: joinAmountDue,
+    kind,
   };
 }

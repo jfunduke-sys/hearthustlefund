@@ -3,11 +3,13 @@ import "react-native-url-polyfill/auto";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { BiometricGate } from "../components/biometric-gate";
 
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="light" />
+      <BiometricGate>
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: "#1A1A2E" },
@@ -22,9 +24,11 @@ export default function RootLayout() {
         <Stack.Screen name="setup" options={{ title: "Your Profile" }} />
         <Stack.Screen name="pay-setup" options={{ title: "Join Payment" }} />
         <Stack.Screen name="login" options={{ title: "Sign In" }} />
+        <Stack.Screen name="auth-callback" options={{ title: "Sign In" }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(coach)" options={{ headerShown: false }} />
       </Stack>
+      </BiometricGate>
     </GestureHandlerRootView>
   );
 }

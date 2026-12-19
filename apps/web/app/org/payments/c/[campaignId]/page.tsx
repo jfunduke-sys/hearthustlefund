@@ -178,7 +178,9 @@ export default async function OrgPaymentCampaignPage({
         .order("created_at", { ascending: false }),
       admin
         .from("payment_campaign_participants")
-        .select("id, full_name, email, phone, program_bill_id, created_at")
+        .select(
+          "id, full_name, email, phone, program_bill_id, created_at, complimentary"
+        )
         .eq("payment_campaign_id", campaignId)
         .order("created_at", { ascending: true }),
       admin
@@ -314,17 +316,19 @@ export default async function OrgPaymentCampaignPage({
     phone?: string | null;
     program_bill_id: string | null;
     created_at: string;
+    complimentary?: boolean | null;
   };
   let participantRows: ParticipantDb[] = [];
   if (!partsRes.error) {
     participantRows = (partsRes.data as ParticipantDb[] | null) ?? [];
   } else if (
     partsRes.error.message.includes("email") ||
-    partsRes.error.message.includes("phone")
+    partsRes.error.message.includes("phone") ||
+    partsRes.error.message.includes("complimentary")
   ) {
     const basic = await admin
       .from("payment_campaign_participants")
-      .select("id, full_name, program_bill_id, created_at")
+      .select("id, full_name, email, phone, program_bill_id, created_at")
       .eq("payment_campaign_id", campaignId)
       .order("created_at", { ascending: true });
     participantRows = (basic.data as ParticipantDb[] | null) ?? [];
@@ -459,6 +463,7 @@ export default async function OrgPaymentCampaignPage({
       student_name: string | null;
       payer_name: string | null;
       participantId: string | null;
+      status: string | null;
     }
   > = {};
   const billTokenByParticipantId: Record<string, string> = {};
@@ -471,6 +476,7 @@ export default async function OrgPaymentCampaignPage({
       student_name: (b.student_name as string | null | undefined) ?? null,
       payer_name: (b.payer_name as string | null) ?? null,
       participantId: pid,
+      status: (b.status as string | null | undefined) ?? null,
     };
     if (pid && b.unique_link_token) {
       billTokenByParticipantId[pid] = b.unique_link_token as string;
@@ -479,7 +485,7 @@ export default async function OrgPaymentCampaignPage({
 
   const participantById: Record<
     string,
-    { fullName: string; billToken: string | null }
+    { fullName: string; billToken: string | null; claimed: boolean }
   > = {};
   for (const p of participantRows) {
     const id = p.id as string;
@@ -487,9 +493,14 @@ export default async function OrgPaymentCampaignPage({
     const tokenFromBillId = billId ? billById[billId]?.token ?? null : null;
     const billToken =
       tokenFromBillId || billTokenByParticipantId[id] || null;
+    const billStatus =
+      (billId ? billById[billId]?.status : null) ||
+      billRows.find((b) => b.payment_campaign_participant_id === id)?.status ||
+      null;
     participantById[id] = {
       fullName: p.full_name as string,
       billToken,
+      claimed: billStatus === "paid",
     };
   }
 
@@ -510,6 +521,13 @@ export default async function OrgPaymentCampaignPage({
       email: (p.email as string | null | undefined) ?? null,
       phone: (p.phone as string | null | undefined) ?? null,
       paid: paidByParticipant[id] ?? 0,
+      claimed: participantById[id]?.claimed ?? false,
+      complimentary:
+        Boolean(p.complimentary) ||
+        (campaign.kind === "event" &&
+          Number(campaign.amount_due) > 0 &&
+          (participantById[id]?.claimed ?? false) &&
+          (paidByParticipant[id] ?? 0) === 0),
       billToken: participantById[id]?.billToken ?? null,
       createdAt: (p.created_at as string | null | undefined) ?? null,
     };

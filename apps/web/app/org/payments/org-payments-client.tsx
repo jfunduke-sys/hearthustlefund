@@ -106,6 +106,7 @@ export default function OrgPaymentsClient({
   const [newCoEmails, setNewCoEmails] = useState("");
   const [newPayerCoversEpf, setNewPayerCoversEpf] = useState(true);
   const [newKind, setNewKind] = useState<"payment" | "event">("payment");
+  const [newFreeEvent, setNewFreeEvent] = useState(false);
   const [payoutFor, setPayoutFor] = useState<CampaignRow | null>(null);
   const [taxOk, setTaxOk] = useState(false);
   const [billKind, setBillKind] =
@@ -665,7 +666,10 @@ export default function OrgPaymentsClient({
                     ? "border-hh-primary bg-red-50"
                     : "border-slate-200 bg-white"
                 }`}
-                onClick={() => setNewKind("payment")}
+                onClick={() => {
+                  setNewKind("payment");
+                  setNewFreeEvent(false);
+                }}
               >
                 <span className="font-semibold text-hh-dark">Payment campaign</span>
                 <span className="mt-1 block text-slate-600">
@@ -687,6 +691,20 @@ export default function OrgPaymentsClient({
                 </span>
               </button>
             </div>
+            {newKind === "event" ? (
+              <ToggleSwitch
+                className="mt-4"
+                id="free-event-create"
+                checked={newFreeEvent}
+                onCheckedChange={setNewFreeEvent}
+                label="Free Event"
+                description={
+                  newFreeEvent
+                    ? "On — guests get an admit code when they join. No ticket payment."
+                    : "Off — guests pay the ticket price before they receive an admit code."
+                }
+              />
+            ) : null}
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               <div>
                 <Label>{newKind === "event" ? "Event name" : "Campaign name"}</Label>
@@ -714,23 +732,31 @@ export default function OrgPaymentsClient({
                     ? "Ticket price per person ($)"
                     : "Amount due per participant ($)"}
                 </Label>
-                <div className="relative mt-1">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
-                    $
-                  </span>
-                  <Input
-                    className="pl-7"
-                    inputMode="decimal"
-                    value={newAmountDue}
-                    onChange={(e) =>
-                      setNewAmountDue(e.target.value.replace(/[^0-9.]/g, ""))
-                    }
-                    placeholder="75.00"
-                    required
-                  />
-                </div>
+                {newKind === "event" && newFreeEvent ? (
+                  <p className="mt-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-hh-dark">
+                    Free — $0.00
+                  </p>
+                ) : (
+                  <div className="relative mt-1">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                      $
+                    </span>
+                    <Input
+                      className="pl-7"
+                      inputMode="decimal"
+                      value={newAmountDue}
+                      onChange={(e) =>
+                        setNewAmountDue(e.target.value.replace(/[^0-9.]/g, ""))
+                      }
+                      placeholder="75.00"
+                      required
+                    />
+                  </div>
+                )}
                 <p className="mt-1 text-xs text-slate-500">
-                  Locked on every participant join / personal pay link.
+                  {newKind === "event" && newFreeEvent
+                    ? "Guests join and receive a one-time admit code. No checkout."
+                    : "Locked on every participant join / personal pay link."}
                 </p>
               </div>
               <div>
@@ -783,6 +809,7 @@ export default function OrgPaymentsClient({
                 they can scan tickets at each entrance.
               </p>
             </div>
+            {!(newKind === "event" && newFreeEvent) ? (
             <ToggleSwitch
               className="mt-4"
               id="epf-create-campaign"
@@ -795,15 +822,22 @@ export default function OrgPaymentsClient({
                   : "Off — processing is taken from the amount due."
               }
             />
+            ) : null}
             <Button
               className="mt-4"
               disabled={pending}
               onClick={() =>
                 run(async () => {
-                  const amountDue = Number(newAmountDue);
-                  if (!Number.isFinite(amountDue) || amountDue <= 0) {
+                  const amountDue =
+                    newKind === "event" && newFreeEvent ? 0 : Number(newAmountDue);
+                  if (
+                    !(newKind === "event" && newFreeEvent) &&
+                    (!Number.isFinite(amountDue) || amountDue <= 0)
+                  ) {
                     throw new Error(
-                      "Enter the amount due per participant."
+                      newKind === "event"
+                        ? "Enter a ticket price, or turn on Free Event."
+                        : "Enter the amount due per participant."
                     );
                   }
                   const res = await createPaymentCampaign({
@@ -812,6 +846,7 @@ export default function OrgPaymentsClient({
                     activityName: newActivityName || null,
                     description: newDesc,
                     amountDue,
+                    freeEvent: newKind === "event" && newFreeEvent,
                     startDate: newStartDate || null,
                     endDate: newEndDate || null,
                     payerCoversEpf: newPayerCoversEpf,
@@ -829,6 +864,7 @@ export default function OrgPaymentsClient({
                   setNewCoEmails("");
                   setNewPayerCoversEpf(true);
                   setNewKind("payment");
+                  setNewFreeEvent(false);
                   router.push(campaignHref(res.id));
                   if (res.inviteCount && res.inviteCount > 0) {
                     if (res.emailSent) {

@@ -27,6 +27,7 @@ type MembershipDto = {
   admitUrl: string | null;
   admitQrUrl: string | null;
   ticketStatus: string | null;
+  complimentary: boolean;
 };
 
 /**
@@ -68,13 +69,47 @@ export async function GET(request: Request) {
   }
 
   const admin = createAdminClient();
-  const { data: parts, error } = await admin
+  const email = user.email?.trim().toLowerCase() || null;
+  if (email) {
+    const { data: unlinked } = await admin
+      .from("payment_campaign_participants")
+      .select("id, payment_campaign_id")
+      .eq("email", email)
+      .is("user_id", null);
+    for (const row of unlinked ?? []) {
+      const { data: clash } = await admin
+        .from("payment_campaign_participants")
+        .select("id")
+        .eq("payment_campaign_id", row.payment_campaign_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (clash) continue;
+      await admin
+        .from("payment_campaign_participants")
+        .update({ user_id: user.id })
+        .eq("id", row.id)
+        .is("user_id", null);
+    }
+  }
+
+  const participantSelect =
+    "id, full_name, payment_campaign_id, payment_account_id, program_bill_id, complimentary";
+  let { data: parts, error } = await admin
     .from("payment_campaign_participants")
-    .select(
-      "id, full_name, payment_campaign_id, payment_account_id, program_bill_id"
-    )
+    .select(participantSelect)
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
+  if (error?.message?.includes("complimentary")) {
+    const fallback = await admin
+      .from("payment_campaign_participants")
+      .select(
+        "id, full_name, payment_campaign_id, payment_account_id, program_bill_id"
+      )
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+    parts = fallback.data as typeof parts;
+    error = fallback.error;
+  }
 
   if (error) {
     if (error.message.includes("user_id")) {
@@ -136,6 +171,21 @@ export async function GET(request: Request) {
   const billById = new Map(
     (bills ?? []).map((b) => [b.id as string, b] as const)
   );
+  const lineTotalByBill = new Map<string, number>();
+  if (billIds.length) {
+    const { data: lines } = await admin
+      .from("program_bill_lines")
+      .select("bill_id, quantity, unit_amount")
+      .in("bill_id", billIds);
+    for (const line of lines ?? []) {
+      const billId = line.bill_id as string;
+      lineTotalByBill.set(
+        billId,
+        (lineTotalByBill.get(billId) ?? 0) +
+          Number(line.quantity) * Number(line.unit_amount)
+      );
+    }
+  }
 
   // Paid totals from program_payments when present.
   const participantIds = rows.map((r) => r.id as string);
@@ -216,7 +266,21 @@ export async function GET(request: Request) {
       bill = fallbackBill ?? undefined;
     }
 
-    const amountDue = Number(camp?.amount_due) || 0;
+    const billIdForAmount =
+      (bill?.id as string | undefined) ??
+      (row.program_bill_id as string | null);
+    const lineTotal = billIdForAmount
+      ? lineTotalByBill.get(billIdForAmount)
+      : undefined;
+    const complimentary = Boolean(
+      (row as { complimentary?: boolean | null }).complimentary
+    );
+    const amountDue =
+      complimentary || lineTotal === 0
+        ? 0
+        : lineTotal != null && Number.isFinite(lineTotal)
+          ? lineTotal
+          : Number(camp?.amount_due) || 0;
     const amountPaid = paidByParticipant.get(row.id as string) ?? 0;
     const status = String(bill?.status ?? "open");
     const paid =
@@ -258,6 +322,7 @@ export async function GET(request: Request) {
       admitUrl,
       admitQrUrl,
       ticketStatus: ticket?.status ?? null,
+      complimentary,
     });
   }
 

@@ -3,13 +3,22 @@ import {
   PARTICIPANT_CAMPAIGN_ENDED_MESSAGE,
 } from "@heart-and-hustle/shared";
 import { isCoachAccount } from "./coach-account";
-import { fetchPaymentMemberships } from "./payment-campaign";
+import {
+  fetchPaymentMemberships,
+  isEventMembership,
+} from "./payment-campaign";
 import { supabase } from "./supabase";
 
 export { PARTICIPANT_CAMPAIGN_ENDED_MESSAGE };
 
 export type ParticipantAccessResult =
-  | { allowed: true; mode: "fundraising" | "payments" | "both" }
+  | {
+      allowed: true;
+      mode: "fundraising" | "payments" | "both";
+      hasFundraising: boolean;
+      hasPayments: boolean;
+      hasEvents: boolean;
+    }
   | { allowed: false; reason: "ended" | "no_participant" };
 
 /**
@@ -41,23 +50,35 @@ export async function getParticipantCampaignAccess(
   }
 
   let hasPayments = false;
+  let hasEvents = false;
   try {
     const {
       data: { session },
     } = await supabase.auth.getSession();
     if (session?.access_token) {
       const memberships = await fetchPaymentMemberships(session.access_token);
-      hasPayments = memberships.length > 0;
+      hasEvents = memberships.some(isEventMembership);
+      hasPayments = memberships.some((m) => !isEventMembership(m));
     }
   } catch {
     /* API may be down or migration pending — don't block fundraising. */
   }
 
-  if (fundraisingOpen && hasPayments) {
-    return { allowed: true, mode: "both" };
+  const hasCampaign = hasPayments || hasEvents;
+  if (fundraisingOpen || hasCampaign) {
+    return {
+      allowed: true,
+      mode:
+        fundraisingOpen && hasCampaign
+          ? "both"
+          : hasCampaign
+            ? "payments"
+            : "fundraising",
+      hasFundraising: fundraisingOpen,
+      hasPayments,
+      hasEvents,
+    };
   }
-  if (fundraisingOpen) return { allowed: true, mode: "fundraising" };
-  if (hasPayments) return { allowed: true, mode: "payments" };
 
   if (athletes?.length && !fundraisingOpen) {
     return { allowed: false, reason: "ended" };
@@ -65,13 +86,19 @@ export async function getParticipantCampaignAccess(
   return { allowed: false, reason: "no_participant" };
 }
 
+export type PostAuthHref =
+  | "/(coach)/dashboard"
+  | "/(tabs)/dashboard"
+  | "/(tabs)/payments"
+  | "/(tabs)/events";
+
 /**
- * After password sign-in: organizers proceed; participants need an open
+ * After sign-in: organizers proceed; participants need an open
  * fundraiser or at least one payment-campaign membership.
  */
 export async function assertPostSignInAccess(userId: string): Promise<{
   ok: boolean;
-  href: "/(coach)/dashboard" | "/(tabs)/dashboard" | "/(tabs)/payments";
+  href: PostAuthHref;
   error?: string;
 }> {
   const coach = await isCoachAccount(userId);
@@ -81,7 +108,10 @@ export async function assertPostSignInAccess(userId: string): Promise<{
 
   const access = await getParticipantCampaignAccess(userId);
   if (access.allowed) {
-    if (access.mode === "payments") {
+    if (access.hasEvents && !access.hasFundraising && !access.hasPayments) {
+      return { ok: true, href: "/(tabs)/events" };
+    }
+    if (access.hasPayments && !access.hasFundraising) {
       return { ok: true, href: "/(tabs)/payments" };
     }
     return { ok: true, href: "/(tabs)/dashboard" };

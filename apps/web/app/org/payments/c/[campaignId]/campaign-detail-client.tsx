@@ -21,6 +21,11 @@ import {
   startPaymentAccountConnectOnboarding,
   updatePaymentCampaign,
 } from "@/app/actions/payment-campaigns";
+import {
+  addEventCompTickets,
+  resendEventCompTicket,
+  revokeEventCompTicket,
+} from "@/app/actions/event-comp-tickets";
 import { PayoutChooser } from "@/components/payout-chooser";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,6 +72,8 @@ type Campaign = {
     email: string | null;
     phone: string | null;
     paid: number;
+    claimed?: boolean;
+    complimentary?: boolean;
     billToken: string | null;
     createdAt: string | null;
   }[];
@@ -130,6 +137,9 @@ export default function CampaignDetailClient({
   const [editAmountDue, setEditAmountDue] = useState(
     campaign.amountDue != null ? String(campaign.amountDue) : ""
   );
+  const [editFreeEvent, setEditFreeEvent] = useState(
+    campaign.kind === "event" && (campaign.amountDue ?? 0) === 0
+  );
   const [shareEmails, setShareEmails] = useState("");
   const [payoutOpen, setPayoutOpen] = useState(false);
   const [logoErr, setLogoErr] = useState<string | null>(null);
@@ -138,8 +148,14 @@ export default function CampaignDetailClient({
   const [copiedParticipantId, setCopiedParticipantId] = useState<string | null>(
     null
   );
+  const [compName, setCompName] = useState("");
+  const [compEmail, setCompEmail] = useState("");
+  const [compBulk, setCompBulk] = useState("");
 
+  const freeEvent = campaign.kind === "event" && (campaign.amountDue ?? 0) === 0;
   const participantsPaidCount = campaign.participants.filter((p) => {
+    if (freeEvent) return Boolean(p.claimed);
+    if (p.complimentary && p.claimed) return true;
     if (campaign.amountDue != null && campaign.amountDue > 0) {
       return p.paid + 1e-9 >= campaign.amountDue;
     }
@@ -156,6 +172,9 @@ export default function CampaignDetailClient({
     setEditAmountDue(
       campaign.amountDue != null ? String(campaign.amountDue) : ""
     );
+    setEditFreeEvent(
+      campaign.kind === "event" && (campaign.amountDue ?? 0) === 0
+    );
   }, [
     campaign.id,
     campaign.title,
@@ -165,6 +184,7 @@ export default function CampaignDetailClient({
     campaign.startDate,
     campaign.endDate,
     campaign.payerCoversEpf,
+    campaign.kind,
   ]);
 
   function payUrl(token: string) {
@@ -393,12 +413,16 @@ export default function CampaignDetailClient({
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             {campaign.kind === "event"
-              ? "Share this so each guest gets a personal ticket pay link. After payment they receive a one-time admit code for the door."
+              ? freeEvent
+                ? "Share this so each guest can join and receive a one-time admit code. This is a free event — no payment."
+                : "Share this so each guest gets a personal ticket pay link. After payment they receive a one-time admit code for the door."
               : "Share this so each participant gets a personal pay link for the preset amount due, credited to their name on this campaign."}
           </p>
           {campaign.amountDue != null ? (
             <p className="mt-2 text-sm font-semibold tabular-nums text-hh-dark">
-              Amount due per participant: ${campaign.amountDue.toFixed(2)}
+              {freeEvent
+                ? "Free Event — $0.00"
+                : `Amount due per participant: $${campaign.amountDue.toFixed(2)}`}
             </p>
           ) : (
             <p className="mt-2 text-sm text-amber-800">
@@ -461,6 +485,131 @@ export default function CampaignDetailClient({
           )}
         </section>
 
+        {campaign.kind === "event" ? (
+          <section className="rounded-xl border bg-white p-5">
+            <h2 className="font-semibold text-hh-dark">Comp Tickets</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Give free admission on this event. Each guest gets a one-time admit
+              code by email, and the ticket appears in My Events after they sign
+              in with that email.
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="comp-name">Guest name</Label>
+                <Input
+                  id="comp-name"
+                  className="mt-1"
+                  value={compName}
+                  onChange={(e) => setCompName(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="comp-email">Guest email</Label>
+                <Input
+                  id="comp-email"
+                  className="mt-1"
+                  type="email"
+                  value={compEmail}
+                  onChange={(e) => setCompEmail(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="mt-3">
+              <Label htmlFor="comp-bulk">Or paste several guests</Label>
+              <textarea
+                id="comp-bulk"
+                className="mt-1 min-h-[88px] w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
+                placeholder={"Alex Rivera, alex@example.com\nJordan Lee <jordan@example.com>"}
+                value={compBulk}
+                onChange={(e) => setCompBulk(e.target.value)}
+              />
+            </div>
+            <Button
+              className="mt-3"
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                run(async () => {
+                  const result = await addEventCompTickets({
+                    campaignId: campaign.id,
+                    guestsText: compBulk,
+                    fullName: compName,
+                    email: compEmail,
+                  });
+                  setCompName("");
+                  setCompEmail("");
+                  setCompBulk("");
+                  router.refresh();
+                  return result.message;
+                })
+              }
+            >
+              Issue Comp Ticket
+            </Button>
+            <ul className="mt-4 space-y-3">
+              {campaign.participants.filter((p) => p.complimentary).length ===
+              0 ? (
+                <li className="text-sm text-slate-500">
+                  No comp tickets yet.
+                </li>
+              ) : (
+                campaign.participants
+                  .filter((p) => p.complimentary)
+                  .map((p) => (
+                    <li
+                      key={p.id}
+                      className="flex flex-wrap items-start justify-between gap-2 border-t pt-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-medium text-hh-dark">{p.fullName}</p>
+                        <p className="text-xs text-slate-500">
+                          {p.email || "No email"}
+                          {p.claimed ? " · Ticket ready" : " · Revoked"}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {p.claimed && p.email ? (
+                          <button
+                            type="button"
+                            className="text-hh-primary underline"
+                            disabled={pending}
+                            onClick={() =>
+                              run(async () =>
+                                resendEventCompTicket({
+                                  campaignId: campaign.id,
+                                  participantId: p.id,
+                                })
+                              )
+                            }
+                          >
+                            Resend email
+                          </button>
+                        ) : null}
+                        {p.claimed ? (
+                          <button
+                            type="button"
+                            className="text-red-700 underline"
+                            disabled={pending}
+                            onClick={() =>
+                              run(async () =>
+                                revokeEventCompTicket({
+                                  campaignId: campaign.id,
+                                  participantId: p.id,
+                                })
+                              )
+                            }
+                          >
+                            Revoke
+                          </button>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))
+              )}
+            </ul>
+          </section>
+        ) : null}
+
         <section className="rounded-xl border bg-white p-5">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
@@ -521,7 +670,15 @@ export default function CampaignDetailClient({
                         )}
                       </td>
                       <td className="px-2 py-3 tabular-nums">
-                        ${p.paid.toFixed(2)}
+                        {p.complimentary
+                          ? p.claimed
+                            ? "Comp"
+                            : "Revoked"
+                          : freeEvent
+                            ? p.claimed
+                              ? "Claimed"
+                              : "Not claimed"
+                            : `$${p.paid.toFixed(2)}`}
                       </td>
                       <td className="px-2 py-3">
                         {p.billToken ? (
@@ -757,22 +914,45 @@ export default function CampaignDetailClient({
                   onChange={(e) => setEditDesc(e.target.value)}
                 />
               </div>
+              {campaign.kind === "event" ? (
+                <ToggleSwitch
+                  id="free-event-edit"
+                  checked={editFreeEvent}
+                  onCheckedChange={setEditFreeEvent}
+                  label="Free Event"
+                  description={
+                    editFreeEvent
+                      ? "On — new guests get an admit code when they join. No ticket payment."
+                      : "Off — new guests pay the ticket price before they receive an admit code."
+                  }
+                />
+              ) : null}
               <div>
-                <Label>Amount due per participant ($)</Label>
-                <div className="relative mt-1">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
-                    $
-                  </span>
-                  <Input
-                    className="pl-7"
-                    inputMode="decimal"
-                    value={editAmountDue}
-                    onChange={(e) =>
-                      setEditAmountDue(e.target.value.replace(/[^0-9.]/g, ""))
-                    }
-                    placeholder="75.00"
-                  />
-                </div>
+                <Label>
+                  {campaign.kind === "event"
+                    ? "Ticket price per person ($)"
+                    : "Amount due per participant ($)"}
+                </Label>
+                {campaign.kind === "event" && editFreeEvent ? (
+                  <p className="mt-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-hh-dark">
+                    Free — $0.00
+                  </p>
+                ) : (
+                  <div className="relative mt-1">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                      $
+                    </span>
+                    <Input
+                      className="pl-7"
+                      inputMode="decimal"
+                      value={editAmountDue}
+                      onChange={(e) =>
+                        setEditAmountDue(e.target.value.replace(/[^0-9.]/g, ""))
+                      }
+                      placeholder="75.00"
+                    />
+                  </div>
+                )}
                 <p className="mt-1 text-xs text-slate-500">
                   Applies to new participant join links. Existing personal links
                   keep the amount they were created with.
@@ -798,6 +978,7 @@ export default function CampaignDetailClient({
                   />
                 </div>
               </div>
+              {!(campaign.kind === "event" && editFreeEvent) ? (
               <ToggleSwitch
                 id="epf-edit-campaign"
                 checked={editPayerCoversEpf}
@@ -809,15 +990,24 @@ export default function CampaignDetailClient({
                     : "Off — processing is taken from the amount due."
                 }
               />
+              ) : null}
               <Button
                 variant="secondary"
                 disabled={pending}
                 onClick={() =>
                   run(async () => {
-                    const amountDue = Number(editAmountDue);
-                    if (!Number.isFinite(amountDue) || amountDue <= 0) {
+                    const amountDue =
+                      campaign.kind === "event" && editFreeEvent
+                        ? 0
+                        : Number(editAmountDue);
+                    if (
+                      !(campaign.kind === "event" && editFreeEvent) &&
+                      (!Number.isFinite(amountDue) || amountDue <= 0)
+                    ) {
                       throw new Error(
-                        "Enter the amount due per participant."
+                        campaign.kind === "event"
+                          ? "Enter a ticket price, or turn on Free Event."
+                          : "Enter the amount due per participant."
                       );
                     }
                     await updatePaymentCampaign({
@@ -827,6 +1017,7 @@ export default function CampaignDetailClient({
                       activityName: editActivityName || null,
                       description: editDesc,
                       amountDue,
+                      freeEvent: campaign.kind === "event" && editFreeEvent,
                       startDate: editStartDate || null,
                       endDate: editEndDate || null,
                       payerCoversEpf: editPayerCoversEpf,

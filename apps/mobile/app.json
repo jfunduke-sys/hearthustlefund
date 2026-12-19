@@ -16,7 +16,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.heartandhustle.app",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSFaceIDUsageDescription": "Heart & Hustle uses Face ID to unlock the app so you can open My Events and show your admit code without typing a password."
       }
     },
     "android": {
@@ -38,6 +39,13 @@
         "expo-contacts",
         {
           "contactsPermission": "Heart & Hustle lets you pick people from your Contacts to send them a private fundraising text with your donation link—for example, choosing a saved parent or neighbor so Messages opens with their number and a draft you send yourself. Only contacts you explicitly select are used for your campaign."
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Heart & Hustle uses Face ID to unlock the app so you can open My Events and show your admit code without typing a password."
         }
       ]
     ],

@@ -16,6 +16,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getApiBase, supabase } from "../lib/supabase";
 import { assertPostSignInAccess } from "../lib/participant-campaign-access";
+import { maybeOfferBiometricUnlock } from "../lib/biometric-unlock";
 import {
   lookupPaymentCampaign,
   type PaymentCampaignLookup,
@@ -137,6 +138,9 @@ export default function AthleteEntry({
   const [code, setCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [signInMode, setSignInMode] = useState<"password" | "code">("password");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [signError, setSignError] = useState<string | null>(null);
@@ -279,6 +283,7 @@ export default function AthleteEntry({
       if (!access.ok) {
         throw new Error(access.error || "Sign in not allowed.");
       }
+      await maybeOfferBiometricUnlock();
       router.replace(access.href);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Sign in failed";
@@ -302,6 +307,68 @@ export default function AthleteEntry({
   function openForgotPassword() {
     const base = getApiBase().replace(/\/$/, "");
     void Linking.openURL(`${base}/forgot-password`);
+  }
+
+  async function finishSignedIn(userId: string) {
+    const access = await assertPostSignInAccess(userId);
+    if (!access.ok) {
+      throw new Error(access.error || "Sign in not allowed.");
+    }
+    await maybeOfferBiometricUnlock();
+    router.replace(access.href);
+  }
+
+  async function onSendEmailCode() {
+    setSignError(null);
+    const trimmed = email.trim().toLowerCase();
+    if (!trimmed) {
+      setSignError("Enter the email for your account.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const { error: e } = await supabase.auth.signInWithOtp({
+        email: trimmed,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: `${getApiBase().replace(/\/$/, "")}/auth/app-signin`,
+        },
+      });
+      if (e) throw e;
+      setOtpSent(true);
+    } catch (e: unknown) {
+      setSignError(e instanceof Error ? e.message : "Could not send the email code.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function onVerifyEmailCode() {
+    setSignError(null);
+    const trimmed = email.trim().toLowerCase();
+    const token = otpCode.trim();
+    if (!trimmed || token.length < 6) {
+      setSignError("Enter the 6-digit code from your email.");
+      return;
+    }
+    setLoading(true);
+    try {
+      await supabase.auth.signOut({ scope: "local" });
+      const { data, error: e } = await supabase.auth.verifyOtp({
+        email: trimmed,
+        token,
+        type: "email",
+      });
+      if (e) throw e;
+      if (!data.session) {
+        throw new Error("Session did not start. Try again.");
+      }
+      await finishSignedIn(data.session.user.id);
+    } catch (e: unknown) {
+      setSignError(e instanceof Error ? e.message : "That code did not work.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   function onChangeCode(t: string) {
@@ -412,10 +479,14 @@ export default function AthleteEntry({
                   </Text>
                 ) : null}
                 <Text style={styles.amountDue}>
-                  Amount due: ${paymentCampaign.amountDue.toFixed(2)}
+                  {paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
+                    ? "Free event"
+                    : `Amount due: $${paymentCampaign.amountDue.toFixed(2)}`}
                 </Text>
                 <Text style={styles.createHint}>
-                  Create your account to get your personal pay link and QR.
+                  {paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
+                    ? "Create your account to get your free ticket and admit code."
+                    : "Create your account to get your personal pay link and QR."}
                 </Text>
                 <Pressable
                   style={styles.btnPrimary}
@@ -494,9 +565,49 @@ export default function AthleteEntry({
         ) : (
           <View style={styles.panel}>
             <Text style={styles.hint}>
-              Welcome back. Sign in with the email and password you created when
-              you joined a fundraising or payment campaign.
+              Welcome back. Sign in with a password, or get a code and magic
+              link by email.
             </Text>
+            <View style={styles.segment}>
+              <Pressable
+                style={[
+                  styles.segBtn,
+                  signInMode === "password" && styles.segBtnActive,
+                ]}
+                onPress={() => {
+                  setSignInMode("password");
+                  setSignError(null);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.segText,
+                    signInMode === "password" && styles.segTextActive,
+                  ]}
+                >
+                  Password
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.segBtn,
+                  signInMode === "code" && styles.segBtnActive,
+                ]}
+                onPress={() => {
+                  setSignInMode("code");
+                  setSignError(null);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.segText,
+                    signInMode === "code" && styles.segTextActive,
+                  ]}
+                >
+                  Email code
+                </Text>
+              </Pressable>
+            </View>
             <Text style={styles.label}>Email</Text>
             <TextInput
               ref={signInEmailRef}
@@ -509,46 +620,105 @@ export default function AthleteEntry({
               textContentType="username"
               returnKeyType="next"
               blurOnSubmit={false}
-              onSubmitEditing={() => signInPasswordRef.current?.focus()}
+              onSubmitEditing={() =>
+                signInMode === "password"
+                  ? signInPasswordRef.current?.focus()
+                  : void onSendEmailCode()
+              }
             />
-            <Text style={styles.label}>Password</Text>
-            <TextInput
-              ref={signInPasswordRef}
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoComplete="password"
-              textContentType="password"
-              returnKeyType="go"
-              onSubmitEditing={() => void onSignIn()}
-              onFocus={() => {
-                requestAnimationFrame(() => {
-                  setTimeout(() => {
-                    scrollRef.current?.scrollToEnd({ animated: true });
-                  }, 120);
-                });
-              }}
-            />
-            {signError ? <Text style={styles.err}>{signError}</Text> : null}
-            <Pressable
-              onPress={openForgotPassword}
-              hitSlop={10}
-              style={styles.forgotWrap}
-            >
-              <Text style={styles.forgotText}>Forgot Password?</Text>
-            </Pressable>
-            <Pressable
-              style={styles.btnDark}
-              onPress={() => void onSignIn()}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.btnText}>Sign In</Text>
-              )}
-            </Pressable>
+            {signInMode === "password" ? (
+              <>
+                <Text style={styles.label}>Password</Text>
+                <TextInput
+                  ref={signInPasswordRef}
+                  style={styles.input}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  autoComplete="password"
+                  textContentType="password"
+                  returnKeyType="go"
+                  onSubmitEditing={() => void onSignIn()}
+                  onFocus={() => {
+                    requestAnimationFrame(() => {
+                      setTimeout(() => {
+                        scrollRef.current?.scrollToEnd({ animated: true });
+                      }, 120);
+                    });
+                  }}
+                />
+                {signError ? <Text style={styles.err}>{signError}</Text> : null}
+                <Pressable
+                  onPress={openForgotPassword}
+                  hitSlop={10}
+                  style={styles.forgotWrap}
+                >
+                  <Text style={styles.forgotText}>Forgot Password?</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.btnDark}
+                  onPress={() => void onSignIn()}
+                  disabled={loading}
+                >
+                  {loading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.btnText}>Sign In</Text>
+                  )}
+                </Pressable>
+              </>
+            ) : (
+              <>
+                {otpSent ? (
+                  <>
+                    <Text style={styles.label}>Email code</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={otpCode}
+                      onChangeText={setOtpCode}
+                      keyboardType="number-pad"
+                      autoComplete="one-time-code"
+                      textContentType="oneTimeCode"
+                      placeholder="6-digit code"
+                    />
+                    <Text style={styles.hint}>
+                      Check your email for the code or the magic link. The link
+                      opens this app.
+                    </Text>
+                  </>
+                ) : (
+                  <Text style={styles.hint}>
+                    We will email a 6-digit code and a magic link. No password
+                    needed.
+                  </Text>
+                )}
+                {signError ? <Text style={styles.err}>{signError}</Text> : null}
+                <Pressable
+                  style={styles.btnDark}
+                  onPress={() =>
+                    void (otpSent ? onVerifyEmailCode() : onSendEmailCode())
+                  }
+                  disabled={loading}
+                >
+                  {loading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.btnText}>
+                      {otpSent ? "Verify code" : "Email me a code"}
+                    </Text>
+                  )}
+                </Pressable>
+                {otpSent ? (
+                  <Pressable
+                    style={styles.linkBtn}
+                    onPress={() => void onSendEmailCode()}
+                    disabled={loading}
+                  >
+                    <Text style={styles.linkBtnText}>Send a new code</Text>
+                  </Pressable>
+                ) : null}
+              </>
+            )}
           </View>
         )}
       </ScrollView>

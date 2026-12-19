@@ -35,6 +35,7 @@ export default function JoinPaymentCampaignForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const closed = Boolean(initialError) || !campaignTitle || amountDue == null;
+  const freeEvent = kind === "event" && amountDue === 0;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -80,7 +81,9 @@ export default function JoinPaymentCampaignForm({
         ) : null}
         {amountDue != null && !closed ? (
           <p className="text-lg font-semibold tabular-nums text-hh-dark">
-            {kind === "event" ? "Ticket price" : "Amount due"}: ${amountDue.toFixed(2)}
+            {freeEvent
+              ? "Free event"
+              : `${kind === "event" ? "Ticket price" : "Amount due"}: $${amountDue.toFixed(2)}`}
           </p>
         ) : null}
         <p className="text-xs text-slate-500">Powered by {BRAND.name}</p>
@@ -95,9 +98,11 @@ export default function JoinPaymentCampaignForm({
             className="space-y-4 rounded-xl border bg-white p-5"
           >
             <p className="text-sm text-slate-600">
-              {kind === "event"
-                ? "Enter the guest name to get a personal ticket pay link. After payment, that guest receives a one-time admit code for the door."
-                : "Enter the participant name to get a personal pay link and QR code for the preset amount. Send that link to a parent or payer — payment is credited to this participant on the campaign."}
+              {freeEvent
+                ? "Enter the guest name to get a free ticket and a one-time admit code for the door."
+                : kind === "event"
+                  ? "Enter the guest name to get a personal ticket pay link. After payment, that guest receives a one-time admit code for the door."
+                  : "Enter the participant name to get a personal pay link and QR code for the preset amount. Send that link to a parent or payer — payment is credited to this participant on the campaign."}
             </p>
             <div>
               <Label htmlFor="studentName">Participant name</Label>
@@ -111,9 +116,9 @@ export default function JoinPaymentCampaignForm({
               />
             </div>
             <div>
-              <Label>Amount due</Label>
+              <Label>{freeEvent ? "Ticket" : "Amount due"}</Label>
               <p className="mt-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold tabular-nums text-hh-dark">
-                ${amountDue!.toFixed(2)}
+                {freeEvent ? "Free" : `$${amountDue!.toFixed(2)}`}
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 Set by the organizer for every participant on this campaign.
@@ -151,9 +156,11 @@ export default function JoinPaymentCampaignForm({
             >
               {loading
                 ? "Creating pay link…"
-                : kind === "event"
-                  ? "Get Ticket Pay Link"
-                  : "Get My Link & QR"}
+                : freeEvent
+                  ? "Get Free Ticket"
+                  : kind === "event"
+                    ? "Get Ticket Pay Link"
+                    : "Get My Link & QR"}
             </Button>
           </form>
         )}

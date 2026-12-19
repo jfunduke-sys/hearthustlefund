@@ -1,0 +1,353 @@
+import { useCallback, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  ActivityIndicator,
+  Clipboard,
+  Share,
+  Platform,
+  Image,
+  Linking,
+} from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  fetchPaymentMemberships,
+  isEventMembership,
+  type PaymentMembership,
+} from "../../lib/payment-campaign";
+import { supabase } from "../../lib/supabase";
+
+export default function EventsTab() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [events, setEvents] = useState<PaymentMembership[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        router.replace("/");
+        return;
+      }
+      const rows = await fetchPaymentMemberships(session.access_token);
+      setEvents(rows.filter(isEventMembership));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not load events.");
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setLoading(true);
+      void load();
+    }, [load])
+  );
+
+  async function onRefresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
+  async function copyTicket(m: PaymentMembership) {
+    const value = m.admitCode || m.admitUrl;
+    if (!value) return;
+    Clipboard.setString(value);
+    setCopiedId(m.participantId);
+    setTimeout(() => setCopiedId(null), 2000);
+  }
+
+  async function shareTicket(m: PaymentMembership) {
+    if (!m.admitUrl) return;
+    const message = `Admit code for ${m.fullName} — ${m.campaignTitle}: ${m.admitCode ?? ""} ${m.admitUrl}`;
+    try {
+      await Share.share({
+        title: m.campaignTitle,
+        message,
+        url: Platform.OS === "ios" ? m.admitUrl : undefined,
+      });
+    } catch {
+      /* dismissed */
+    }
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color="#C0392B" />
+      </View>
+    );
+  }
+
+  if (!events.length) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.muted}>No event tickets yet.</Text>
+        {error ? <Text style={styles.err}>{error}</Text> : null}
+        <Pressable style={styles.btn} onPress={() => router.replace("/")}>
+          <Text style={styles.btnText}>Enter Join Code</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      contentContainerStyle={[
+        styles.container,
+        { paddingBottom: 56 + insets.bottom },
+      ]}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />
+      }
+    >
+      <Text style={styles.heading}>My Events</Text>
+      <Text style={styles.lede}>
+        Show the admit code at the door. Each code works once.
+      </Text>
+      {error ? <Text style={styles.err}>{error}</Text> : null}
+
+      {events.map((m) => (
+        <View key={m.participantId} style={styles.card}>
+          <View style={styles.cardTop}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>{m.campaignTitle}</Text>
+              <Text style={styles.cardSub}>
+                {m.organizationName}
+                {m.programName ? ` · ${m.programName}` : ""}
+              </Text>
+              <Text style={styles.cardName}>{m.fullName}</Text>
+            </View>
+            <View
+              style={[
+                styles.badge,
+                m.paid ? styles.badgePaid : styles.badgeOpen,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.badgeText,
+                  m.paid ? styles.badgeTextPaid : styles.badgeTextOpen,
+                ]}
+              >
+                {m.ticketStatus === "checked_in"
+                  ? "Used"
+                  : m.ticketStatus === "void"
+                    ? "Void"
+                    : m.paid
+                      ? m.complimentary || m.amountDue === 0
+                        ? "Ready"
+                        : "Paid"
+                      : "Unpaid"}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.amount}>
+            {m.complimentary
+              ? "Comp ticket"
+              : m.amountDue === 0
+                ? "Free"
+                : `$${m.amountDue.toFixed(2)}`}
+          </Text>
+
+          {m.paid && m.admitQrUrl ? (
+            <>
+              <Text style={styles.admitLabel}>Admit code · scan once</Text>
+              <Image
+                source={{ uri: m.admitQrUrl }}
+                style={styles.qr}
+                accessibilityLabel="Event admit QR code"
+              />
+              {m.admitCode ? (
+                <Text style={styles.admitCode}>{m.admitCode}</Text>
+              ) : null}
+              {m.ticketStatus === "checked_in" ? (
+                <Text style={styles.usedNote}>This ticket has already been used.</Text>
+              ) : m.ticketStatus === "void" ? (
+                <Text style={styles.usedNote}>This ticket is no longer valid.</Text>
+              ) : (
+                <Text style={styles.readyNote}>Ready to scan at the door.</Text>
+              )}
+            </>
+          ) : (
+            <Text style={styles.unpaidNote}>
+              Pay for this ticket to receive the admit code.
+            </Text>
+          )}
+
+          {m.paid && m.admitUrl ? (
+            <View style={styles.actions}>
+              <Pressable style={styles.btnDark} onPress={() => void copyTicket(m)}>
+                <Text style={styles.btnText}>
+                  {copiedId === m.participantId ? "Copied" : "Copy Code"}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={styles.btnOutline}
+                onPress={() => void shareTicket(m)}
+              >
+                <Text style={styles.btnOutlineText}>Share</Text>
+              </Pressable>
+            </View>
+          ) : m.payUrl ? (
+            <Pressable
+              style={styles.btnPrimary}
+              onPress={() => void Linking.openURL(m.payUrl!)}
+            >
+              <Text style={styles.btnText}>Open Pay Page</Text>
+            </Pressable>
+          ) : null}
+
+          {m.paid && m.admitUrl ? (
+            <Pressable
+              style={styles.btnPrimary}
+              onPress={() => void Linking.openURL(m.admitUrl!)}
+            >
+              <Text style={styles.btnText}>Show Ticket</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ))}
+
+      <Pressable style={styles.linkBtn} onPress={() => router.push("/")}>
+        <Text style={styles.linkBtnText}>Join another event</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    backgroundColor: "#f8fafc",
+  },
+  container: { padding: 20, backgroundColor: "#f8fafc" },
+  heading: { fontSize: 24, fontWeight: "800", color: "#1A1A2E" },
+  lede: { marginTop: 8, fontSize: 14, color: "#64748b", lineHeight: 20 },
+  muted: { color: "#64748b", marginBottom: 12, textAlign: "center" },
+  err: { color: "#b91c1c", marginTop: 8, marginBottom: 8 },
+  card: {
+    marginTop: 16,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  cardTop: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
+  cardTitle: { fontSize: 17, fontWeight: "700", color: "#1A1A2E" },
+  cardSub: { marginTop: 4, fontSize: 13, color: "#64748b" },
+  cardName: { marginTop: 6, fontSize: 14, fontWeight: "600", color: "#334155" },
+  badge: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  badgePaid: { backgroundColor: "#dcfce7" },
+  badgeOpen: { backgroundColor: "#fee2e2" },
+  badgeText: { fontSize: 12, fontWeight: "700" },
+  badgeTextPaid: { color: "#166534" },
+  badgeTextOpen: { color: "#991b1b" },
+  amount: {
+    marginTop: 12,
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#1A1A2E",
+  },
+  admitLabel: {
+    marginTop: 14,
+    textAlign: "center",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    color: "#166534",
+  },
+  admitCode: {
+    marginTop: 8,
+    textAlign: "center",
+    fontSize: 22,
+    fontWeight: "800",
+    letterSpacing: 1.5,
+    color: "#1A1A2E",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+  },
+  readyNote: {
+    marginTop: 6,
+    textAlign: "center",
+    fontSize: 13,
+    color: "#166534",
+    fontWeight: "600",
+  },
+  usedNote: {
+    marginTop: 6,
+    textAlign: "center",
+    fontSize: 13,
+    color: "#92400e",
+    fontWeight: "600",
+  },
+  unpaidNote: {
+    marginTop: 12,
+    fontSize: 14,
+    color: "#64748b",
+  },
+  qr: {
+    marginTop: 14,
+    width: 180,
+    height: 180,
+    alignSelf: "center",
+    backgroundColor: "#fff",
+  },
+  actions: { marginTop: 14, flexDirection: "row", gap: 10 },
+  btn: {
+    marginTop: 12,
+    backgroundColor: "#1A1A2E",
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+  },
+  btnDark: {
+    flex: 1,
+    backgroundColor: "#1A1A2E",
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  btnOutline: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#1A1A2E",
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  btnPrimary: {
+    marginTop: 10,
+    backgroundColor: "#C0392B",
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  btnText: { color: "#fff", fontWeight: "700", fontSize: 14 },
+  btnOutlineText: { color: "#1A1A2E", fontWeight: "700", fontSize: 14 },
+  linkBtn: { marginTop: 20, alignItems: "center", padding: 12 },
+  linkBtnText: { color: "#C0392B", fontWeight: "600", fontSize: 14 },
+});

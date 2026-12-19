@@ -6,7 +6,8 @@ import { supabase } from "./supabase";
 export type PostAuthHref =
   | "/(coach)/dashboard"
   | "/(tabs)/dashboard"
-  | "/(tabs)/payments";
+  | "/(tabs)/payments"
+  | "/(tabs)/events";
 
 export async function getPostAuthHrefForCurrentUser(): Promise<PostAuthHref> {
   const user = await getSessionUser();
@@ -19,6 +20,9 @@ export async function getPostAuthHrefForCurrentUser(): Promise<PostAuthHref> {
     await supabase.auth.signOut({ scope: "local" });
     return "/(tabs)/dashboard";
   }
-  if (access.mode === "payments") return "/(tabs)/payments";
+  if (access.hasEvents && !access.hasFundraising && !access.hasPayments) {
+    return "/(tabs)/events";
+  }
+  if (access.hasPayments && !access.hasFundraising) return "/(tabs)/payments";
   return "/(tabs)/dashboard";
 }
