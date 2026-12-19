@@ -69,3 +69,5 @@ create policy "Coach can read own fundraiser_payouts"
         and f.coach_id = auth.uid()
     )
   );
+
+grant select, insert, update, delete on table public.fundraiser_payouts to authenticated, service_role;

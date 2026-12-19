@@ -24,7 +24,7 @@ create table if not exists public.school_requests (
   estimated_goal numeric(12, 2),
   fundraiser_start_date date,
   fundraiser_end_date date,
-  // Intake: virtual_setup | self_run (legacy: hh_rep_in_person)
+  -- Intake: virtual_setup | self_run (legacy: hh_rep_in_person)
   kickoff_setup_preference text,
   paperwork_sent boolean default false,
   paperwork_returned boolean default false,
@@ -259,11 +259,9 @@ alter table public.athletes enable row level security;
 alter table public.donations enable row level security;
 alter table public.athlete_contacts enable row level security;
 
--- school_requests: public intake insert only
-create policy "Anyone can submit school request"
-  on public.school_requests for insert
-  to anon, authenticated
-  with check (true);
+-- school_requests: service-role only. Public intake is inserted by server actions.
+revoke all on table public.school_requests from anon, authenticated;
+grant select, insert, update, delete on table public.school_requests to service_role;
 
 -- fundraiser_codes: coach can read rows assigned to their email
 create policy "Coach can read assigned codes"
@@ -444,6 +442,10 @@ revoke all on function public.fundraiser_donation_totals_by_athlete(uuid) from p
 grant execute on function public.fundraiser_donation_totals_by_athlete(uuid) to authenticated;
 grant execute on function public.fundraiser_donation_totals_by_athlete(uuid) to service_role;
 
+revoke all on function public.athlete_contacts_set_normalized() from public, anon, authenticated;
+revoke all on function public.enforce_contact_texted_in_campaign_window() from public, anon, authenticated;
+revoke all on function public.enforce_donation_in_campaign_window() from public, anon, authenticated;
+
 create policy "Athlete can read fundraiser they belong to"
   on public.fundraisers for select
   to authenticated
@@ -540,25 +542,42 @@ insert into storage.buckets (id, name, public)
 values ('logos', 'logos', true)
 on conflict (id) do nothing;
 
-create policy "Public read logos"
+-- Public bucket URLs still work without a SELECT policy. Listing stays private.
+create policy "Authenticated read own logos"
   on storage.objects for select
-  to public
-  using (bucket_id = 'logos');
+  to authenticated
+  using (
+    bucket_id = 'logos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
 
 create policy "Authenticated upload logos"
   on storage.objects for insert
   to authenticated
-  with check (bucket_id = 'logos');
+  with check (
+    bucket_id = 'logos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
 
 create policy "Authenticated update own logos"
   on storage.objects for update
   to authenticated
-  using (bucket_id = 'logos');
+  using (
+    bucket_id = 'logos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  )
+  with check (
+    bucket_id = 'logos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
 
 create policy "Authenticated delete own logos"
   on storage.objects for delete
   to authenticated
-  using (bucket_id = 'logos');
+  using (
+    bucket_id = 'logos'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
 
 -- Campaign teams/groups (intake + live flag). Full DDL, RLS, and RPCs:
 -- run migrations/add_campaign_groups.sql after the base schema.
@@ -594,6 +613,8 @@ create table if not exists public.organization_agreements (
   created_at timestamptz default now()
 );
 alter table public.organization_agreements enable row level security;
+revoke all on table public.organization_agreements from anon, authenticated;
+grant select, insert, update, delete on table public.organization_agreements to service_role;
 alter table public.organization_agreements
   add column if not exists school_name text,
   add column if not exists sport_club_activity text,
@@ -607,3 +628,10 @@ alter table public.school_requests
   add column if not exists signer_name text,
   add column if not exists signer_title text,
   add column if not exists estimated_goal numeric(12, 2);
+
+-- Explicit Data API grants. After 2026-10-30, new public tables are not exposed automatically.
+grant select, insert, update, delete on table public.fundraiser_codes to authenticated, service_role;
+grant select, insert, update, delete on table public.fundraisers to authenticated, service_role;
+grant select, insert, update, delete on table public.athletes to authenticated, service_role;
+grant select, insert, update, delete on table public.donations to authenticated, service_role;
+grant select, insert, update, delete on table public.athlete_contacts to authenticated, service_role;

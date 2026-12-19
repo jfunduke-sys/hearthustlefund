@@ -105,3 +105,7 @@ create policy "Head Organizer can read program_payments"
       where b.id = program_payments.bill_id and b.coach_id = auth.uid()
     )
   );
+
+grant select, insert, update, delete on table public.program_bills to authenticated, service_role;
+grant select, insert, update, delete on table public.program_bill_lines to authenticated, service_role;
+grant select, insert, update, delete on table public.program_payments to authenticated, service_role;

@@ -56,3 +56,5 @@ create policy "Members can read payment_campaign_participants"
         and m.user_id = auth.uid()
     )
   );
+
+grant select, insert, update, delete on table public.payment_campaign_participants to authenticated, service_role;

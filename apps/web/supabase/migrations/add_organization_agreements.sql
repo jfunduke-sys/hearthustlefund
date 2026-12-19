@@ -36,6 +36,8 @@ comment on table public.organization_agreements is
 
 -- Service-role only (server actions + admin reads). No anon/authenticated policies.
 alter table public.organization_agreements enable row level security;
+revoke all on table public.organization_agreements from anon, authenticated;
+grant select, insert, update, delete on table public.organization_agreements to service_role;
 
 -- Idempotent column adds if an earlier draft of this migration already ran.
 alter table public.organization_agreements

@@ -194,6 +194,10 @@ create policy "Group manager can read own manager row"
   to authenticated
   using (user_id = auth.uid());
 
+grant select, insert, update, delete on table public.fundraiser_groups to authenticated, service_role;
+grant select, insert, update, delete on table public.fundraiser_group_members to authenticated, service_role;
+grant select, insert, update, delete on table public.fundraiser_group_managers to authenticated, service_role;
+
 -- ---------------------------------------------------------------------------
 -- Helpers (SECURITY DEFINER): scope checks without RLS recursion
 -- ---------------------------------------------------------------------------

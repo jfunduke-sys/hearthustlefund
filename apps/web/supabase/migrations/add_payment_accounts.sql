@@ -165,7 +165,13 @@ create policy "Members can read payment_account_invites"
     )
   );
 
-create policy "Public can insert payment_requests"
-  on public.payment_requests for insert
-  to anon, authenticated
-  with check (true);
+-- payment_requests: service-role only. Public intake is inserted by server actions.
+revoke all on table public.payment_requests from anon, authenticated;
+grant select, insert, update, delete on table public.payment_requests to service_role;
+revoke all on table public.payment_agreements from anon, authenticated;
+grant select, insert, update, delete on table public.payment_agreements to service_role;
+revoke all on table public.payment_account_codes from anon, authenticated;
+grant select, insert, update, delete on table public.payment_account_codes to service_role;
+grant select, insert, update, delete on table public.payment_accounts to authenticated, service_role;
+grant select, insert, update, delete on table public.payment_account_members to authenticated, service_role;
+grant select, insert, update, delete on table public.payment_account_invites to authenticated, service_role;
