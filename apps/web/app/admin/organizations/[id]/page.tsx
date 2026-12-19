@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { computePaymentCampaignBalance } from "@heart-and-hustle/shared";
+import { collectedAmountsByCampaign } from "@/lib/active-program-payments";
 import type { PaymentCampaignStatus } from "@heart-and-hustle/shared";
 import OrganizationAssistClient from "./organization-assist-client";
 import type {
@@ -60,19 +61,36 @@ export default async function AdminOrganizationAssistPage({
   ]);
 
   const campaignIds = (campaigns ?? []).map((c) => c.id as string);
-  const [{ data: payments }, { data: payouts }] =
-    campaignIds.length > 0
-      ? await Promise.all([
-          admin
-            .from("program_payments")
-            .select("payment_campaign_id, amount")
-            .in("payment_campaign_id", campaignIds),
-          admin
-            .from("payment_campaign_payouts")
-            .select("payment_campaign_id, amount, status")
-            .in("payment_campaign_id", campaignIds),
-        ])
-      : [{ data: [] }, { data: [] }];
+  let payments:
+    | {
+        payment_campaign_id: string | null;
+        amount: number;
+        refunded_at?: string | null;
+      }[]
+    | null = [];
+  let payouts:
+    | { payment_campaign_id: string; amount: number; status: string }[]
+    | null = [];
+  if (campaignIds.length > 0) {
+    const paymentsFull = await admin
+      .from("program_payments")
+      .select("payment_campaign_id, amount, refunded_at")
+      .in("payment_campaign_id", campaignIds);
+    if (!paymentsFull.error) {
+      payments = paymentsFull.data;
+    } else {
+      const basic = await admin
+        .from("program_payments")
+        .select("payment_campaign_id, amount")
+        .in("payment_campaign_id", campaignIds);
+      payments = basic.data;
+    }
+    const payoutRes = await admin
+      .from("payment_campaign_payouts")
+      .select("payment_campaign_id, amount, status")
+      .in("payment_campaign_id", campaignIds);
+    payouts = payoutRes.data;
+  }
 
   const owner = (members ?? []).find((m) => m.role === "owner");
   const accountRow: AdminPaymentAccountRow = {
@@ -90,12 +108,7 @@ export default async function AdminOrganizationAssistPage({
     member_count: members?.length ?? 0,
   };
 
-  const collectedBy: Record<string, number[]> = {};
-  for (const p of payments ?? []) {
-    const campaignId = p.payment_campaign_id as string | null;
-    if (!campaignId) continue;
-    (collectedBy[campaignId] ??= []).push(Number(p.amount));
-  }
+  const collectedBy = collectedAmountsByCampaign(payments ?? []);
   const paidOutBy: Record<string, number[]> = {};
   for (const p of payouts ?? []) {
     if (p.status !== "paid" && p.status !== "pending") continue;

@@ -7,6 +7,14 @@ import { assertSuperAdmin } from "@/app/actions/admin";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import { allocatePaymentCampaignJoinCode } from "@/lib/payment-campaign-join-code";
 import {
+  collectedAmountsExcludingRefunds,
+  paymentLinkStatusLabel,
+  programPaymentStatusLabel,
+} from "@/lib/active-program-payments";
+import { markProgramPaymentRefunded } from "@/lib/mark-program-payment-refunded";
+import { isStripePaymentIntentId } from "@/lib/stripe-donation-fee";
+import {
+  canRefundProgramPayment,
   computePaymentCampaignBalance,
   computePayoutOptions,
   isPayoutMethod,
@@ -508,6 +516,36 @@ export async function adminUpdatePaymentAccount(input: {
   revalidatePath(`/admin/organizations/${input.paymentAccountId}`);
 }
 
+type AdminBillRow = {
+  id: string;
+  title: string;
+  kind: string;
+  status: string;
+  payer_name: string | null;
+  payer_email: string | null;
+  unique_link_token: string;
+  created_at: string;
+  student_name?: string | null;
+  payment_campaign_participant_id?: string | null;
+};
+
+type AdminPaymentRow = {
+  id: string;
+  bill_id: string | null;
+  amount: number;
+  stated_amount?: number | null;
+  total_charged_amount?: number | null;
+  payer_name: string | null;
+  payer_email: string | null;
+  created_at: string;
+  stripe_payment_id: string | null;
+  student_name?: string | null;
+  refunded_at?: string | null;
+  payment_campaign_participant_id?: string | null;
+  checkout_payment_method?: string | null;
+  stripe_refund_id?: string | null;
+};
+
 export async function adminGetCampaignDetail(campaignId: string) {
   await assertSuperAdmin();
   const admin = createAdminClient();
@@ -518,22 +556,48 @@ export async function adminGetCampaignDetail(campaignId: string) {
     .maybeSingle();
   if (!campaign) throw new Error("Campaign not found.");
 
-  const [{ data: bills }, { data: payments }, { data: payouts }, { data: account }] =
+  const billsFull = await admin
+    .from("program_bills")
+    .select(
+      "id, title, kind, status, payer_name, payer_email, unique_link_token, created_at, student_name, payment_campaign_participant_id"
+    )
+    .eq("payment_campaign_id", campaignId)
+    .order("created_at", { ascending: false });
+  const bills: AdminBillRow[] = !billsFull.error
+    ? ((billsFull.data as AdminBillRow[] | null) ?? [])
+    : (((
+        await admin
+          .from("program_bills")
+          .select(
+            "id, title, kind, status, payer_name, payer_email, unique_link_token, created_at"
+          )
+          .eq("payment_campaign_id", campaignId)
+          .order("created_at", { ascending: false })
+      ).data as AdminBillRow[] | null) ?? []);
+
+  const paymentsFull = await admin
+    .from("program_payments")
+    .select(
+      "id, bill_id, amount, stated_amount, total_charged_amount, payer_name, payer_email, created_at, stripe_payment_id, student_name, refunded_at, payment_campaign_participant_id, checkout_payment_method, stripe_refund_id"
+    )
+    .eq("payment_campaign_id", campaignId)
+    .order("created_at", { ascending: false });
+  let payments: AdminPaymentRow[] = [];
+  if (!paymentsFull.error) {
+    payments = (paymentsFull.data as AdminPaymentRow[] | null) ?? [];
+  } else {
+    const basic = await admin
+      .from("program_payments")
+      .select(
+        "id, bill_id, amount, stated_amount, total_charged_amount, payer_name, payer_email, created_at, stripe_payment_id"
+      )
+      .eq("payment_campaign_id", campaignId)
+      .order("created_at", { ascending: false });
+    payments = (basic.data as AdminPaymentRow[] | null) ?? [];
+  }
+
+  const [{ data: payouts }, { data: account }, participantsRes] =
     await Promise.all([
-      admin
-        .from("program_bills")
-        .select(
-          "id, title, kind, status, payer_name, payer_email, unique_link_token, created_at"
-        )
-        .eq("payment_campaign_id", campaignId)
-        .order("created_at", { ascending: false }),
-      admin
-        .from("program_payments")
-        .select(
-          "id, bill_id, amount, stated_amount, total_charged_amount, payer_name, payer_email, created_at, stripe_payment_id"
-        )
-        .eq("payment_campaign_id", campaignId)
-        .order("created_at", { ascending: false }),
       admin
         .from("payment_campaign_payouts")
         .select(
@@ -548,9 +612,25 @@ export async function adminGetCampaignDetail(campaignId: string) {
         )
         .eq("id", campaign.payment_account_id)
         .maybeSingle(),
+      admin
+        .from("payment_campaign_participants")
+        .select("id, full_name, email, program_bill_id")
+        .eq("payment_campaign_id", campaignId),
     ]);
 
-  const billIds = (bills ?? []).map((b) => b.id);
+  const participants = participantsRes.error ? [] : participantsRes.data ?? [];
+  const participantNameById: Record<string, string> = {};
+  const participantNameByBillId: Record<string, string> = {};
+  for (const p of participants) {
+    participantNameById[p.id as string] = String(p.full_name ?? "");
+    if (p.program_bill_id) {
+      participantNameByBillId[p.program_bill_id as string] = String(
+        p.full_name ?? ""
+      );
+    }
+  }
+
+  const billIds = bills.map((b) => b.id);
   const { data: lines } =
     billIds.length > 0
       ? await admin
@@ -564,13 +644,16 @@ export async function adminGetCampaignDetail(campaignId: string) {
       (dueBy[l.bill_id] ?? 0) + Number(l.quantity) * Number(l.unit_amount);
   }
   const paidByBill: Record<string, number> = {};
-  for (const p of payments ?? []) {
-    if (!p.bill_id) continue;
+  for (const p of payments) {
+    if (!p.bill_id || p.refunded_at) continue;
     paidByBill[p.bill_id] = (paidByBill[p.bill_id] ?? 0) + Number(p.amount);
   }
 
+  const refundedTotal = payments
+    .filter((p) => p.refunded_at)
+    .reduce((sum, p) => sum + Number(p.amount), 0);
   const balance = computePaymentCampaignBalance({
-    collectedAmounts: (payments ?? []).map((p) => Number(p.amount)),
+    collectedAmounts: collectedAmountsExcludingRefunds(payments),
     paidOutAmounts: (payouts ?? [])
       .filter((p) => p.status === "paid" || p.status === "pending")
       .map((p) => Number(p.amount)),
@@ -578,16 +661,217 @@ export async function adminGetCampaignDetail(campaignId: string) {
     lastPayoutAt: campaign.last_payout_at,
   });
 
+  const billById = new Map(bills.map((b) => [b.id, b]));
+
   return {
     campaign,
     account,
     balance,
-    bills: (bills ?? []).map((b) => ({
-      ...b,
-      due: dueBy[b.id] ?? 0,
-      paid: paidByBill[b.id] ?? 0,
-    })),
-    payments: payments ?? [],
+    refundedTotal,
+    bills: bills.map((b) => {
+      const participantName =
+        (b.payment_campaign_participant_id
+          ? participantNameById[b.payment_campaign_participant_id]
+          : "") ||
+        participantNameByBillId[b.id] ||
+        b.student_name?.trim() ||
+        "";
+      return {
+        ...b,
+        due: dueBy[b.id] ?? 0,
+        paid: paidByBill[b.id] ?? 0,
+        participantName: participantName || "—",
+        statusLabel: paymentLinkStatusLabel(b.status),
+      };
+    }),
+    payments: payments.map((p) => {
+      const bill = p.bill_id ? billById.get(p.bill_id) : undefined;
+      const participantName =
+        p.student_name?.trim() ||
+        (p.payment_campaign_participant_id
+          ? participantNameById[p.payment_campaign_participant_id]
+          : "") ||
+        bill?.student_name?.trim() ||
+        (bill?.payment_campaign_participant_id
+          ? participantNameById[bill.payment_campaign_participant_id]
+          : "") ||
+        "—";
+      const refundedAt = p.refunded_at ?? null;
+      return {
+        ...p,
+        participantName,
+        payerName: p.payer_name?.trim() || bill?.payer_name?.trim() || "—",
+        statusLabel: programPaymentStatusLabel(refundedAt),
+        canRefund: canRefundProgramPayment({
+          amount: Number(p.amount),
+          netBalance: balance.netBalance,
+          alreadyRefunded: Boolean(refundedAt),
+        }),
+      };
+    }),
     payouts: payouts ?? [],
+  };
+}
+
+export async function adminGetProgramPaymentStripeRecord(paymentId: string) {
+  await assertSuperAdmin();
+  const admin = createAdminClient();
+  const { data: payment } = await admin
+    .from("program_payments")
+    .select(
+      "id, amount, total_charged_amount, stripe_payment_id, refunded_at, stripe_refund_id, payer_email, payer_name"
+    )
+    .eq("id", paymentId)
+    .maybeSingle();
+  if (!payment) throw new Error("Payment not found.");
+
+  const stripePaymentId = String(payment.stripe_payment_id || "");
+  const sk = process.env.STRIPE_SECRET_KEY;
+  if (!sk) {
+    return {
+      configured: false,
+      paymentIntentId: stripePaymentId || null,
+      status: null,
+      amount: Number(payment.total_charged_amount ?? payment.amount),
+      amountReceived: null,
+      currency: "usd",
+      receiptEmail: payment.payer_email ?? null,
+      chargeId: null,
+      refunds: [] as { id: string; amount: number; status: string | null }[],
+      dashboardUrl: stripePaymentId
+        ? `https://dashboard.stripe.com/payments/${encodeURIComponent(stripePaymentId)}`
+        : "https://dashboard.stripe.com",
+      failureMessage: "Stripe is not configured.",
+    };
+  }
+  if (!isStripePaymentIntentId(stripePaymentId)) {
+    throw new Error("This payment has no Stripe PaymentIntent.");
+  }
+
+  const stripe = new Stripe(sk);
+  const pi = await stripe.paymentIntents.retrieve(stripePaymentId, {
+    expand: ["latest_charge"],
+  });
+  const charge =
+    pi.latest_charge && typeof pi.latest_charge !== "string"
+      ? pi.latest_charge
+      : null;
+  const refunds = await stripe.refunds.list({
+    payment_intent: stripePaymentId,
+    limit: 10,
+  });
+
+  return {
+    configured: true,
+    paymentIntentId: pi.id,
+    status: pi.status,
+    amount: pi.amount / 100,
+    amountReceived: pi.amount_received / 100,
+    currency: pi.currency,
+    receiptEmail: pi.receipt_email ?? payment.payer_email ?? null,
+    chargeId: charge?.id ?? (typeof pi.latest_charge === "string" ? pi.latest_charge : null),
+    refunds: refunds.data.map((r) => ({
+      id: r.id,
+      amount: r.amount / 100,
+      status: r.status,
+    })),
+    dashboardUrl: `https://dashboard.stripe.com/payments/${encodeURIComponent(pi.id)}`,
+    failureMessage: pi.last_payment_error?.message ?? null,
+  };
+}
+
+export async function adminRefundProgramPayment(paymentId: string) {
+  const user = await assertSuperAdmin();
+  const admin = createAdminClient();
+  const paymentFull = await admin
+    .from("program_payments")
+    .select(
+      "id, amount, stripe_payment_id, payment_campaign_id, payment_account_id, refunded_at"
+    )
+    .eq("id", paymentId)
+    .maybeSingle();
+  let payment = paymentFull.data as {
+    id: string;
+    amount: number;
+    stripe_payment_id: string;
+    payment_campaign_id: string | null;
+    payment_account_id: string | null;
+    refunded_at?: string | null;
+  } | null;
+  if (paymentFull.error?.message.includes("refunded_at")) {
+    const basic = await admin
+      .from("program_payments")
+      .select(
+        "id, amount, stripe_payment_id, payment_campaign_id, payment_account_id"
+      )
+      .eq("id", paymentId)
+      .maybeSingle();
+    if (basic.error) throw new Error(basic.error.message);
+    payment = basic.data as typeof payment;
+  } else if (paymentFull.error) {
+    throw new Error(paymentFull.error.message);
+  }
+  if (!payment) throw new Error("Payment not found.");
+  if (!payment.payment_campaign_id) {
+    throw new Error("This payment is not attached to a payment campaign.");
+  }
+  if (payment.refunded_at) {
+    throw new Error("This payment was already refunded.");
+  }
+
+  const detail = await adminGetCampaignDetail(payment.payment_campaign_id);
+  if (
+    !canRefundProgramPayment({
+      amount: Number(payment.amount),
+      netBalance: detail.balance.netBalance,
+      alreadyRefunded: false,
+    })
+  ) {
+    throw new Error(
+      "This payment is already included in a payout (or reserved by a pending payout). Refund it outside Heart & Hustle, or contact support."
+    );
+  }
+
+  const sk = process.env.STRIPE_SECRET_KEY;
+  if (!sk) throw new Error("Stripe is not configured.");
+  const stripePaymentId = String(payment.stripe_payment_id || "");
+  if (!isStripePaymentIntentId(stripePaymentId)) {
+    throw new Error("This payment has no refundable Stripe PaymentIntent.");
+  }
+
+  const stripe = new Stripe(sk);
+  let refund: Stripe.Refund;
+  try {
+    refund = await stripe.refunds.create({
+      payment_intent: stripePaymentId,
+      reason: "requested_by_customer",
+      metadata: {
+        hh_product: "program_payment",
+        payment_account_id: payment.payment_account_id ?? "",
+        payment_campaign_id: payment.payment_campaign_id,
+        program_payment_id: payment.id,
+        refunded_by: user.id,
+        initiated_by: "superadmin",
+      },
+    });
+  } catch (e: unknown) {
+    const msg =
+      e instanceof Error ? e.message : "Stripe could not refund this payment.";
+    throw new Error(msg);
+  }
+
+  const marked = await markProgramPaymentRefunded({
+    paymentId: payment.id,
+    stripeRefundId: refund.id,
+    refundedBy: user.id,
+  });
+  if (!marked.ok) throw new Error(marked.error);
+
+  revalidateAdminPayments();
+  revalidatePath(`/admin/payments/${payment.payment_campaign_id}`);
+  revalidatePath(`/org/payments/c/${payment.payment_campaign_id}`);
+  return {
+    refundId: refund.id,
+    amount: Number(payment.amount),
   };
 }

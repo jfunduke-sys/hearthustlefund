@@ -16,6 +16,7 @@ import {
   syncExpiredPaymentCampaigns,
 } from "@/app/actions/payment-campaigns";
 import { getPrimaryLivePaymentMembership } from "@/lib/payment-account-membership";
+import { isActiveProgramPayment } from "@/lib/active-program-payments";
 
 export default async function OrgPaymentsPage({
   searchParams,
@@ -183,13 +184,14 @@ export default async function OrgPaymentsPage({
     amount: number;
     payment_campaign_participant_id?: string | null;
     student_name?: string | null;
+    refunded_at?: string | null;
   };
   let paymentRows: PaymentRow[] = [];
   if (campaignIds.length > 0) {
     const withPart = await admin
       .from("program_payments")
       .select(
-        "payment_campaign_id, amount, payment_campaign_participant_id, student_name"
+        "payment_campaign_id, amount, payment_campaign_participant_id, student_name, refunded_at"
       )
       .in("payment_campaign_id", campaignIds);
     if (!withPart.error) {
@@ -213,6 +215,7 @@ export default async function OrgPaymentsPage({
 
   const collectedBy: Record<string, number[]> = {};
   for (const p of paymentRows) {
+    if (!isActiveProgramPayment(p)) continue;
     const id = p.payment_campaign_id as string;
     if (!id) continue;
     (collectedBy[id] ??= []).push(Number(p.amount));

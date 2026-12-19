@@ -9,6 +9,7 @@ import type {
   SchoolRequest,
 } from "@heart-and-hustle/shared";
 import { computePaymentCampaignBalance } from "@heart-and-hustle/shared";
+import { collectedAmountsByCampaign } from "@/lib/active-program-payments";
 import {
   paymentRequestSourceFromRow,
   type PaymentRequestSource,
@@ -87,6 +88,21 @@ async function loadPaymentRequests(
   return (fallback.data ?? []) as PaymentRequestQueryRow[];
 }
 
+async function loadCampaignPayments(
+  admin: ReturnType<typeof createAdminClient>
+) {
+  const withRefund = await admin
+    .from("program_payments")
+    .select("payment_campaign_id, amount, refunded_at");
+  if (!withRefund.error) {
+    return withRefund.data ?? [];
+  }
+  const fallback = await admin
+    .from("program_payments")
+    .select("payment_campaign_id, amount");
+  return fallback.data ?? [];
+}
+
 export async function loadAdminDashboardData(): Promise<AdminDashboardData> {
   const admin = createAdminClient();
 
@@ -101,7 +117,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardData> {
     { data: paymentAccounts },
     { data: paymentCampaigns },
     { data: paymentMembers },
-    { data: campaignPayments },
+    campaignPayments,
     { data: campaignPayouts },
     { data: fundraiserPayouts },
   ] = await Promise.all([
@@ -127,7 +143,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardData> {
     admin
       .from("payment_account_members")
       .select("payment_account_id, email, role, user_id"),
-    admin.from("program_payments").select("payment_campaign_id, amount"),
+    loadCampaignPayments(admin),
     admin
       .from("payment_campaign_payouts")
       .select("payment_campaign_id, amount, status"),
@@ -183,12 +199,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardData> {
   const accountById = new Map(
     (paymentAccounts ?? []).map((a) => [a.id as string, a])
   );
-  const collectedBy: Record<string, number[]> = {};
-  for (const p of campaignPayments ?? []) {
-    const id = p.payment_campaign_id as string | null;
-    if (!id) continue;
-    (collectedBy[id] ??= []).push(Number(p.amount));
-  }
+  const collectedBy = collectedAmountsByCampaign(campaignPayments);
   const paidOutBy: Record<string, number[]> = {};
   for (const p of campaignPayouts ?? []) {
     if (p.status !== "paid" && p.status !== "pending") continue;

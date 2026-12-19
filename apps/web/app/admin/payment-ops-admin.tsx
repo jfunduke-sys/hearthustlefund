@@ -8,27 +8,16 @@ import {
   type PaymentCampaignStatus,
 } from "@heart-and-hustle/shared";
 import {
-  adminCancelProgramBill,
   adminClosePaymentCampaign,
   adminCreatePaymentCampaign,
-  adminGetCampaignDetail,
-  adminMarkPaymentCampaignCheckPaid,
   adminRefreshPaymentAccountConnect,
   adminReopenPaymentCampaign,
   adminRequestCampaignPayout,
   adminSetPaymentAccountStatus,
-  adminUpdatePaymentCampaign,
 } from "@/app/actions/admin-payment-ops";
 import { PayoutChooser } from "@/components/payout-chooser";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 export type AdminPaymentAccountRow = {
   id: string;
@@ -58,8 +47,6 @@ export type AdminPaymentCampaignRow = {
   netBalance: number;
 };
 
-type DetailState = Awaited<ReturnType<typeof adminGetCampaignDetail>> | null;
-
 export function PaymentOpsAdmin({
   accounts,
   campaigns,
@@ -77,7 +64,6 @@ export function PaymentOpsAdmin({
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [detail, setDetail] = useState<DetailState>(null);
   const [payoutFor, setPayoutFor] = useState<AdminPaymentCampaignRow | null>(
     null
   );
@@ -109,9 +95,6 @@ export function PaymentOpsAdmin({
   );
   const [createTitle, setCreateTitle] = useState("");
   const [createAmountDue, setCreateAmountDue] = useState("");
-  const [editTitle, setEditTitle] = useState("");
-  const [editAmountDue, setEditAmountDue] = useState("");
-  const [editDescription, setEditDescription] = useState("");
 
   function run(fn: () => Promise<string>) {
     setErr(null);
@@ -361,7 +344,7 @@ export function PaymentOpsAdmin({
                 <th className="px-3 py-2">Campaign</th>
                 <th className="px-3 py-2">Organization</th>
                 <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Total</th>
+                <th className="px-3 py-2">Collected</th>
                 <th className="px-3 py-2">Net</th>
                 <th className="px-3 py-2">Last Payout</th>
                 <th className="px-3 py-2" />
@@ -411,26 +394,8 @@ export function PaymentOpsAdmin({
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={pending}
-                          onClick={() =>
-                            run(async () => {
-                              const d = await adminGetCampaignDetail(c.id);
-                              setDetail(d);
-                              setEditTitle(d.campaign.title ?? "");
-                              setEditAmountDue(
-                                d.campaign.amount_due != null
-                                  ? String(d.campaign.amount_due)
-                                  : ""
-                              );
-                              setEditDescription(d.campaign.description ?? "");
-                              return "Campaign detail loaded.";
-                            })
-                          }
-                        >
-                          Manage
+                        <Button size="sm" variant="outline" asChild>
+                          <Link href={`/admin/payments/${c.id}`}>Open</Link>
                         </Button>
                         {c.status === "open" ? (
                           <Button
@@ -480,209 +445,6 @@ export function PaymentOpsAdmin({
         </div>
       </section>
       ) : null}
-
-      <Dialog
-        open={!!detail}
-        onOpenChange={() => {
-          setDetail(null);
-          setEditTitle("");
-          setEditAmountDue("");
-          setEditDescription("");
-        }}
-      >
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {detail?.campaign.title ?? "Campaign"}
-            </DialogTitle>
-            <DialogDescription>
-              {detail?.account?.organization_name} ·{" "}
-              {detail?.account?.program_name} · Campaign total $
-              {detail?.balance.campaignTotal.toFixed(2)} · Net $
-              {detail?.balance.netBalance.toFixed(2)}
-            </DialogDescription>
-          </DialogHeader>
-
-          {detail ? (
-            <div className="space-y-6 text-sm">
-              <section className="rounded-md border p-3">
-                <h5 className="mb-2 font-semibold">Edit campaign</h5>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label>
-                    Campaign name
-                    <input
-                      className="mt-1 w-full rounded-md border px-2 py-2"
-                      value={editTitle}
-                      onChange={(e) => setEditTitle(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Amount due
-                    <input
-                      className="mt-1 w-full rounded-md border px-2 py-2"
-                      value={editAmountDue}
-                      onChange={(e) => setEditAmountDue(e.target.value)}
-                    />
-                  </label>
-                </div>
-                <label className="mt-3 block">
-                  Description
-                  <textarea
-                    className="mt-1 w-full rounded-md border px-2 py-2"
-                    rows={3}
-                    value={editDescription}
-                    onChange={(e) => setEditDescription(e.target.value)}
-                  />
-                </label>
-                <Button
-                  className="mt-3"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() =>
-                    run(async () => {
-                      await adminUpdatePaymentCampaign({
-                        paymentAccountId: detail.campaign.payment_account_id,
-                        campaignId: detail.campaign.id,
-                        title: editTitle,
-                        description: editDescription,
-                        amountDue: Number(editAmountDue),
-                      });
-                      const d = await adminGetCampaignDetail(detail.campaign.id);
-                      setDetail(d);
-                      return "Campaign updated.";
-                    })
-                  }
-                >
-                  Save Changes
-                </Button>
-              </section>
-              <section>
-                <h5 className="mb-2 font-semibold">Bills / pay links</h5>
-                <ul className="divide-y rounded-md border">
-                  {detail.bills.length === 0 ? (
-                    <li className="px-3 py-3 text-slate-500">None</li>
-                  ) : (
-                    detail.bills.map((b) => (
-                      <li
-                        key={b.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-                      >
-                        <div>
-                          <p className="font-medium">{b.title}</p>
-                          <p className="text-xs text-slate-500">
-                            {b.status} · due ${b.due.toFixed(2)} / paid $
-                            {b.paid.toFixed(2)}
-                            {b.payer_name ? ` · ${b.payer_name}` : ""}
-                          </p>
-                        </div>
-                        <div className="flex gap-2">
-                          <a
-                            className="text-hh-primary underline"
-                            href={`/pay/${encodeURIComponent(b.unique_link_token)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Open
-                          </a>
-                          {b.status !== "cancelled" && b.status !== "paid" ? (
-                            <button
-                              type="button"
-                              className="text-red-600 underline"
-                              disabled={pending}
-                              onClick={() =>
-                                run(async () => {
-                                  await adminCancelProgramBill(b.id);
-                                  const d = await adminGetCampaignDetail(
-                                    detail.campaign.id
-                                  );
-                                  setDetail(d);
-                                  return "Bill cancelled.";
-                                })
-                              }
-                            >
-                              Cancel
-                            </button>
-                          ) : null}
-                        </div>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </section>
-
-              <section>
-                <h5 className="mb-2 font-semibold">Payments received</h5>
-                <ul className="divide-y rounded-md border">
-                  {detail.payments.length === 0 ? (
-                    <li className="px-3 py-3 text-slate-500">None</li>
-                  ) : (
-                    detail.payments.map((p) => (
-                      <li key={p.id} className="px-3 py-2">
-                        ${Number(p.amount).toFixed(2)} org · charged $
-                        {Number(p.total_charged_amount ?? p.amount).toFixed(2)}
-                        {p.payer_name ? ` · ${p.payer_name}` : ""}
-                        <span className="block text-xs text-slate-500">
-                          {p.created_at} · {p.stripe_payment_id}
-                        </span>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </section>
-
-              <section>
-                <h5 className="mb-2 font-semibold">Payouts</h5>
-                <ul className="divide-y rounded-md border">
-                  {detail.payouts.length === 0 ? (
-                    <li className="px-3 py-3 text-slate-500">None</li>
-                  ) : (
-                    detail.payouts.map((p) => (
-                      <li key={p.id} className="px-3 py-2">
-                        {(p.method as string) === "check" ? "Check" : "Bank"} ·
-                        gross ${Number(p.amount).toFixed(2)}
-                        {Number(p.fee_amount) > 0
-                          ? ` · fee $${Number(p.fee_amount).toFixed(2)}`
-                          : ""}
-                        {p.net_amount != null
-                          ? ` · net $${Number(p.net_amount).toFixed(2)}`
-                          : ""}{" "}
-                        · {p.status}
-                        {p.stripe_transfer_id
-                          ? ` · ${p.stripe_transfer_id}`
-                          : ""}
-                        {p.failure_message ? (
-                          <span className="block text-xs text-red-600">
-                            {p.failure_message}
-                          </span>
-                        ) : null}
-                        {p.method === "check" && p.status === "pending" ? (
-                          <Button
-                            size="sm"
-                            className="mt-2"
-                            disabled={pending}
-                            onClick={() =>
-                              run(async () => {
-                                await adminMarkPaymentCampaignCheckPaid(p.id);
-                                const d = await adminGetCampaignDetail(
-                                  detail.campaign.id
-                                );
-                                setDetail(d);
-                                return "Check marked paid.";
-                              })
-                            }
-                          >
-                            Mark check mailed
-                          </Button>
-                        ) : null}
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </section>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
 
       <PayoutChooser
         open={payoutFor != null}

@@ -8,6 +8,7 @@ import {
 } from "@heart-and-hustle/shared";
 import OrganizerDashboardClient from "./organizer-dashboard-client";
 import { listLivePaymentMemberships } from "@/lib/payment-account-membership";
+import { collectedAmountsByCampaign } from "@/lib/active-program-payments";
 
 export default async function OrganizerHubPage() {
   const supabase = createClient();
@@ -168,13 +169,28 @@ export default async function OrganizerHubPage() {
   });
 
   const campaignIds = visibleCampaigns.map((c) => c.id);
-  const { data: paymentRows } =
-    campaignIds.length > 0
-      ? await admin
-          .from("program_payments")
-          .select("payment_campaign_id, amount")
-          .in("payment_campaign_id", campaignIds)
-      : { data: [] };
+  let paymentRows:
+    | {
+        payment_campaign_id: string | null;
+        amount: number;
+        refunded_at?: string | null;
+      }[]
+    | null = [];
+  if (campaignIds.length > 0) {
+    const withRefund = await admin
+      .from("program_payments")
+      .select("payment_campaign_id, amount, refunded_at")
+      .in("payment_campaign_id", campaignIds);
+    if (!withRefund.error) {
+      paymentRows = withRefund.data;
+    } else {
+      const basic = await admin
+        .from("program_payments")
+        .select("payment_campaign_id, amount")
+        .in("payment_campaign_id", campaignIds);
+      paymentRows = basic.data;
+    }
+  }
   const { data: payoutRows } =
     campaignIds.length > 0
       ? await admin
@@ -184,12 +200,7 @@ export default async function OrganizerHubPage() {
           .in("status", ["pending", "paid"])
       : { data: [] };
 
-  const collectedBy: Record<string, number[]> = {};
-  for (const p of paymentRows ?? []) {
-    const id = p.payment_campaign_id as string;
-    if (!id) continue;
-    (collectedBy[id] ??= []).push(Number(p.amount));
-  }
+  const collectedBy = collectedAmountsByCampaign(paymentRows ?? []);
   const paidOutBy: Record<string, number[]> = {};
   for (const p of payoutRows ?? []) {
     const id = p.payment_campaign_id as string;
