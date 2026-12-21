@@ -363,7 +363,9 @@ export default function LightShowController({
               <h2 className="font-semibold">Beat Flash</h2>
               <p className="mt-1 text-sm text-slate-600">
                 Only one organizer device can use its microphone to catch the beat.
-                Guest phones do not use a microphone.
+                Guest phones do not use a microphone. Hold the listening phone or
+                laptop next to a speaker so it hears the kick drum more than the
+                crowd.
               </p>
               <div className="mt-3">
                 <ToggleSwitch
@@ -380,9 +382,9 @@ export default function LightShowController({
                       ? `${holderLabel} already has the beat microphone on.`
                       : thisDeviceHoldsBeat || listening
                         ? heardBpm
-                          ? `Listening on this device · about ${heardBpm} BPM`
-                          : "Listening on this device. Play the song near this phone or laptop."
-                        : "Turn this on for the one device near a speaker."
+                          ? "Beat locked. Flashlights will follow the song."
+                          : "Listening next to the speaker. Wait until the song has a steady beat."
+                        : "Turn this on, then hold this device next to a speaker."
                   }
                 />
               </div>
@@ -403,6 +405,8 @@ export default function LightShowController({
                   action: "start",
                   presetType: preset,
                   bpm: preset === "beat_flash" ? heardBpm ?? state?.bpm : null,
+                  beatZeroServerMs:
+                    preset === "beat_flash" ? state?.beatZeroServerMs : null,
                 });
               }}
             >

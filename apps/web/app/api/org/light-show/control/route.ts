@@ -184,13 +184,16 @@ export async function POST(request: Request) {
         const bpm = Number(body.bpm ?? session.bpm);
         if (!Number.isFinite(bpm) || bpm < 40) {
           return NextResponse.json(
-            { error: "Wait until the beat microphone hears a steady beat." },
+            { error: "Wait until the listening device hears a steady beat." },
             { status: 400 }
           );
         }
         patch.mode = "beat";
         patch.bpm = Math.min(BEAT_FLASH_MAX_BPM, Math.max(40, bpm));
-        patch.beat_zero_server_ms = Date.now() + 2500;
+        const liveBeatZero = Number(body.beatZeroServerMs ?? session.beat_zero_server_ms);
+        patch.beat_zero_server_ms = Number.isFinite(liveBeatZero)
+          ? liveBeatZero
+          : Date.now();
       } else {
         patch.mode = "preset";
       }

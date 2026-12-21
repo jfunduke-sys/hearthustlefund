@@ -8,7 +8,6 @@ export type LightShowPreset =
   | "medium_blink"
   | "quick_blink"
   | "beat_flash"
-  | "double_blink"
   | "heartbeat";
 
 export type LightShowState = {
@@ -47,8 +46,7 @@ export const LIGHT_SHOW_PRESETS: Array<{
   { id: "slow_blink", label: "Slow Blink", hint: "One long flash each second" },
   { id: "medium_blink", label: "Medium Blink", hint: "Two even flashes each second" },
   { id: "quick_blink", label: "Quick Blink", hint: "Fastest safe flash, three each second" },
-  { id: "beat_flash", label: "Beat Flash", hint: "Short flash on each beat of the song" },
-  { id: "double_blink", label: "Double Blink", hint: "Two quick flashes, then a dark rest" },
+  { id: "beat_flash", label: "Beat Flash", hint: "Follows the song from a device next to a speaker" },
   { id: "heartbeat", label: "Heartbeat", hint: "Thump-thump, then a longer pause" },
 ];
 
@@ -81,6 +79,7 @@ export function normalizeLightShowPreset(value: unknown): LightShowPreset {
   if (value === "solid" || value === "pulse") return "hold_on";
   if (value === "slow_flash" || value === "wave") return "slow_blink";
   if (value === "quick_flash") return "quick_blink";
+  if (value === "double_blink") return "heartbeat";
   if (isLightShowPreset(value)) return value;
   return "hold_on";
 }
@@ -92,7 +91,6 @@ export function isLightShowPreset(value: unknown): value is LightShowPreset {
     value === "medium_blink" ||
     value === "quick_blink" ||
     value === "beat_flash" ||
-    value === "double_blink" ||
     value === "heartbeat"
   );
 }
@@ -136,12 +134,6 @@ export function flashlightShouldBeOn(
   if (preset === "slow_blink") return cycleOn(t, 420, 580);
   if (preset === "medium_blink") return cycleOn(t, 180, 320);
   if (preset === "quick_blink") return cycleOn(t, 110, 230);
-  if (preset === "double_blink") {
-    return pulseTrain(t, [
-      [0, 110],
-      [220, 330],
-    ], 1000);
-  }
   if (preset === "heartbeat") {
     return pulseTrain(t, [
       [0, 100],
