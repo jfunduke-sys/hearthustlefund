@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { eventHasCapacity, fulfillFreeEventTicket } from "@/lib/event-tickets";
 import { sendTransactionalEmail } from "@/lib/send-transactional-email";
+import { appStoreEmailHtml, appStoreEmailText } from "@/lib/app-store-email";
 import { getSiteUrl } from "@/lib/site-config";
 import { formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
 
@@ -126,6 +127,8 @@ export async function sendCompTicketEmail(input: {
     "Show this code at the door. It works once.",
     "",
     signInHint,
+    "",
+    appStoreEmailText(),
   ].join("\n");
   const html = `
     <p>Hi ${escapeHtml(input.guestName)},</p>
@@ -139,6 +142,7 @@ export async function sendCompTicketEmail(input: {
         : ""
     }
     <p>Or open the Heart &amp; Hustle app, tap Sign In, enter this email, and use Email code.</p>
+    ${appStoreEmailHtml()}
   `;
   const result = await sendTransactionalEmail({
     to: input.to,

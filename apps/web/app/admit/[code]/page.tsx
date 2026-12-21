@@ -6,6 +6,7 @@ import {
   parseAdmitScanPayload,
 } from "@heart-and-hustle/shared";
 import { BRAND } from "@/lib/brand";
+import { AppStoreLinks } from "@/components/app-store-links";
 import { loadEventTicketByAdmitCode } from "@/lib/event-tickets";
 import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 
@@ -92,6 +93,7 @@ export default async function AdmitTicketPage({
             </Link>
           </div>
         ) : null}
+        <AppStoreLinks description="Download the app to keep this ticket with your events, payments, and fundraising in one place." />
       </main>
     </div>
   );

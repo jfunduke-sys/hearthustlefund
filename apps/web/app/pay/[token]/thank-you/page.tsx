@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Stripe from "stripe";
 import { BRAND } from "@/lib/brand";
+import { AppStoreLinks } from "@/components/app-store-links";
 import { recordProgramPaymentFromCheckoutSession } from "@/lib/record-program-payment-from-checkout";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadEventTicketByBillId } from "@/lib/event-tickets";
@@ -95,6 +96,9 @@ export default async function PayThankYouPage({
             ) : null}
           </div>
         ) : null}
+        <div className="mt-6">
+          <AppStoreLinks description="Download the app to keep this payment, ticket, and event details in one place." />
+        </div>
         <p className="mt-6 text-sm">
           <Link href={`/pay/${params.token}`} className="text-hh-primary underline">
             Back to Payment Page

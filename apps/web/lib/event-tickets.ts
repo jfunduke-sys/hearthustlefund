@@ -447,11 +447,14 @@ export async function sendPaidEventTicketEmailIfNeeded(
   const eventTitle = (campaign?.title as string) || "Event";
   const orgName = (account?.organization_name as string) || "the organizer";
   const guestName = (ticket.holder_name as string) || "Guest";
+  const { appStoreEmailHtml, appStoreEmailText } = await import(
+    "@/lib/app-store-email"
+  );
   const result = await sendTransactionalEmail({
     to,
     subject: `Your ticket for ${eventTitle}`,
-    text: `Hi ${guestName},\n\nYour ticket for ${eventTitle} is ready.\nAdmit code: ${display}\n${admitUrl}\n\nShow this code at the door. It works once.`,
-    html: `<p>Hi ${guestName},</p><p>Your ticket for <strong>${eventTitle}</strong> from ${orgName} is ready.</p><p>Admit code: <strong>${display}</strong></p><p><a href="${admitUrl}">Open your ticket</a></p><p>Show this code at the door. It works once.</p>`,
+    text: `Hi ${guestName},\n\nYour ticket for ${eventTitle} is ready.\nAdmit code: ${display}\n${admitUrl}\n\nShow this code at the door. It works once.\n\n${appStoreEmailText()}`,
+    html: `<p>Hi ${guestName},</p><p>Your ticket for <strong>${eventTitle}</strong> from ${orgName} is ready.</p><p>Admit code: <strong>${display}</strong></p><p><a href="${admitUrl}">Open your ticket</a></p><p>Show this code at the door. It works once.</p>${appStoreEmailHtml()}`,
   });
   if (!result.ok) {
     return { sent: false, skipped: Boolean(result.skipped), error: result.error };

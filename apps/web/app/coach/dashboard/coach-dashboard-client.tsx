@@ -349,10 +349,10 @@ export default function CoachDashboardClient({
   const participantInviteMessage = useMemo(() => {
     const ios =
       process.env.NEXT_PUBLIC_IOS_APP_STORE_URL?.trim() ||
-      "[iPhone: paste your App Store link when the app is published]";
+      "https://apps.apple.com/us/app/heart-hustle/id6763072369";
     const android =
       process.env.NEXT_PUBLIC_ANDROID_PLAY_STORE_URL?.trim() ||
-      "[Android: paste your Google Play link when the app is published]";
+      "https://play.google.com/store/apps/details?id=com.hearthustlefund.app";
     const codeLine = joinCode || "[team code from dashboard]";
     return `Hi team — we're using ${PLATFORM.shortName} for our fundraiser. All participants join in the mobile app (not the website).
 

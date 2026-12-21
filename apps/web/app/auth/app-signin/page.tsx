@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { AppStoreLinks } from "@/components/app-store-links";
 
 export default function AppSignInPage() {
   const [message, setMessage] = useState("Signing you in…");
@@ -89,6 +90,7 @@ export default function AppSignInPage() {
             Open the Heart &amp; Hustle app
           </a>
         ) : null}
+        <AppStoreLinks description="If the app is not installed, download it to keep tickets, events, payments, and fundraising in one place." />
       </div>
     </div>
   );

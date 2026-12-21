@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
 import { Button } from "@/components/ui/button";
+import { AppStoreLinks } from "@/components/app-store-links";
 
 export default function PayLinkShareClient({
   payUrl,
@@ -244,6 +245,14 @@ export default function PayLinkShareClient({
             {copyErr}
           </p>
         ) : null}
+
+        <AppStoreLinks
+          description={
+            isEventTicket
+              ? "Download the app to keep this ticket and event details in one place."
+              : "Download the app to keep this payment with your tickets, events, and fundraising."
+          }
+        />
 
         <p className="text-center text-xs text-slate-500">
           Powered by {BRAND.name}

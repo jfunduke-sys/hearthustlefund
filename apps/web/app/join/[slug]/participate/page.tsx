@@ -5,6 +5,7 @@ import { BRAND } from "@/lib/brand";
 import { CAMPAIGN_SETUP_CODE, PLATFORM } from "@heart-and-hustle/shared";
 import ParticipateForm from "./participate-form";
 import { loadFundraiserJoinPreview } from "@/lib/fundraiser-join-lookup";
+import { AppStoreLinks } from "@/components/app-store-links";
 
 export async function generateMetadata({
   params,
@@ -48,6 +49,9 @@ export default async function JoinParticipatePage({
           with your Organizer&apos;s team code. This web form is only for internal
           testing.
         </p>
+        <div className="mt-3">
+          <AppStoreLinks description="Download the app to keep fundraising, tickets, events, and payments in one place." />
+        </div>
         <p className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/90 p-3 text-xs leading-relaxed text-amber-950">
           <strong>{CAMPAIGN_SETUP_CODE.label}:</strong>{" "}
           {CAMPAIGN_SETUP_CODE.joinFlowReminder}

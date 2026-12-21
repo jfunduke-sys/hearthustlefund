@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
+import { AppStoreLinks } from "@/components/app-store-links";
 import {
   NEW_PASSWORD_REQUIREMENT_COPY,
   PLATFORM,
@@ -36,13 +37,11 @@ export default function JoinAppDownload() {
         </p>
 
         <div className="mt-10 rounded-2xl border border-white/10 bg-white/95 p-6 text-left shadow-xl backdrop-blur-sm">
-          <p className="text-sm font-semibold text-hh-dark">Get the app</p>
-          <p className="mt-2 text-sm text-slate-600">
-            Search for <strong>{PLATFORM.displayName}</strong> or{" "}
-            <strong>{PLATFORM.shortName}</strong> in the App Store or Google
-            Play. Your Organizer will text or hand you the team code—different from
-            the HH setup code they use on the website.
-          </p>
+          <AppStoreLinks
+            title="Get the app"
+            description={`Download ${PLATFORM.shortName}, then tap Team code and enter your Organizer's code. Keep fundraising, tickets, events, and payments in one place.`}
+            className="border-0 p-0"
+          />
           <p className="mt-4 text-xs leading-relaxed text-slate-500">
             {TEAM_JOIN.slugHelp}
           </p>

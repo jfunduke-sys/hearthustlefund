@@ -8,6 +8,7 @@ import { joinPaymentCampaignAndCreatePayLink } from "@/app/actions/payment-campa
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AppStoreLinks } from "@/components/app-store-links";
 
 type Props = {
   joinCode: string;
@@ -169,6 +170,13 @@ export default function JoinPaymentCampaignForm({
             </Button>
           </form>
         )}
+        <AppStoreLinks
+          description={
+            kind === "event"
+              ? "Download the app to keep this event ticket with your payments and fundraising."
+              : "Download the app to keep this payment with your tickets, events, and fundraising."
+          }
+        />
       </main>
     </div>
   );

@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CheckoutQrBlock } from "@/components/checkout-qr";
+import { AppStoreLinks } from "@/components/app-store-links";
 import { normalizePhoneDigits } from "@/lib/phone";
 
 const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
@@ -384,6 +385,13 @@ export default function PayForm({
             printHref={`/pay/${encodeURIComponent(bill.token)}/print`}
           />
         ) : null}
+        <AppStoreLinks
+          description={
+            isEventTicket
+              ? "Download the app to keep this ticket and event details with your payments and fundraising."
+              : "Download the app to keep this payment with your tickets, events, and fundraising."
+          }
+        />
       </main>
     </div>
   );

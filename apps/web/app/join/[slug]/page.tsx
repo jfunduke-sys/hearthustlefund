@@ -10,6 +10,7 @@ import { loadActiveFundraiserByJoinSegment } from "@/lib/fundraiser-join-lookup"
 import { ensureFundraiserJoinCode } from "@/lib/join-code";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSiteIndexable } from "@/lib/site-config";
+import { AppStoreLinks } from "@/components/app-store-links";
 
 export async function generateMetadata({
   params,
@@ -114,6 +115,7 @@ export default async function JoinTeamLandingPage({
           </div>
 
           <div className="mt-6 flex flex-col gap-3">
+            <AppStoreLinks description="Download the app, tap Team code, and enter the code above. Keep fundraising, tickets, events, and payments in one place." />
             <Button
               asChild
               size="lg"
