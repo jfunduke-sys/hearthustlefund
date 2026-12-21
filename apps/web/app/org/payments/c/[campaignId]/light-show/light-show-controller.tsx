@@ -9,7 +9,6 @@ import {
   type LightShowState,
 } from "@/lib/light-show";
 import { startOrganizerBeatListen } from "@/lib/light-show-beat";
-import { analyzeIntroFile, startIntroSongListen } from "@/lib/light-show-intro";
 
 async function readClockOffset(): Promise<number> {
   const t0 = Date.now();
@@ -48,7 +47,6 @@ export default function LightShowController({
   const [copied, setCopied] = useState(false);
   const [listening, setListening] = useState(false);
   const [heardBpm, setHeardBpm] = useState<number | null>(null);
-  const [introBusy, setIntroBusy] = useState(false);
   const [deviceId, setDeviceId] = useState("");
   const listenRef = useRef<{ stop: () => void } | null>(null);
   const listeningRef = useRef(false);
@@ -57,8 +55,6 @@ export default function LightShowController({
   const deviceIdRef = useRef("");
   const startingListenRef = useRef(false);
   const micBlockedRef = useRef(false);
-  const stateRef = useRef<LightShowState | null>(null);
-  const listenModeRef = useRef<"live" | "intro" | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch(
@@ -70,7 +66,6 @@ export default function LightShowController({
     };
     if (!res.ok) throw new Error(data.error || "Could not load the light show.");
     setState(data);
-    stateRef.current = data;
     setPreset((current) => (listeningRef.current ? current : data.presetType));
     return data;
   }, [campaignId]);
@@ -110,13 +105,11 @@ export default function LightShowController({
         if (!res.ok) {
           if (data.campaignId) {
             setState(data);
-            stateRef.current = data;
             setPreset(data.presetType);
           }
           throw new Error(data.error || "Could not update the show.");
         }
         setState(data);
-        stateRef.current = data;
         if (!quiet) setPreset(data.presetType);
         return data;
       } catch (e: unknown) {
@@ -133,7 +126,6 @@ export default function LightShowController({
     listenRef.current?.stop();
     listenRef.current = null;
     listeningRef.current = false;
-    listenModeRef.current = null;
     setListening(false);
   }, []);
 
@@ -174,48 +166,25 @@ export default function LightShowController({
       if (!claimed) return;
       offsetRef.current = await readClockOffset();
       stopListen();
-      const current = stateRef.current ?? claimed;
-      const introArmedNow =
-        current.status === "armed" &&
-        current.introActive === true &&
-        Array.isArray(current.introMatchEnvelope) &&
-        current.introMatchEnvelope.length >= 40;
-      if (current.introActive && current.status === "running") {
-        listenRef.current = { stop: () => undefined };
-        listenModeRef.current = "intro";
-        listeningRef.current = true;
-        setListening(true);
-        return;
-      }
-      const listener = introArmedNow
-        ? await startIntroSongListen({
-            matchEnvelope: current.introMatchEnvelope ?? [],
-            clockOffsetMs: () => offsetRef.current,
-            onError: (message) => setErr(message),
-            onLock: (songStartServerMs) => {
-              void send({ action: "intro_lock", songStartServerMs }, true);
+      const listener = await startOrganizerBeatListen({
+        clockOffsetMs: () => offsetRef.current,
+        onError: (message) => setErr(message),
+        onUpdate: (update) => {
+          setHeardBpm(update.bpm);
+          const now = Date.now();
+          if (now - lastBeatSendRef.current < 80) return;
+          lastBeatSendRef.current = now;
+          void send(
+            {
+              action: "beat",
+              bpm: update.bpm,
+              beatZeroServerMs: update.beatZeroServerMs,
             },
-          })
-        : await startOrganizerBeatListen({
-            clockOffsetMs: () => offsetRef.current,
-            onError: (message) => setErr(message),
-            onUpdate: (update) => {
-              setHeardBpm(update.bpm);
-              const now = Date.now();
-              if (now - lastBeatSendRef.current < 80) return;
-              lastBeatSendRef.current = now;
-              void send(
-                {
-                  action: "beat",
-                  bpm: update.bpm,
-                  beatZeroServerMs: update.beatZeroServerMs,
-                },
-                true
-              );
-            },
-          });
+            true
+          );
+        },
+      });
       listenRef.current = listener;
-      listenModeRef.current = introArmedNow ? "intro" : "live";
       listeningRef.current = true;
       setListening(true);
     } catch (e: unknown) {
@@ -272,9 +241,6 @@ export default function LightShowController({
   const holderLabel = state?.beatListenerName
     ? `${state.beatListenerName} (${state.beatListenerRole || "co-organizer"})`
     : "another organizer";
-  const introReady = state?.introReady === true;
-  const introArmed = state?.status === "armed" && state.introActive === true;
-  const introEnvelopeKey = state?.introMatchEnvelope?.length ?? 0;
 
   useEffect(() => {
     if (listening && !thisDeviceHoldsBeat && state) {
@@ -299,26 +265,6 @@ export default function LightShowController({
     listening,
     preset,
     startListen,
-    thisDeviceHoldsBeat,
-  ]);
-
-  useEffect(() => {
-    if (!thisDeviceHoldsBeat || !listening) return;
-    const wantMode = introArmed
-      ? "intro"
-      : state?.introActive && state.status === "running"
-        ? "intro"
-        : "live";
-    if (listenModeRef.current && listenModeRef.current !== wantMode) {
-      stopListen();
-    }
-  }, [
-    introArmed,
-    introEnvelopeKey,
-    listening,
-    state?.introActive,
-    state?.status,
-    stopListen,
     thisDeviceHoldsBeat,
   ]);
 
@@ -435,119 +381,37 @@ export default function LightShowController({
                     otherDeviceHoldsBeat
                       ? `${holderLabel} already has the beat microphone on.`
                       : thisDeviceHoldsBeat || listening
-                        ? introArmed
-                          ? "Armed. Play the intro song on the gym system."
-                          : heardBpm
-                            ? "Beat locked. Flashlights will follow the song."
-                            : "Listening next to the speaker. Wait until the song has a steady beat."
+                        ? heardBpm
+                          ? "Beat locked. Flashlights will follow the song."
+                          : "Listening next to the speaker. Wait until the song has a steady beat."
                         : "Turn this on, then hold this device next to a speaker."
                   }
                 />
-              </div>
-              <div className="mt-4 rounded-xl border border-slate-200 p-3">
-                <p className="font-semibold">Intro song</p>
-                <p className="mt-1 text-sm text-slate-600">
-                  Upload the song before the event. The app finds the beat from
-                  that file. The gym can still play the song on its own sound
-                  system.
-                </p>
-                <label className="mt-3 block text-sm font-medium text-slate-700">
-                  Upload intro song
-                  <input
-                    type="file"
-                    accept="audio/*,.mp3,.m4a,.wav,.aac"
-                    className="mt-1 block w-full text-sm"
-                    disabled={introBusy || busy || introArmed}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0] ?? null;
-                      event.target.value = "";
-                      if (!file) return;
-                      setIntroBusy(true);
-                      setErr(null);
-                      void analyzeIntroFile(file)
-                        .then((analysis) =>
-                          send({
-                            action: "save_intro",
-                            fileName: analysis.fileName,
-                            durationMs: analysis.durationMs,
-                            bpm: analysis.bpm,
-                            beatTimesMs: analysis.beatTimesMs,
-                            matchEnvelope: analysis.matchEnvelope,
-                          })
-                        )
-                        .catch((e: unknown) => {
-                          setErr(
-                            e instanceof Error
-                              ? e.message
-                              : "Could not read that intro song."
-                          );
-                        })
-                        .finally(() => setIntroBusy(false));
-                    }}
-                  />
-                </label>
-                {introBusy ? (
-                  <p className="mt-2 text-sm text-slate-600">Finding the beat…</p>
-                ) : introReady ? (
-                  <p className="mt-2 text-sm text-slate-700">
-                    Ready: {state?.introFileName || "Intro song"}
-                    {state?.bpm ? ` · ${state.bpm} BPM` : ""}
-                  </p>
-                ) : (
-                  <p className="mt-2 text-sm text-slate-500">
-                    No intro song uploaded yet. Live Beat Flash still works
-                    without a file.
-                  </p>
-                )}
-                {introReady ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="mt-3"
-                    disabled={busy || introBusy || introArmed}
-                    onClick={() => void send({ action: "clear_intro" })}
-                  >
-                    Remove intro song
-                  </Button>
-                ) : null}
               </div>
             </section>
           ) : null}
 
           <section className="grid gap-2 sm:grid-cols-3">
-            {preset === "beat_flash" && introReady ? (
-              <Button
-                type="button"
-                className="h-14 bg-emerald-600 text-lg text-white"
-                disabled={busy || !holderActive || introArmed}
-                onClick={() => {
-                  void send({ action: "arm_intro" });
-                }}
-              >
-                {introArmed ? "Armed" : "Arm Intro"}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                className="h-14 bg-emerald-600 text-lg text-white"
-                disabled={
-                  busy ||
-                  (preset === "beat_flash" &&
-                    (!holderActive || (!heardBpm && !state?.bpm)))
-                }
-                onClick={() => {
-                  void send({
-                    action: "start",
-                    presetType: preset,
-                    bpm: preset === "beat_flash" ? heardBpm ?? state?.bpm : null,
-                    beatZeroServerMs:
-                      preset === "beat_flash" ? state?.beatZeroServerMs : null,
-                  });
-                }}
-              >
-                Start
-              </Button>
-            )}
+            <Button
+              type="button"
+              className="h-14 bg-emerald-600 text-lg text-white"
+              disabled={
+                busy ||
+                (preset === "beat_flash" &&
+                  (!holderActive || (!heardBpm && !state?.bpm)))
+              }
+              onClick={() => {
+                void send({
+                  action: "start",
+                  presetType: preset,
+                  bpm: preset === "beat_flash" ? heardBpm ?? state?.bpm : null,
+                  beatZeroServerMs:
+                    preset === "beat_flash" ? state?.beatZeroServerMs : null,
+                });
+              }}
+            >
+              Start
+            </Button>
             <Button
               type="button"
               variant="secondary"
@@ -570,29 +434,12 @@ export default function LightShowController({
               Blackout
             </Button>
           </section>
-          {introArmed ? (
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-12"
-              disabled={busy || !thisDeviceHoldsBeat}
-              onClick={() => {
-                void send({ action: "song_started" });
-              }}
-            >
-              Song started
-            </Button>
-          ) : null}
           {state ? (
             <p className={`text-sm ${compact ? "text-slate-600" : "text-slate-300"}`}>
               Status: {state.status}
-              {state.status === "armed"
-                ? " · play the intro song on the gym system"
-                : state.status === "running"
-                  ? state.introActive
-                    ? " · flashlights are following the intro song"
-                    : " · phones start together in about 2 seconds"
-                  : " · guests can keep the same link open"}
+              {state.status === "running"
+                ? " · phones start together in about 2 seconds"
+                : " · guests can keep the same link open"}
             </p>
           ) : null}
         </>

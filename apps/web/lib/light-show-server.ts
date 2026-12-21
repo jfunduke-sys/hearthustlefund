@@ -6,9 +6,7 @@ import {
   isLightShowStatus,
   lightShowChannel,
   normalizeLightShowPreset,
-  parseBeatTimesMs,
   parseLightShowColors,
-  parseMatchEnvelope,
   type LightShowState,
 } from "@/lib/light-show";
 import {
@@ -42,16 +40,10 @@ type SessionRow = {
   beat_listener_name?: string | null;
   beat_listener_role?: string | null;
   beat_listener_heartbeat_at?: string | null;
-  intro_file_name?: string | null;
-  intro_duration_ms?: number | null;
-  intro_bpm?: number | null;
-  intro_beat_times_ms?: unknown;
-  intro_match_envelope?: unknown;
-  intro_active?: boolean | null;
 };
 
 const SESSION_SELECT =
-  "payment_campaign_id, status, mode, preset_type, colors, bpm, beat_zero_server_ms, start_server_ms, epoch, beat_listener_user_id, beat_listener_device_id, beat_listener_name, beat_listener_role, beat_listener_heartbeat_at, intro_file_name, intro_duration_ms, intro_bpm, intro_beat_times_ms, intro_match_envelope, intro_active";
+  "payment_campaign_id, status, mode, preset_type, colors, bpm, beat_zero_server_ms, start_server_ms, epoch, beat_listener_user_id, beat_listener_device_id, beat_listener_name, beat_listener_role, beat_listener_heartbeat_at";
 
 export async function loadLightShowCampaignByCode(
   rawCode: string
@@ -148,11 +140,6 @@ export function toLightShowState(
       session.start_server_ms != null ? Number(session.start_server_ms) : null,
     epoch: Number(session.epoch) || 0,
     serverMs: Date.now(),
-    beatTimesMs: parseBeatTimesMs(session.intro_beat_times_ms),
-    introActive: session.intro_active === true,
-    introReady: Boolean(parseBeatTimesMs(session.intro_beat_times_ms)),
-    introFileName: session.intro_file_name ?? null,
-    introMatchEnvelope: parseMatchEnvelope(session.intro_match_envelope),
     beatListenerUserId: session.beat_listener_user_id ?? null,
     beatListenerDeviceId: session.beat_listener_device_id ?? null,
     beatListenerName: session.beat_listener_name ?? null,
@@ -180,8 +167,6 @@ export function toPublicLightShowState(
     startServerMs: state.startServerMs,
     epoch: state.epoch,
     serverMs: state.serverMs,
-    beatTimesMs: state.introActive ? state.beatTimesMs ?? null : null,
-    introActive: state.introActive === true,
   };
 }
 

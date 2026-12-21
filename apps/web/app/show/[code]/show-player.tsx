@@ -107,9 +107,7 @@ export default function ShowPlayer({ code }: { code: string }) {
     const now = Date.now() + offsetRef.current;
     const on = flashlightShouldBeOn(state, now);
     const nextWaiting =
-      state.status === "armed" ||
-      state.status !== "running" ||
-      now < (state.startServerMs ?? now);
+      state.status !== "running" || now < (state.startServerMs ?? now);
     if (nextWaiting !== waitingRef.current) {
       waitingRef.current = nextWaiting;
       setWaiting(nextWaiting);
@@ -187,8 +185,6 @@ export default function ShowPlayer({ code }: { code: string }) {
               ...data,
               bpm: current.bpm,
               beatZeroServerMs: current.beatZeroServerMs,
-              beatTimesMs: current.beatTimesMs,
-              introActive: current.introActive,
             };
             return;
           }
@@ -273,11 +269,7 @@ export default function ShowPlayer({ code }: { code: string }) {
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-black px-6 text-center text-white">
       <p className="text-sm uppercase tracking-[0.2em] text-white/60">{title}</p>
       <p className="mt-4 text-2xl font-bold">
-        {waiting
-          ? stateRef.current?.status === "armed"
-            ? "Hold up your phone and wait for the song"
-            : "Hold up your phone and wait"
-          : "Flashlight show is running"}
+        {waiting ? "Hold up your phone and wait" : "Flashlight show is running"}
       </p>
       <p className="mt-3 max-w-sm text-sm text-white/70">
         Keep this page open. The next sequence will use this same link.
