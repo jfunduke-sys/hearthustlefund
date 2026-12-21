@@ -193,8 +193,8 @@ export default function ShowPlayer({ code }: { code: string }) {
         const now = Date.now() + offsetRef.current;
         if (now - hit.playAtServerMs > LIVE_HIT_STALE_MS) return;
         lastHitSeqRef.current = hit.seq;
-        const start = Math.max(hit.playAtServerMs, now);
-        hitRef.current = { start, end: start + hit.pulseMs };
+        const start = now >= hit.playAtServerMs ? now : hit.playAtServerMs;
+        hitRef.current = { start, end: start + Math.max(hit.pulseMs, 110) };
       })
       .subscribe();
 

@@ -57,6 +57,8 @@ export default function LightShowController({
   const [sensitivity, setSensitivity] = useState<BeatSensitivity>("medium");
   const [meterLevel, setMeterLevel] = useState(0);
   const [meterHit, setMeterHit] = useState(false);
+  const [hitsHeard, setHitsHeard] = useState(0);
+  const [hitsSent, setHitsSent] = useState(0);
   const listenRef = useRef<{ stop: () => void } | null>(null);
   const listeningRef = useRef(false);
   const offsetRef = useRef(0);
@@ -159,7 +161,7 @@ export default function LightShowController({
       }
       hitInFlightRef.current = true;
       try {
-        await fetch("/api/org/light-show/hit", {
+        const res = await fetch("/api/org/light-show/hit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -168,8 +170,14 @@ export default function LightShowController({
             ...hit,
           }),
         });
+        if (res.ok) {
+          setHitsSent((count) => count + 1);
+        } else {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          setErr(data.error || "Could not send the beat hit to guest phones.");
+        }
       } catch {
-        /* next hit can still go out */
+        setErr("Could not send the beat hit to guest phones.");
       } finally {
         hitInFlightRef.current = false;
         const pending = pendingHitRef.current;
@@ -221,6 +229,8 @@ export default function LightShowController({
     startingListenRef.current = true;
     micBlockedRef.current = false;
     setErr(null);
+    setHitsHeard(0);
+    setHitsSent(0);
     try {
       const claimed = await send({ action: "beat_claim" });
       if (!claimed) return;
@@ -238,6 +248,7 @@ export default function LightShowController({
           }
         },
         onHit: (hit) => {
+          setHitsHeard((count) => count + 1);
           void sendHit(hit);
         },
       });
@@ -481,47 +492,46 @@ export default function LightShowController({
                         style={{ width: `${Math.round(meterLevel * 100)}%` }}
                       />
                     </div>
+                    <p className="mt-2 text-xs text-slate-500">
+                      Hits heard: {hitsHeard}
+                      {state?.status === "running" ? ` · hits sent: ${hitsSent}` : ""}
+                    </p>
                   </div>
                 </div>
               ) : null}
             </section>
           ) : null}
 
-          <section className="grid gap-2 sm:grid-cols-3">
-            <Button
-              type="button"
-              className="h-14 bg-emerald-600 text-lg text-white"
-              disabled={busy || (preset === "beat_flash" && !holderActive)}
-              onClick={() => {
-                void send({
-                  action: "start",
-                  presetType: preset,
-                });
-              }}
-            >
-              Start
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-14 text-lg"
-              disabled={busy}
-              onClick={() => {
-                void send({ action: "stop" });
-              }}
-            >
-              Stop
-            </Button>
-            <Button
-              type="button"
-              className="h-14 bg-red-700 text-lg text-white"
-              disabled={busy}
-              onClick={() => {
-                void send({ action: "blackout" });
-              }}
-            >
-              Blackout
-            </Button>
+          <section>
+            {state?.status === "running" ? (
+              <Button
+                type="button"
+                className="h-14 w-full bg-red-700 text-lg text-white"
+                disabled={busy}
+                onClick={() => {
+                  void send({ action: "stop" });
+                }}
+              >
+                Stop
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                className="h-14 w-full bg-emerald-600 text-lg text-white"
+                disabled={busy || (preset === "beat_flash" && !holderActive)}
+                onClick={() => {
+                  if (preset === "beat_flash") runningBeatRef.current = true;
+                  void send({
+                    action: "start",
+                    presetType: preset,
+                  }).then((next) => {
+                    if (!next) runningBeatRef.current = false;
+                  });
+                }}
+              >
+                Start
+              </Button>
+            )}
           </section>
           {state ? (
             <p className={`text-sm ${compact ? "text-slate-600" : "text-slate-300"}`}>

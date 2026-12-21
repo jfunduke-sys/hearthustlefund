@@ -16,20 +16,23 @@ function pulseOdf(bpm: number, hopMs: number, seconds: number, phaseHops = 0): n
 }
 
 describe("kick band detection", () => {
-  it("rises on low-frequency energy and ignores the snare band", () => {
+  it("rises on kick and stomp energy and ignores the snare band", () => {
     const sampleRate = 48000;
     const fftSize = 1024;
     const bins = fftSize / 2;
     const quiet = new Float32Array(bins).fill(-90);
     const kick = new Float32Array(bins).fill(-90);
+    const stomp = new Float32Array(bins).fill(-90);
     const snare = new Float32Array(bins).fill(-90);
     const hzPerBin = sampleRate / fftSize;
     for (let i = 1; i < bins; i++) {
       const hz = i * hzPerBin;
       if (hz >= 50 && hz <= 120) kick[i] = -20;
+      if (hz >= 220 && hz <= 320) stomp[i] = -20;
       if (hz >= 800 && hz <= 2000) snare[i] = -20;
     }
     assert.ok(kickBandFlux(kick, quiet, sampleRate, fftSize) > 0.05);
+    assert.ok(kickBandFlux(stomp, quiet, sampleRate, fftSize) > 0.02);
     assert.equal(kickBandFlux(snare, quiet, sampleRate, fftSize), 0);
     assert.ok(kickBandDb(kick, sampleRate, fftSize) > kickBandDb(quiet, sampleRate, fftSize));
   });

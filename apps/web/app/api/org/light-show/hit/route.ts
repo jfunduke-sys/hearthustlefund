@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { requireEventCheckInAccess } from "@/lib/event-check-in-access";
 import {
   isBeatDeviceId,
   normalizeLightShowPreset,
@@ -47,7 +46,6 @@ export async function POST(request: Request) {
   }
 
   try {
-    await requireEventCheckInAccess({ userId: user.id, campaignId });
     const campaign = await loadLightShowCampaignById(campaignId);
     if (!campaign) {
       return NextResponse.json({ error: "Event not found." }, { status: 404 });

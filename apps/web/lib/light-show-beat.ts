@@ -28,8 +28,7 @@ const ODF_SECONDS = 6;
 const TEMPO_UPDATE_MS = 700;
 const DETECT_LATENCY_MS = 28;
 const FLUX_WINDOW = 40;
-const GATE_MARGIN_DB = 6;
-const ABS_FLOOR_DB = -58;
+const GATE_MARGIN_DB = 4;
 
 const SENSITIVITY_K: Record<BeatSensitivity, number> = {
   low: 2.2,
@@ -85,8 +84,8 @@ export function kickBandFlux(
   let flux = 0;
   for (let i = 1; i < bins; i++) {
     const hz = i * hzPerBin;
-    if (hz < 45 || hz > 220) continue;
-    const weight = hz <= 200 ? 1 : 0.35;
+    if (hz < 40 || hz > 420) continue;
+    const weight = hz <= 180 ? 1 : hz <= 280 ? 0.72 : 0.38;
     const rise = dbToLinear(current[i] ?? -100) - dbToLinear(previous[i] ?? -100);
     if (rise > 0) flux += rise * weight;
   }
@@ -103,7 +102,7 @@ export function kickBandDb(
   let count = 0;
   for (let i = 1; i < bins.length; i++) {
     const hz = i * hzPerBin;
-    if (hz < 45 || hz > 220) continue;
+    if (hz < 40 || hz > 420) continue;
     const linear = dbToLinear(bins[i] ?? -100);
     sum += linear * linear;
     count += 1;
@@ -295,11 +294,11 @@ export async function startOrganizerBeatListen(input: {
       analyser.getFloatFrequencyData(bins);
       const kickDb = kickBandDb(bins, ctx.sampleRate, analyser.fftSize);
       if (kickDb < noiseFloorDb) {
-        noiseFloorDb += (kickDb - noiseFloorDb) * 0.28;
-      } else {
-        noiseFloorDb += 0.4 * (hopMs / 1000);
+        noiseFloorDb += (kickDb - noiseFloorDb) * 0.35;
+      } else if (kickDb < noiseFloorDb + 8) {
+        noiseFloorDb += 0.12 * (hopMs / 1000);
       }
-      const gated = kickDb < noiseFloorDb + GATE_MARGIN_DB || kickDb < ABS_FLOOR_DB;
+      const gated = kickDb < noiseFloorDb + GATE_MARGIN_DB;
       const flux = primed
         ? kickBandFlux(bins, previousBins, ctx.sampleRate, analyser.fftSize)
         : 0;
@@ -319,7 +318,7 @@ export async function startOrganizerBeatListen(input: {
 
       const stats = fluxStats(fluxWindow);
       const sensitivity = SENSITIVITY_K[input.sensitivity()] ?? SENSITIVITY_K.medium;
-      const threshold = Math.max(0.0007, stats.mean + sensitivity * stats.std);
+      const threshold = Math.max(0.00035, stats.mean + sensitivity * stats.std);
       const peak = prevFlux > prev2Flux && prevFlux >= flux && prevFlux > threshold;
       let fired = false;
       if (!gated && peak && now - lastHitAt >= LIVE_HIT_MIN_GAP_MS) {

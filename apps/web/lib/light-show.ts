@@ -57,8 +57,8 @@ export const TORCH_MIN_PULSE_MS = 90;
 export const BEAT_FLASH_PULSE_MS = 140;
 export const BEAT_FLASH_MAX_BPM = Math.floor(TORCH_MAX_HZ * 60);
 export const LIVE_HIT_SYNC_LEAD_MS = 220;
-export const LIVE_HIT_MIN_GAP_MS = 340;
-export const LIVE_HIT_STALE_MS = 280;
+export const LIVE_HIT_MIN_GAP_MS = 280;
+export const LIVE_HIT_STALE_MS = 1100;
 
 export type BeatSensitivity = "low" | "medium" | "high";
 
