@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fulfillFreeEventTicket } from "@/lib/event-tickets";
+import { eventHasCapacity, fulfillFreeEventTicket } from "@/lib/event-tickets";
 import { sendTransactionalEmail } from "@/lib/send-transactional-email";
 import { getSiteUrl } from "@/lib/site-config";
 import { formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
@@ -179,6 +179,9 @@ export async function issueComplimentaryEventTicket(input: {
   const admin = createAdminClient();
   const email = normalizeEmail(input.guest.email);
   const fullName = input.guest.fullName.trim();
+  if (!(await eventHasCapacity(input.campaignId))) {
+    throw new Error("This event is at capacity.");
+  }
 
   const existing = await admin
     .from("payment_campaign_participants")

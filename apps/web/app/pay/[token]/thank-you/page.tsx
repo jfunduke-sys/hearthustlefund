@@ -4,6 +4,7 @@ import { BRAND } from "@/lib/brand";
 import { recordProgramPaymentFromCheckoutSession } from "@/lib/record-program-payment-from-checkout";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadEventTicketByBillId } from "@/lib/event-tickets";
+import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 import { formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
 
 export default async function PayThankYouPage({
@@ -36,13 +37,18 @@ export default async function PayThankYouPage({
   const admin = createAdminClient();
   const { data: bill } = await admin
     .from("program_bills")
-    .select("id, status")
+    .select("id, status, payment_campaign_id")
     .eq("unique_link_token", params.token)
     .maybeSingle();
-  const ticket =
+  const loadedTicket =
     bill?.id && bill.status === "paid"
       ? await loadEventTicketByBillId(bill.id as string)
       : null;
+  const ticket =
+    loadedTicket && loadedTicket.status !== "void" ? loadedTicket : null;
+  const lightShow = bill?.payment_campaign_id
+    ? await publicLightShowStateForCampaign(bill.payment_campaign_id as string)
+    : null;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
@@ -73,6 +79,14 @@ export default async function PayThankYouPage({
             >
               Open ticket QR
             </Link>
+            {lightShow?.enabled ? (
+              <Link
+                href={`/show/${encodeURIComponent(lightShow.joinCode)}`}
+                className="block text-sm text-hh-primary underline"
+              >
+                Join the crowd light show
+              </Link>
+            ) : null}
           </div>
         ) : null}
         <p className="mt-6 text-sm">

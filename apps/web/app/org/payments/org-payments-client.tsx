@@ -107,6 +107,7 @@ export default function OrgPaymentsClient({
   const [newPayerCoversEpf, setNewPayerCoversEpf] = useState(true);
   const [newKind, setNewKind] = useState<"payment" | "event">("payment");
   const [newFreeEvent, setNewFreeEvent] = useState(false);
+  const [newMaxTickets, setNewMaxTickets] = useState("");
   const [payoutFor, setPayoutFor] = useState<CampaignRow | null>(null);
   const [taxOk, setTaxOk] = useState(false);
   const [billKind, setBillKind] =
@@ -759,6 +760,20 @@ export default function OrgPaymentsClient({
                     : "Locked on every participant join / personal pay link."}
                 </p>
               </div>
+              {newKind === "event" ? (
+                <div>
+                  <Label>Ticket limit (optional)</Label>
+                  <Input
+                    className="mt-1"
+                    inputMode="numeric"
+                    value={newMaxTickets}
+                    onChange={(e) =>
+                      setNewMaxTickets(e.target.value.replace(/[^0-9]/g, ""))
+                    }
+                    placeholder="No limit"
+                  />
+                </div>
+              ) : null}
               <div>
                 <Label>Description (optional)</Label>
                 <Input
@@ -847,6 +862,10 @@ export default function OrgPaymentsClient({
                     description: newDesc,
                     amountDue,
                     freeEvent: newKind === "event" && newFreeEvent,
+                    maxTickets:
+                      newKind === "event" && newMaxTickets.trim()
+                        ? Number(newMaxTickets)
+                        : null,
                     startDate: newStartDate || null,
                     endDate: newEndDate || null,
                     payerCoversEpf: newPayerCoversEpf,
@@ -865,6 +884,7 @@ export default function OrgPaymentsClient({
                   setNewPayerCoversEpf(true);
                   setNewKind("payment");
                   setNewFreeEvent(false);
+                  setNewMaxTickets("");
                   router.push(campaignHref(res.id));
                   if (res.inviteCount && res.inviteCount > 0) {
                     if (res.emailSent) {

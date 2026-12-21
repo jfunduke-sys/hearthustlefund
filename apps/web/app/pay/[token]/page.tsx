@@ -7,6 +7,7 @@ import {
   fulfillFreeEventTicket,
   loadEventTicketByBillId,
 } from "@/lib/event-tickets";
+import { sumActiveProgramPayments } from "@/lib/program-payment-totals";
 import {
   formatAdmitCodeDisplay,
   paymentCampaignKind,
@@ -99,16 +100,11 @@ export default async function PayPage({
     .select("description, quantity, unit_amount, sort_order")
     .eq("bill_id", bill.id)
     .order("sort_order");
-  const { data: payments } = await admin
-    .from("program_payments")
-    .select("amount")
-    .eq("bill_id", bill.id);
-
   const stated = (lines ?? []).reduce(
     (s, l) => s + Number(l.quantity) * Number(l.unit_amount),
     0
   );
-  const paid = (payments ?? []).reduce((s, p) => s + Number(p.amount), 0);
+  const paid = await sumActiveProgramPayments(admin, bill.id as string);
   const base = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "";
   const pageUrl = base ? `${base}/pay/${encodeURIComponent(params.token)}` : "";
 
@@ -120,10 +116,12 @@ export default async function PayPage({
   if (stated === 0) {
     await fulfillFreeEventTicket(bill.id as string);
   }
-  const ticket =
+  const loadedTicket =
     bill.status === "paid" || stated === 0
       ? await loadEventTicketByBillId(bill.id as string)
       : null;
+  const ticket =
+    loadedTicket && loadedTicket.status !== "void" ? loadedTicket : null;
   const isEventTicket =
     campaignKind === "event" || bill.kind === "event_ticket";
 

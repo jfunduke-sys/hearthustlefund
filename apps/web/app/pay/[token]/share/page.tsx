@@ -90,9 +90,11 @@ export default async function PayLinkSharePage({
     await fulfillFreeEventTicket(bill.id as string);
   }
   const paidBill = amountDue === 0 || bill.status === "paid";
-  const ticket = paidBill
+  const loadedTicket = paidBill
     ? await loadEventTicketByBillId(bill.id as string)
     : null;
+  const ticket =
+    loadedTicket && loadedTicket.status !== "void" ? loadedTicket : null;
   const admitUrl = ticket
     ? `${base}/admit/${encodeURIComponent(ticket.admitCode)}`
     : null;

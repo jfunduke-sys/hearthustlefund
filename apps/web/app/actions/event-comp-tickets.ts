@@ -10,7 +10,11 @@ import {
   sendCompTicketEmail,
   ensureParticipantAuthUser,
 } from "@/lib/event-comp-tickets";
-import { loadEventTicketByBillId, voidEventTicketForBill } from "@/lib/event-tickets";
+import {
+  loadEventTicketByBillId,
+  sendPaidEventTicketEmailIfNeeded,
+  voidEventTicketForBill,
+} from "@/lib/event-tickets";
 import { getSiteUrl } from "@/lib/site-config";
 import { paymentCampaignAcceptsNewPayments } from "@heart-and-hustle/shared";
 
@@ -103,6 +107,36 @@ export async function addEventCompTickets(input: {
           : "Comp ticket issued. Copy the admit link if the email did not send."
         : `${results.length} comp tickets issued. ${emailed} emailed.`,
   };
+}
+
+export async function resendPaidEventTicket(input: {
+  campaignId: string;
+  participantId: string;
+}) {
+  const user = await requireUser();
+  await requireEventCheckInAccess({
+    userId: user.id,
+    campaignId: input.campaignId,
+  });
+  const admin = createAdminClient();
+  const { data: part } = await admin
+    .from("payment_campaign_participants")
+    .select("id, program_bill_id, complimentary")
+    .eq("id", input.participantId)
+    .eq("payment_campaign_id", input.campaignId)
+    .maybeSingle();
+  if (!part?.program_bill_id) throw new Error("This guest does not have a ticket yet.");
+  if (part.complimentary) throw new Error("Use Resend on the comp ticket list.");
+  const ticket = await loadEventTicketByBillId(part.program_bill_id as string);
+  if (!ticket || ticket.status === "void") {
+    throw new Error("This ticket is no longer valid.");
+  }
+  const emailed = await sendPaidEventTicketEmailIfNeeded(ticket.id, true);
+  if (!emailed.sent) {
+    throw new Error(emailed.error || "Could not send the email.");
+  }
+  revalidatePath(`/org/payments/c/${input.campaignId}`);
+  return "Ticket email sent.";
 }
 
 export async function resendEventCompTicket(input: {

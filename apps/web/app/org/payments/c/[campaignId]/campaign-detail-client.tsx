@@ -25,6 +25,7 @@ import {
 import {
   addEventCompTickets,
   resendEventCompTicket,
+  resendPaidEventTicket,
   revokeEventCompTicket,
 } from "@/app/actions/event-comp-tickets";
 import { PayoutChooser } from "@/components/payout-chooser";
@@ -55,6 +56,9 @@ type Campaign = {
   amountDue: number | null;
   joinCode: string | null;
   kind?: "payment" | "event";
+  maxTickets?: number | null;
+  lightShowJoinCode?: string | null;
+  lightShowEnabled?: boolean;
   accountAdmin: {
     name: string | null;
     email: string | null;
@@ -148,6 +152,9 @@ export default function CampaignDetailClient({
   const [editFreeEvent, setEditFreeEvent] = useState(
     campaign.kind === "event" && (campaign.amountDue ?? 0) === 0
   );
+  const [editMaxTickets, setEditMaxTickets] = useState(
+    campaign.maxTickets != null ? String(campaign.maxTickets) : ""
+  );
   const [shareEmails, setShareEmails] = useState("");
   const [payoutOpen, setPayoutOpen] = useState(false);
   const [logoErr, setLogoErr] = useState<string | null>(null);
@@ -183,6 +190,9 @@ export default function CampaignDetailClient({
     setEditFreeEvent(
       campaign.kind === "event" && (campaign.amountDue ?? 0) === 0
     );
+    setEditMaxTickets(
+      campaign.maxTickets != null ? String(campaign.maxTickets) : ""
+    );
   }, [
     campaign.id,
     campaign.title,
@@ -193,6 +203,7 @@ export default function CampaignDetailClient({
     campaign.endDate,
     campaign.payerCoversEpf,
     campaign.kind,
+    campaign.maxTickets,
   ]);
 
   function payUrl(token: string) {
@@ -284,12 +295,20 @@ export default function CampaignDetailClient({
             </div>
             <div className="flex flex-wrap gap-2">
               {campaign.kind === "event" ? (
-                <Link
-                  href={`/org/payments/c/${encodeURIComponent(campaign.id)}/check-in`}
-                  className="inline-flex items-center rounded-md bg-hh-primary px-3 py-2 text-sm font-semibold text-white hover:bg-hh-primary/90"
-                >
-                  Door Check-in
-                </Link>
+                <>
+                  <Link
+                    href={`/org/payments/c/${encodeURIComponent(campaign.id)}/check-in`}
+                    className="inline-flex items-center rounded-md bg-hh-primary px-3 py-2 text-sm font-semibold text-white hover:bg-hh-primary/90"
+                  >
+                    Door Check-in
+                  </Link>
+                  <Link
+                    href={`/org/payments/c/${encodeURIComponent(campaign.id)}/light-show`}
+                    className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
+                  >
+                    Light Show
+                  </Link>
+                </>
               ) : null}
               <a
                 className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
@@ -813,6 +832,26 @@ export default function CampaignDetailClient({
                               >
                                 Flyer
                               </a>
+                              {campaign.kind === "event" &&
+                              !p.complimentary &&
+                              p.email &&
+                              p.paid > 0 ? (
+                                <button
+                                  type="button"
+                                  className="text-hh-primary underline"
+                                  disabled={pending}
+                                  onClick={() =>
+                                    run(async () =>
+                                      resendPaidEventTicket({
+                                        campaignId: campaign.id,
+                                        participantId: p.id,
+                                      })
+                                    )
+                                  }
+                                >
+                                  Resend ticket
+                                </button>
+                              ) : null}
                             </div>
                           </div>
                         ) : (
@@ -1048,6 +1087,24 @@ export default function CampaignDetailClient({
                   keep the amount they were created with.
                 </p>
               </div>
+              {campaign.kind === "event" ? (
+                <div>
+                  <Label>Ticket limit (optional)</Label>
+                  <Input
+                    className="mt-1"
+                    inputMode="numeric"
+                    value={editMaxTickets}
+                    onChange={(e) =>
+                      setEditMaxTickets(e.target.value.replace(/[^0-9]/g, ""))
+                    }
+                    placeholder="No limit"
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Leave blank for no cap. Used tickets count until they are
+                    refunded or revoked.
+                  </p>
+                </div>
+              ) : null}
               <div className="grid gap-2 sm:grid-cols-2">
                 <div>
                   <Label>Start date (optional)</Label>
@@ -1108,6 +1165,12 @@ export default function CampaignDetailClient({
                       description: editDesc,
                       amountDue,
                       freeEvent: campaign.kind === "event" && editFreeEvent,
+                      maxTickets:
+                        campaign.kind === "event"
+                          ? editMaxTickets.trim()
+                            ? Number(editMaxTickets)
+                            : null
+                          : undefined,
                       startDate: editStartDate || null,
                       endDate: editEndDate || null,
                       payerCoversEpf: editPayerCoversEpf,

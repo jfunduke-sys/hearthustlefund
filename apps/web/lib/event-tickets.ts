@@ -97,10 +97,16 @@ export async function fulfillFreeEventTicket(
     .maybeSingle();
   const stated = await billLineTotal(admin, billId);
   const eventBill = campaign?.kind === "event" || bill.kind === "event_ticket";
+  const campaignAmount = campaign?.amount_due;
   const free =
     eventBill &&
-    (Number(campaign?.amount_due) === 0 || stated === 0);
+    ((campaignAmount != null && Number(campaignAmount) === 0) || stated === 0);
   if (!free) return loadEventTicketByBillId(billId);
+
+  const existing = await loadEventTicketByBillId(billId);
+  if (!existing && !(await eventHasCapacity(bill.payment_campaign_id as string))) {
+    throw new Error("This event is at capacity.");
+  }
 
   if (bill.status !== "paid") {
     await admin.from("program_bills").update({ status: "paid" }).eq("id", billId);
@@ -108,41 +114,25 @@ export async function fulfillFreeEventTicket(
   return issueEventTicketForPaidBill({ billId });
 }
 
-/** Issue one admit code after an event ticket bill is paid. Idempotent. */
-export async function issueEventTicketForPaidBill(input: {
-  billId: string;
-  paymentId?: string | null;
-}): Promise<IssuedEventTicket | null> {
+export async function eventHasCapacity(campaignId: string): Promise<boolean> {
   const admin = createAdminClient();
-  const { data: existing } = await admin
-    .from("event_tickets")
-    .select("id, admit_code, holder_name, status, payment_campaign_id")
-    .eq("program_bill_id", input.billId)
-    .maybeSingle();
+  const { data, error } = await admin.rpc("event_has_capacity", {
+    p_campaign_id: campaignId,
+  });
+  if (error?.message?.includes("event_has_capacity")) return true;
+  if (error) throw new Error(error.message);
+  return data !== false;
+}
 
-  if (existing) {
-    if (existing.status === "void") {
-      await admin
-        .from("event_tickets")
-        .update({
-          status: "issued",
-          voided_at: null,
-          program_payment_id: input.paymentId ?? null,
-        })
-        .eq("id", existing.id)
-        .eq("status", "void");
-    }
-    const title = await campaignTitle(admin, existing.payment_campaign_id as string);
-    return {
-      id: existing.id as string,
-      admitCode: existing.admit_code as string,
-      holderName: (existing.holder_name as string) || "Guest",
-      status: existing.status === "void" ? "issued" : (existing.status as string),
-      campaignId: existing.payment_campaign_id as string,
-      campaignTitle: title,
-    };
-  }
-
+/** Issue one admit code after an event ticket bill is paid. Idempotent. */
+export async function issueEventTicketForPaidBill(
+  input: {
+    billId: string;
+    paymentId?: string | null;
+  },
+  attempt = 0
+): Promise<IssuedEventTicket | null> {
+  const admin = createAdminClient();
   const { data: bill } = await admin
     .from("program_bills")
     .select(
@@ -151,10 +141,60 @@ export async function issueEventTicketForPaidBill(input: {
     .eq("id", input.billId)
     .maybeSingle();
   if (!bill?.payment_campaign_id || !bill.payment_account_id) return null;
+  if (
+    bill.status === "cancelled" ||
+    bill.status === "refunded" ||
+    bill.status !== "paid"
+  ) {
+    return null;
+  }
+
+  const { data: existing } = await admin
+    .from("event_tickets")
+    .select("id, admit_code, holder_name, status, payment_campaign_id")
+    .eq("program_bill_id", input.billId)
+    .maybeSingle();
+
+  if (existing) {
+    const title = await campaignTitle(admin, existing.payment_campaign_id as string);
+    if (existing.status === "void") {
+      // Re-pay after a full refund. Thank-you reloads and webhook retries
+      // never reach here because the bill is no longer paid.
+      await admin
+        .from("event_tickets")
+        .update({
+          status: "issued",
+          voided_at: null,
+          checked_in_at: null,
+          checked_in_by: null,
+          checked_in_station: null,
+          program_payment_id: input.paymentId ?? null,
+        })
+        .eq("id", existing.id)
+        .eq("status", "void");
+      await sendPaidEventTicketEmailIfNeeded(existing.id as string, true);
+      return {
+        id: existing.id as string,
+        admitCode: existing.admit_code as string,
+        holderName: (existing.holder_name as string) || "Guest",
+        status: "issued",
+        campaignId: existing.payment_campaign_id as string,
+        campaignTitle: title,
+      };
+    }
+    await sendPaidEventTicketEmailIfNeeded(existing.id as string);
+    return {
+      id: existing.id as string,
+      admitCode: existing.admit_code as string,
+      holderName: (existing.holder_name as string) || "Guest",
+      status: existing.status as string,
+      campaignId: existing.payment_campaign_id as string,
+      campaignTitle: title,
+    };
+  }
 
   const kind = await loadCampaignKind(admin, bill.payment_campaign_id as string);
   if (kind !== "event" && bill.kind !== "event_ticket") return null;
-  if (bill.status === "cancelled" || bill.status === "refunded") return null;
 
   let holder =
     (typeof bill.student_name === "string" && bill.student_name.trim()) || "";
@@ -185,13 +225,15 @@ export async function issueEventTicketForPaidBill(input: {
     .single();
 
   if (error) {
-    if (error.code === "23505") {
-      return issueEventTicketForPaidBill(input);
+    if (error.code === "23505" && attempt < 3) {
+      return issueEventTicketForPaidBill(input, attempt + 1);
     }
     if (error.message.includes("event_tickets")) return null;
     throw new Error(error.message);
   }
   if (!inserted) return null;
+
+  await sendPaidEventTicketEmailIfNeeded(inserted.id as string);
 
   return {
     id: inserted.id as string,
@@ -325,4 +367,98 @@ async function campaignTitle(
     .eq("id", campaignId)
     .maybeSingle();
   return (data?.title as string) || "Event";
+}
+
+export async function sendPaidEventTicketEmailIfNeeded(
+  ticketId: string,
+  force = false
+): Promise<{ sent: boolean; skipped: boolean; error: string | null }> {
+  const { sendTransactionalEmail } = await import("@/lib/send-transactional-email");
+  const { formatAdmitCodeDisplay } = await import("@heart-and-hustle/shared");
+  const admin = createAdminClient();
+  const { data: ticket } = await admin
+    .from("event_tickets")
+    .select(
+      "id, admit_code, holder_name, status, payment_campaign_id, payment_campaign_participant_id, program_bill_id, ticket_email_sent_at"
+    )
+    .eq("id", ticketId)
+    .maybeSingle();
+  if (!ticket || ticket.status === "void") {
+    return { sent: false, skipped: true, error: "Ticket is not available." };
+  }
+  if (!force && ticket.ticket_email_sent_at) {
+    return { sent: false, skipped: true, error: null };
+  }
+
+  const stated = ticket.program_bill_id
+    ? await billLineTotal(admin, ticket.program_bill_id as string)
+    : null;
+  if (stated === 0) {
+    return { sent: false, skipped: true, error: null };
+  }
+
+  const [{ data: campaign }, { data: participant }, { data: bill }] =
+    await Promise.all([
+      admin
+        .from("payment_campaigns")
+        .select("title, payment_account_id")
+        .eq("id", ticket.payment_campaign_id)
+        .maybeSingle(),
+      ticket.payment_campaign_participant_id
+        ? admin
+            .from("payment_campaign_participants")
+            .select("email, complimentary")
+            .eq("id", ticket.payment_campaign_participant_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      ticket.program_bill_id
+        ? admin
+            .from("program_bills")
+            .select("payer_email")
+            .eq("id", ticket.program_bill_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+  if (participant && (participant as { complimentary?: boolean }).complimentary) {
+    return { sent: false, skipped: true, error: null };
+  }
+
+  const to =
+    (typeof participant?.email === "string" && participant.email.trim()) ||
+    (typeof bill?.payer_email === "string" && bill.payer_email.trim()) ||
+    "";
+  if (!to) {
+    return { sent: false, skipped: true, error: "No email on this ticket." };
+  }
+
+  const { data: account } = campaign?.payment_account_id
+    ? await admin
+        .from("payment_accounts")
+        .select("organization_name")
+        .eq("id", campaign.payment_account_id)
+        .maybeSingle()
+    : { data: null };
+
+  const base =
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+    "https://www.hearthustlefund.com";
+  const admitUrl = `${base}/admit/${encodeURIComponent(ticket.admit_code as string)}`;
+  const display = formatAdmitCodeDisplay(ticket.admit_code as string);
+  const eventTitle = (campaign?.title as string) || "Event";
+  const orgName = (account?.organization_name as string) || "the organizer";
+  const guestName = (ticket.holder_name as string) || "Guest";
+  const result = await sendTransactionalEmail({
+    to,
+    subject: `Your ticket for ${eventTitle}`,
+    text: `Hi ${guestName},\n\nYour ticket for ${eventTitle} is ready.\nAdmit code: ${display}\n${admitUrl}\n\nShow this code at the door. It works once.`,
+    html: `<p>Hi ${guestName},</p><p>Your ticket for <strong>${eventTitle}</strong> from ${orgName} is ready.</p><p>Admit code: <strong>${display}</strong></p><p><a href="${admitUrl}">Open your ticket</a></p><p>Show this code at the door. It works once.</p>`,
+  });
+  if (!result.ok) {
+    return { sent: false, skipped: Boolean(result.skipped), error: result.error };
+  }
+  await admin
+    .from("event_tickets")
+    .update({ ticket_email_sent_at: new Date().toISOString() })
+    .eq("id", ticketId);
+  return { sent: true, skipped: false, error: null };
 }

@@ -59,6 +59,9 @@ export default async function OrgPaymentCampaignPage({
     payer_covers_epf?: boolean | null;
     join_code?: string | null;
     kind?: string | null;
+    max_tickets?: number | null;
+    light_show_join_code?: string | null;
+    light_show_enabled?: boolean | null;
     last_payout_amount: number | null;
     last_payout_at: string | null;
     closed_at: string | null;
@@ -66,7 +69,7 @@ export default async function OrgPaymentCampaignPage({
   };
 
   const fullSelect =
-    "id, title, description, activity_name, amount_due, status, start_date, end_date, logo_url, payer_covers_epf, join_code, kind, last_payout_amount, last_payout_at, closed_at, payment_account_id";
+    "id, title, description, activity_name, amount_due, status, start_date, end_date, logo_url, payer_covers_epf, join_code, kind, max_tickets, light_show_join_code, light_show_enabled, last_payout_amount, last_payout_at, closed_at, payment_account_id";
   const midSelect =
     "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, payment_account_id";
   const baseSelect =
@@ -87,7 +90,9 @@ export default async function OrgPaymentCampaignPage({
       full.error.message.includes("join_code") ||
       full.error.message.includes("logo_url") ||
       full.error.message.includes("payer_covers_epf") ||
-      full.error.message.includes("kind")
+      full.error.message.includes("kind") ||
+      full.error.message.includes("max_tickets") ||
+      full.error.message.includes("light_show")
     ) {
       const mid = await admin
         .from("payment_campaigns")
@@ -626,6 +631,13 @@ export default async function OrgPaymentCampaignPage({
             : null,
         joinCode: (campaign.join_code as string | null | undefined) ?? null,
         kind: campaign.kind === "event" ? "event" : "payment",
+        maxTickets:
+          campaign.max_tickets != null && Number.isFinite(Number(campaign.max_tickets))
+            ? Number(campaign.max_tickets)
+            : null,
+        lightShowJoinCode:
+          (campaign.light_show_join_code as string | null | undefined) ?? null,
+        lightShowEnabled: campaign.light_show_enabled === true,
         accountAdmin,
         coOrganizers,
         pendingInvites,

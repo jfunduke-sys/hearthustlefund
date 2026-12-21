@@ -50,10 +50,25 @@ export function isValidAdmitCodeFormat(raw: string): boolean {
   return true;
 }
 
+function randomCharsetIndex(max: number): number {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj?.getRandomValues) {
+    const buf = new Uint32Array(1);
+    const limit = Math.floor(0x100000000 / max) * max;
+    let value = 0;
+    do {
+      cryptoObj.getRandomValues(buf);
+      value = buf[0]!;
+    } while (value >= limit);
+    return value % max;
+  }
+  throw new Error("Secure random number generator is not available.");
+}
+
 export function generateRandomAdmitCode(): string {
   let out = "";
   for (let i = 0; i < ADMIT_CODE_LENGTH; i++) {
-    const idx = Math.floor(Math.random() * TEAM_JOIN_CHARSET.length);
+    const idx = randomCharsetIndex(TEAM_JOIN_CHARSET.length);
     out += TEAM_JOIN_CHARSET[idx]!;
   }
   return out;

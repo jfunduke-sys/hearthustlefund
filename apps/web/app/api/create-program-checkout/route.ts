@@ -3,6 +3,8 @@ import Stripe from "stripe";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
+import { eventHasCapacity } from "@/lib/event-tickets";
+import { sumActiveProgramPayments } from "@/lib/program-payment-totals";
 import {
   HH_PRODUCT_PROGRAM_PAYMENT,
   computeProgramPaymentCheckout,
@@ -163,12 +165,34 @@ export async function POST(request: Request) {
     (s, l) => s + Number(l.quantity) * Number(l.unit_amount),
     0
   );
-  const { data: prior } = await admin
-    .from("program_payments")
-    .select("amount")
-    .eq("bill_id", bill.id);
-  const already = (prior ?? []).reduce((s, r) => s + Number(r.amount), 0);
+  const already = await sumActiveProgramPayments(admin, bill.id as string);
   const remaining = Math.round((stated - already) * 100) / 100;
+  if (
+    bill.payment_campaign_id &&
+    (bill.kind === "event_ticket" || remaining > 0)
+  ) {
+    const { data: camp } = await admin
+      .from("payment_campaigns")
+      .select("kind")
+      .eq("id", bill.payment_campaign_id)
+      .maybeSingle();
+    if (camp?.kind === "event" || bill.kind === "event_ticket") {
+      const { data: existingTicket } = await admin
+        .from("event_tickets")
+        .select("id, status")
+        .eq("program_bill_id", bill.id)
+        .maybeSingle();
+      if (
+        (!existingTicket || existingTicket.status === "void") &&
+        !(await eventHasCapacity(bill.payment_campaign_id as string))
+      ) {
+        return NextResponse.json(
+          { error: "This event is at capacity." },
+          { status: 400 }
+        );
+      }
+    }
+  }
   if (remaining < MIN_DONATION_DOLLARS) {
     return NextResponse.json(
       { error: `Amount due must be at least $${MIN_DONATION_DOLLARS}.` },

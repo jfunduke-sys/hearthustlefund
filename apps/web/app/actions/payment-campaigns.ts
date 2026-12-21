@@ -68,6 +68,15 @@ function parseOptionalYmd(raw: string | null | undefined): string | null {
   return m ? m[1] : null;
 }
 
+function parseOptionalMaxTickets(raw: unknown): number | null {
+  if (raw == null || raw === "") return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new Error("Enter a ticket limit of at least 1, or leave it blank.");
+  }
+  return Math.floor(n);
+}
+
 /** Pending check + paid payouts reserve/clear campaign net. */
 const PAYOUT_BALANCE_STATUSES = ["pending", "paid"] as const;
 
@@ -160,6 +169,8 @@ export async function createPaymentCampaign(input: {
   kind?: PaymentCampaignKind | null;
   /** When true, event tickets are $0 and admit codes issue on join. */
   freeEvent?: boolean;
+  /** Optional event capacity. Null means no cap. */
+  maxTickets?: number | null;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -218,6 +229,10 @@ export async function createPaymentCampaign(input: {
     kind,
   };
   if (activityName) baseInsert.activity_name = activityName;
+  if (kind === "event") {
+    const maxTickets = parseOptionalMaxTickets(input.maxTickets);
+    if (maxTickets != null) baseInsert.max_tickets = maxTickets;
+  }
   if (lightShowJoinCode) {
     baseInsert.light_show_join_code = lightShowJoinCode;
     baseInsert.light_show_enabled = false;
@@ -254,6 +269,7 @@ export async function createPaymentCampaign(input: {
       if (errMsg.includes("kind")) delete strip.kind;
       if (errMsg.includes("light_show_join_code")) delete strip.light_show_join_code;
       if (errMsg.includes("light_show_enabled")) delete strip.light_show_enabled;
+      if (errMsg.includes("max_tickets")) delete strip.max_tickets;
       if (
         errMsg.includes("join_code") ||
         errMsg.includes("activity_name") ||
@@ -396,6 +412,7 @@ export async function updatePaymentCampaign(input: {
   endDate?: string | null;
   payerCoversEpf?: boolean;
   freeEvent?: boolean;
+  maxTickets?: number | null;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -438,6 +455,9 @@ export async function updatePaymentCampaign(input: {
   if (typeof input.payerCoversEpf === "boolean") {
     patch.payer_covers_epf = input.payerCoversEpf;
   }
+  if (kind === "event" && input.maxTickets !== undefined) {
+    patch.max_tickets = parseOptionalMaxTickets(input.maxTickets);
+  }
   const { error } = await admin
     .from("payment_campaigns")
     .update(patch)
@@ -457,6 +477,11 @@ export async function updatePaymentCampaign(input: {
     if (error.message.includes("activity_name")) {
       throw new Error(
         "Team/club/activity column is missing. Run the payment campaign activity name migration in Supabase."
+      );
+    }
+    if (error.message.includes("max_tickets")) {
+      throw new Error(
+        "Ticket capacity is not set up yet. Run the event ticketing safety migration in Supabase."
       );
     }
     throw new Error(error.message);

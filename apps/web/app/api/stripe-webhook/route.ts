@@ -27,7 +27,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
-  if (event.type === "checkout.session.completed") {
+  if (
+    event.type === "checkout.session.completed" ||
+    event.type === "checkout.session.async_payment_succeeded"
+  ) {
     const session = event.data.object as Stripe.Checkout.Session;
     const product = session.metadata?.hh_product;
     const result =
@@ -65,16 +68,25 @@ export async function POST(request: Request) {
       }
     } else {
       const refund = event.data.object as Stripe.Refund;
-      if (refund.status === "succeeded" || refund.status === "pending") {
+      if (refund.status === "succeeded") {
         const pi =
           typeof refund.payment_intent === "string"
             ? refund.payment_intent
             : refund.payment_intent?.id;
         if (pi) {
-          await markProgramPaymentRefundedByStripePaymentId({
-            stripePaymentId: pi,
-            stripeRefundId: refund.id,
+          const intent = await stripe.paymentIntents.retrieve(pi, {
+            expand: ["latest_charge"],
           });
+          const charge =
+            intent.latest_charge && typeof intent.latest_charge !== "string"
+              ? intent.latest_charge
+              : null;
+          if (charge?.refunded) {
+            await markProgramPaymentRefundedByStripePaymentId({
+              stripePaymentId: pi,
+              stripeRefundId: refund.id,
+            });
+          }
         }
       }
     }

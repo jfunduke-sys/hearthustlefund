@@ -2,7 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { campaignAmountAllowsJoin } from "@/lib/campaign-amount";
-import { fulfillFreeEventTicket } from "@/lib/event-tickets";
+import { eventHasCapacity, fulfillFreeEventTicket } from "@/lib/event-tickets";
 import {
   paymentCampaignAcceptsNewPayments,
   paymentCampaignKind,
@@ -157,6 +157,13 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
       }
     );
     if (existing) return { ...existing, alreadyJoined: true };
+  }
+
+  if (
+    campaignKind === "event" &&
+    !(await eventHasCapacity(campaign.id as string))
+  ) {
+    throw new Error("This event is at capacity.");
   }
 
   const insertRow: Record<string, unknown> = {

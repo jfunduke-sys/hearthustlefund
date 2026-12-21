@@ -36,23 +36,36 @@ export async function recordProgramPaymentFromCheckoutSession(
       : session.payment_intent?.id ?? session.id;
 
   const admin = createAdminClient();
-  const { data: existing } = await admin
+  const existingFull = await admin
     .from("program_payments")
-    .select("id, bill_id")
+    .select("id, bill_id, refunded_at")
     .eq("stripe_payment_id", paymentId)
     .maybeSingle();
+  const existing = existingFull.error?.message.includes("refunded_at")
+    ? (
+        await admin
+          .from("program_payments")
+          .select("id, bill_id")
+          .eq("stripe_payment_id", paymentId)
+          .maybeSingle()
+      ).data
+    : existingFull.data;
   if (existing) {
+    if ("refunded_at" in existing && existing.refunded_at) {
+      return { inserted: false, skipped: false };
+    }
     const existingBillId = (existing.bill_id as string | null) || billId;
     if (existingBillId) {
-      await issueEventTicketForPaidBill({
-        billId: existingBillId,
-        paymentId: existing.id as string,
-      }).catch((err: unknown) => {
-        console.error(
-          "[event ticket]",
-          err instanceof Error ? err.message : err
-        );
-      });
+      try {
+        await issueEventTicketForPaidBill({
+          billId: existingBillId,
+          paymentId: existing.id as string,
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : "Could not issue ticket.";
+        console.error("[event ticket]", message);
+        return { inserted: false, skipped: false, error: message };
+      }
     }
     return { inserted: false, skipped: false };
   }
@@ -205,15 +218,16 @@ export async function recordProgramPaymentFromCheckoutSession(
       .select("id")
       .eq("stripe_payment_id", paymentId)
       .maybeSingle();
-    await issueEventTicketForPaidBill({
-      billId,
-      paymentId: (paymentRowSaved?.id as string | undefined) ?? null,
-    }).catch((err: unknown) => {
-      console.error(
-        "[event ticket]",
-        err instanceof Error ? err.message : err
-      );
-    });
+    try {
+      await issueEventTicketForPaidBill({
+        billId,
+        paymentId: (paymentRowSaved?.id as string | undefined) ?? null,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Could not issue ticket.";
+      console.error("[event ticket]", message);
+      return { inserted: true, skipped: false, error: message };
+    }
   }
 
   return { inserted: true, skipped: false };

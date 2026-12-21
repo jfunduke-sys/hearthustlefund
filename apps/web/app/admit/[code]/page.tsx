@@ -7,6 +7,7 @@ import {
 } from "@heart-and-hustle/shared";
 import { BRAND } from "@/lib/brand";
 import { loadEventTicketByAdmitCode } from "@/lib/event-tickets";
+import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
@@ -32,6 +33,7 @@ export default async function AdmitTicketPage({
   const qrSrc = `/api/qr?url=${encodeURIComponent(admitUrl)}`;
   const used = ticket.status === "checked_in";
   const voided = ticket.status === "void";
+  const lightShow = await publicLightShowStateForCampaign(ticket.campaignId);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -76,6 +78,16 @@ export default async function AdmitTicketPage({
         <p className="text-xs text-slate-500">
           Door staff will scan this code with a camera or barcode scanner.
         </p>
+        {lightShow?.enabled ? (
+          <p>
+            <Link
+              href={`/show/${encodeURIComponent(lightShow.joinCode)}`}
+              className="text-sm text-hh-primary underline"
+            >
+              Join the crowd light show
+            </Link>
+          </p>
+        ) : null}
       </main>
     </div>
   );

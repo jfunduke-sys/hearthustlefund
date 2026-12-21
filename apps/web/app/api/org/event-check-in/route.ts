@@ -75,7 +75,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Sign in to check in tickets." }, { status: 401 });
   }
 
-  const campaignId = new URL(request.url).searchParams.get("campaignId")?.trim() ?? "";
+  const url = new URL(request.url);
+  const campaignId = url.searchParams.get("campaignId")?.trim() ?? "";
+  const lookup = url.searchParams.get("q")?.trim() ?? "";
   if (!campaignId) {
     return NextResponse.json({ error: "Missing event." }, { status: 400 });
   }
@@ -83,6 +85,56 @@ export async function GET(request: Request) {
   try {
     await requireEventCheckInAccess({ userId: user.id, campaignId });
     const admin = createAdminClient();
+    if (lookup) {
+      const like = `%${lookup.replace(/[%_,]/g, "")}%`;
+      const { data: tickets } = await admin
+        .from("event_tickets")
+        .select(
+          "id, holder_name, admit_code, status, payment_campaign_participant_id"
+        )
+        .eq("payment_campaign_id", campaignId)
+        .neq("status", "void")
+        .ilike("holder_name", like)
+        .limit(12);
+      const { data: parts } = await admin
+        .from("payment_campaign_participants")
+        .select("id, full_name, email")
+        .eq("payment_campaign_id", campaignId)
+        .or(`full_name.ilike.${like},email.ilike.${like}`)
+        .limit(12);
+      const partIds = (parts ?? []).map((p) => p.id as string);
+      const { data: partTickets } = partIds.length
+        ? await admin
+            .from("event_tickets")
+            .select(
+              "id, holder_name, admit_code, status, payment_campaign_participant_id"
+            )
+            .eq("payment_campaign_id", campaignId)
+            .neq("status", "void")
+            .in("payment_campaign_participant_id", partIds)
+        : { data: [] };
+      const emailByPart = new Map(
+        (parts ?? []).map((p) => [p.id as string, (p.email as string | null) ?? null])
+      );
+      const merged = new Map<string, {
+        id: string;
+        holderName: string;
+        admitCode: string;
+        status: string;
+        email: string | null;
+      }>();
+      for (const row of [...(tickets ?? []), ...(partTickets ?? [])]) {
+        merged.set(row.id as string, {
+          id: row.id as string,
+          holderName: (row.holder_name as string) || "Guest",
+          admitCode: row.admit_code as string,
+          status: row.status as string,
+          email:
+            emailByPart.get(row.payment_campaign_participant_id as string) ?? null,
+        });
+      }
+      return NextResponse.json({ matches: Array.from(merged.values()).slice(0, 12) });
+    }
     const [{ count: issued }, { count: admitted }, recent] = await Promise.all([
       admin
         .from("event_tickets")

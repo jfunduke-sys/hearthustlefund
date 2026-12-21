@@ -32,8 +32,19 @@ type ScanOutcome = {
 };
 
 const STATION_KEY = "hh-event-checkin-station";
+const RETRY_KEY = "hh-event-checkin-retry";
 const CAMERA_COOLDOWN_MS = 4000;
 const SAME_CODE_CLEAR_MS = 1200;
+const JSQR_INTERVAL_MS = 120;
+const JSQR_MAX_WIDTH = 640;
+
+type LookupMatch = {
+  id: string;
+  holderName: string;
+  admitCode: string;
+  status: string;
+  email: string | null;
+};
 
 function beep(ok: boolean) {
   try {
@@ -81,9 +92,14 @@ export default function EventCheckInClient({
   );
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
+  const cameraOnRef = useRef(false);
+  const jsQRRef = useRef<typeof import("jsqr").default | null>(null);
+  const lastJsQrAtRef = useRef(0);
 
   const [station, setStation] = useState("");
   const [typed, setTyped] = useState("");
+  const [lookup, setLookup] = useState("");
+  const [matches, setMatches] = useState<LookupMatch[]>([]);
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraErr, setCameraErr] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ScanOutcome | null>(null);
@@ -94,15 +110,31 @@ export default function EventCheckInClient({
   const [busy, setBusy] = useState(false);
 
   const focusScanner = useCallback(() => {
+    if (cameraOnRef.current) return;
     const el = inputRef.current;
     if (!el) return;
-    if (document.activeElement?.id === "station-label") return;
+    const activeId = document.activeElement?.id;
+    if (activeId === "station-label" || activeId === "guest-lookup") return;
     el.focus();
   }, []);
 
   useEffect(() => {
+    cameraOnRef.current = cameraOn;
+  }, [cameraOn]);
+
+  useEffect(() => {
     const saved = window.localStorage.getItem(`${STATION_KEY}:${campaignId}`);
     if (saved) setStation(saved);
+    try {
+      const queued = JSON.parse(
+        window.localStorage.getItem(`${RETRY_KEY}:${campaignId}`) || "[]"
+      ) as string[];
+      if (Array.isArray(queued) && queued.length) {
+        queueRef.current.push(...queued.filter((item) => typeof item === "string"));
+      }
+    } catch {
+      /* ignore bad retry cache */
+    }
     focusScanner();
   }, [campaignId, focusScanner]);
 
@@ -118,12 +150,19 @@ export default function EventCheckInClient({
     };
   }, [focusScanner]);
 
+  const persistRetryQueue = useCallback(() => {
+    window.localStorage.setItem(
+      `${RETRY_KEY}:${campaignId}`,
+      JSON.stringify(queueRef.current)
+    );
+  }, [campaignId]);
+
   const processQueue = useCallback(async () => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     while (queueRef.current.length > 0) {
-      const raw = queueRef.current.shift()!;
+      const raw = queueRef.current[0]!;
       try {
         const res = await fetch("/api/org/event-check-in", {
           method: "POST",
@@ -137,6 +176,8 @@ export default function EventCheckInClient({
         const data = (await res.json().catch(() => ({}))) as ScanOutcome & {
           error?: string;
         };
+        queueRef.current.shift();
+        persistRetryQueue();
         if (!res.ok) {
           setScanErr(data.error || "Could not check in this ticket.");
           beep(false);
@@ -161,15 +202,26 @@ export default function EventCheckInClient({
           ].slice(0, 12)
         );
       } catch {
-        setScanErr("Network problem. Scan again.");
+        persistRetryQueue();
+        setScanErr("Network problem. The scan is saved and will retry.");
         beep(false);
+        break;
       }
     }
     busyRef.current = false;
     setBusy(false);
     setTyped("");
     focusScanner();
-  }, [campaignId, focusScanner, station]);
+  }, [campaignId, focusScanner, persistRetryQueue, station]);
+
+  useEffect(() => {
+    if (queueRef.current.length) void processQueue();
+    const onOnline = () => {
+      if (queueRef.current.length) void processQueue();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [processQueue]);
 
   const enqueueScan = useCallback(
     (raw: string) => {
@@ -215,6 +267,10 @@ export default function EventCheckInClient({
             }).BarcodeDetector({ formats: ["qr_code"] })
           : null;
 
+      if (!detector && !jsQRRef.current) {
+        jsQRRef.current = (await import("jsqr")).default;
+      }
+
       const tick = async () => {
         if (!videoRef.current || videoRef.current.readyState < 2) {
           rafRef.current = requestAnimationFrame(() => void tick());
@@ -225,16 +281,22 @@ export default function EventCheckInClient({
           if (detector) {
             const found = await detector.detect(videoRef.current);
             raw = found[0]?.rawValue ?? null;
-          } else if (canvas) {
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-              canvas.width = videoRef.current.videoWidth;
-              canvas.height = videoRef.current.videoHeight;
-              ctx.drawImage(videoRef.current, 0, 0);
-              const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-              const jsQR = (await import("jsqr")).default;
-              const decoded = jsQR(image.data, image.width, image.height);
-              raw = decoded?.data ?? null;
+          } else if (canvas && jsQRRef.current) {
+            const nowMs = Date.now();
+            if (nowMs - lastJsQrAtRef.current >= JSQR_INTERVAL_MS) {
+              lastJsQrAtRef.current = nowMs;
+              const ctx = canvas.getContext("2d");
+              if (ctx) {
+                const srcW = videoRef.current.videoWidth || JSQR_MAX_WIDTH;
+                const srcH = videoRef.current.videoHeight || JSQR_MAX_WIDTH;
+                const scale = Math.min(1, JSQR_MAX_WIDTH / srcW);
+                canvas.width = Math.max(1, Math.round(srcW * scale));
+                canvas.height = Math.max(1, Math.round(srcH * scale));
+                ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+                const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const decoded = jsQRRef.current(image.data, image.width, image.height);
+                raw = decoded?.data ?? null;
+              }
             }
           }
           const now = Date.now();
@@ -434,6 +496,74 @@ export default function EventCheckInClient({
           </div>
         </div>
         {scanErr ? <p className="mt-2 text-sm text-red-600">{scanErr}</p> : null}
+        <div className="mt-3">
+          <Label htmlFor="guest-lookup">Find guest by name or email</Label>
+          <div className="mt-1 flex gap-2">
+            <Input
+              id="guest-lookup"
+              value={lookup}
+              onChange={(e) => setLookup(e.target.value)}
+              placeholder="Guest name or email"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={lookup.trim().length < 2}
+              onClick={() => {
+                void fetch(
+                  `/api/org/event-check-in?campaignId=${encodeURIComponent(campaignId)}&q=${encodeURIComponent(lookup.trim())}`
+                )
+                  .then(async (res) => {
+                    const data = (await res.json().catch(() => ({}))) as {
+                      matches?: LookupMatch[];
+                      error?: string;
+                    };
+                    if (!res.ok) {
+                      setScanErr(data.error || "Could not search guests.");
+                      return;
+                    }
+                    setMatches(data.matches ?? []);
+                    if (!(data.matches ?? []).length) {
+                      setScanErr("No matching tickets on this event.");
+                    } else {
+                      setScanErr(null);
+                    }
+                  })
+                  .catch(() => setScanErr("Network problem. Try the search again."));
+              }}
+            >
+              Search
+            </Button>
+          </div>
+          {matches.length ? (
+            <ul className="mt-2 divide-y rounded-lg border">
+              {matches.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
+                >
+                  <span>
+                    <span className="font-medium">{row.holderName}</span>
+                    {row.email ? (
+                      <span className="ml-2 text-xs text-slate-500">{row.email}</span>
+                    ) : null}
+                    <span className="ml-2 font-mono text-xs text-slate-500">
+                      {formatAdmitCodeDisplay(row.admitCode)}
+                    </span>
+                  </span>
+                  <Button
+                    type="button"
+                    className="bg-hh-primary text-white"
+                    disabled={row.status === "checked_in"}
+                    onClick={() => enqueueScan(row.admitCode)}
+                  >
+                    {row.status === "checked_in" ? "Already in" : "Check in"}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       </section>
 
       <details className="shrink-0 rounded-2xl bg-white p-3 text-slate-900">
