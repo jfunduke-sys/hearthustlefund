@@ -46,7 +46,7 @@ export const LIGHT_SHOW_PRESETS: Array<{
   { id: "slow_blink", label: "Slow Blink", hint: "One long flash each second" },
   { id: "medium_blink", label: "Medium Blink", hint: "Two even flashes each second" },
   { id: "quick_blink", label: "Quick Blink", hint: "Fastest safe flash, three each second" },
-  { id: "beat_flash", label: "Beat Flash", hint: "Flashes on each kick the listening device hears" },
+  { id: "beat_flash", label: "Beat Flash", hint: "Flashes with the song from the same laptop or a nearby microphone" },
   { id: "heartbeat", label: "Heartbeat", hint: "Thump-thump, then a longer pause" },
 ];
 

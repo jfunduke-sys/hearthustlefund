@@ -2,13 +2,26 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import {
   LIGHT_SHOW_PRESETS,
   type LightShowPreset,
   type LightShowState,
 } from "@/lib/light-show";
-import { startOrganizerBeatListen } from "@/lib/light-show-beat";
+import {
+  canCaptureComputerAudio,
+  captureOrganizerComputerAudioStream,
+  captureOrganizerMicStream,
+  startOrganizerBeatListen,
+  type BeatAudioSource,
+} from "@/lib/light-show-beat";
 
 async function readClockOffset(): Promise<number> {
   const t0 = Date.now();
@@ -17,6 +30,16 @@ async function readClockOffset(): Promise<number> {
   const t1 = Date.now();
   if (typeof data.serverMs !== "number") return 0;
   return data.serverMs - (t0 + (t1 - t0) / 2);
+}
+
+function beatAudioSourceKey(campaignId: string): string {
+  return `hh-light-show-beat-source:${campaignId}`;
+}
+
+function readBeatAudioSource(campaignId: string): BeatAudioSource {
+  if (!canCaptureComputerAudio()) return "microphone";
+  const saved = window.localStorage.getItem(beatAudioSourceKey(campaignId));
+  return saved === "microphone" ? "microphone" : "computer";
 }
 
 function beatDeviceId(campaignId: string): string {
@@ -47,12 +70,17 @@ export default function LightShowController({
   const [copied, setCopied] = useState(false);
   const [listening, setListening] = useState(false);
   const [deviceId, setDeviceId] = useState("");
+  const [beatAudioSource, setBeatAudioSource] =
+    useState<BeatAudioSource>("microphone");
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [computerAudioAvailable, setComputerAudioAvailable] = useState(false);
   const listenRef = useRef<{ stop: () => void } | null>(null);
   const listeningRef = useRef(false);
   const offsetRef = useRef(0);
   const deviceIdRef = useRef("");
   const startingListenRef = useRef(false);
   const micBlockedRef = useRef(false);
+  const beatAudioSourceRef = useRef<BeatAudioSource>("microphone");
   const runningBeatRef = useRef(false);
   const hitInFlightRef = useRef(false);
   const pendingHitRef = useRef<{
@@ -82,6 +110,11 @@ export default function LightShowController({
     const id = beatDeviceId(campaignId);
     deviceIdRef.current = id;
     setDeviceId(id);
+    const available = canCaptureComputerAudio();
+    setComputerAudioAvailable(available);
+    const source = readBeatAudioSource(campaignId);
+    beatAudioSourceRef.current = source;
+    setBeatAudioSource(source);
     void load().catch((e: unknown) =>
       setErr(e instanceof Error ? e.message : "Could not load the light show.")
     );
@@ -212,14 +245,33 @@ export default function LightShowController({
     startingListenRef.current = true;
     micBlockedRef.current = false;
     setErr(null);
+    let stream: MediaStream | null = null;
     try {
+      const source = beatAudioSourceRef.current;
+      stream =
+        source === "computer"
+          ? await captureOrganizerComputerAudioStream()
+          : await captureOrganizerMicStream();
       const claimed = await send({ action: "beat_claim" });
-      if (!claimed) return;
+      if (!claimed) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       offsetRef.current = await readClockOffset();
       stopListen();
       const listener = await startOrganizerBeatListen({
+        stream,
         clockOffsetMs: () => offsetRef.current,
+        detectLatencyMs: source === "computer" ? 12 : 28,
         onError: (message) => setErr(message),
+        onEnded: () => {
+          void releaseBeat();
+          setErr(
+            source === "computer"
+              ? "Computer audio sharing stopped. Turn the beat listener on again and share the music audio."
+              : "The beat microphone stopped. Turn it on again."
+          );
+        },
         onHit: (hit) => {
           void sendHit(hit);
         },
@@ -228,17 +280,20 @@ export default function LightShowController({
       listeningRef.current = true;
       setListening(true);
     } catch (e: unknown) {
+      stream?.getTracks().forEach((track) => track.stop());
       micBlockedRef.current = true;
       await send({ action: "beat_release" });
       setErr(
         e instanceof Error
           ? e.message
-          : "Microphone permission is needed so this device can follow the beat."
+          : beatAudioSourceRef.current === "computer"
+            ? "Chrome needs permission to share the music audio from this computer."
+            : "Microphone permission is needed so this device can follow the beat."
       );
     } finally {
       startingListenRef.current = false;
     }
-  }, [send, sendHit, stopListen]);
+  }, [releaseBeat, send, sendHit, stopListen]);
 
   useEffect(() => {
     if (!listening) return;
@@ -256,7 +311,7 @@ export default function LightShowController({
           if (res.ok) return;
           stopListen();
           const data = (await res.json().catch(() => ({}))) as { error?: string };
-          setErr(data.error || "This device no longer holds the beat microphone.");
+          setErr(data.error || "This device no longer holds the beat listener.");
         })
         .catch(() => undefined);
     }, 3000);
@@ -292,6 +347,7 @@ export default function LightShowController({
     if (
       enabled &&
       preset === "beat_flash" &&
+      beatAudioSource === "microphone" &&
       thisDeviceHoldsBeat &&
       !listening &&
       !busy &&
@@ -300,6 +356,7 @@ export default function LightShowController({
       void startListen();
     }
   }, [
+    beatAudioSource,
     busy,
     enabled,
     listening,
@@ -400,16 +457,66 @@ export default function LightShowController({
 
           {preset === "beat_flash" ? (
             <section className="rounded-2xl bg-white p-4 text-slate-900">
-              <h2 className="font-semibold">Beat Flash</h2>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h2 className="font-semibold">Beat Flash</h2>
+                <button
+                  type="button"
+                  className="text-sm font-medium text-hh-primary underline"
+                  onClick={() => setSetupOpen(true)}
+                >
+                  Setup instructions
+                </button>
+              </div>
               <p className="mt-1 text-sm text-slate-600">
-                Only one organizer device can use its microphone to catch the beat.
-                Guest phones do not use a microphone. Hold the listening phone or
-                laptop next to a speaker so it hears the kick drum more than the
-                crowd.
+                Best practice is to play the music and run Beat Flash on the same
+                laptop or MacBook, in Safari or Chrome. Guest phones do not listen
+                for the beat.
               </p>
               <p className="mt-2 text-sm text-slate-700">
                 Tap Start, wait 3 seconds, then start the music.
               </p>
+              {computerAudioAvailable ? (
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
+                      beatAudioSource === "computer"
+                        ? "border-hh-primary bg-red-50"
+                        : "border-slate-200"
+                    }`}
+                    onClick={() => {
+                      beatAudioSourceRef.current = "computer";
+                      setBeatAudioSource("computer");
+                      window.localStorage.setItem(
+                        beatAudioSourceKey(campaignId),
+                        "computer"
+                      );
+                      if (listening || thisDeviceHoldsBeat) void releaseBeat();
+                    }}
+                  >
+                    Computer audio
+                  </button>
+                  <button
+                    type="button"
+                    className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
+                      beatAudioSource === "microphone"
+                        ? "border-hh-primary bg-red-50"
+                        : "border-slate-200"
+                    }`}
+                    onClick={() => {
+                      beatAudioSourceRef.current = "microphone";
+                      setBeatAudioSource("microphone");
+                      window.localStorage.setItem(
+                        beatAudioSourceKey(campaignId),
+                        "microphone"
+                      );
+                      if (listening || thisDeviceHoldsBeat) void releaseBeat();
+                    }}
+                  >
+                    Microphone
+                  </button>
+                </div>
+              ) : null}
               <div className="mt-3">
                 <ToggleSwitch
                   id={`beat-mic-${campaignId}`}
@@ -419,13 +526,23 @@ export default function LightShowController({
                     if (on) void startListen();
                     else void releaseBeat();
                   }}
-                  label="This device is the beat microphone"
+                  label={
+                    beatAudioSource === "computer"
+                      ? "This computer is listening to the music"
+                      : "This device is the beat microphone"
+                  }
                   description={
                     otherDeviceHoldsBeat
-                      ? `${holderLabel} already has the beat microphone on.`
-                      : thisDeviceHoldsBeat || listening
-                        ? "Listening next to the speaker. Tap Start, wait 3 seconds, then start the music."
-                        : "Turn this on, then hold this device next to a speaker."
+                      ? `${holderLabel} already has the beat listener on.`
+                      : thisDeviceHoldsBeat && !listening
+                        ? "Turn this on again so this device can hear the music."
+                        : thisDeviceHoldsBeat || listening
+                          ? beatAudioSource === "computer"
+                            ? "Listening to this computer's music. Tap Start, wait 3 seconds, then start the music."
+                            : "Listening with the microphone. Tap Start, wait 3 seconds, then start the music."
+                          : beatAudioSource === "computer"
+                            ? "Turn this on, then share the music tab or this computer's audio in Chrome."
+                            : "Turn this on. On a laptop or MacBook, play the music on this same computer. On a phone, hold it next to a speaker."
                   }
                 />
               </div>
@@ -476,6 +593,67 @@ export default function LightShowController({
       {err ? (
         <p className={`text-sm ${compact ? "text-red-600" : "text-red-300"}`}>{err}</p>
       ) : null}
+      <Dialog open={setupOpen} onOpenChange={setSetupOpen}>
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto text-slate-900">
+          <DialogHeader>
+            <DialogTitle>Beat Flash setup</DialogTitle>
+            <DialogDescription>
+              Best practice is to play the music and run the light show on the
+              same laptop or MacBook, in Safari or Chrome.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 text-sm text-slate-700">
+            <section>
+              <h3 className="font-semibold text-slate-900">
+                Same laptop or MacBook
+              </h3>
+              <ol className="mt-2 list-decimal space-y-1 pl-5">
+                <li>Open the light show controls on that computer.</li>
+                <li>Play the music on the same computer.</li>
+                <li>
+                  In Chrome, choose Computer audio, turn the listener on, then
+                  share the music tab with Share tab audio, or share the entire
+                  screen with Share system audio.
+                </li>
+                <li>
+                  In Safari, choose Microphone. Safari cannot share computer
+                  audio, so the MacBook microphone listens while the music plays
+                  on that same MacBook.
+                </li>
+                <li>Tap Start, wait 3 seconds, then start the music.</li>
+              </ol>
+            </section>
+            <section>
+              <h3 className="font-semibold text-slate-900">
+                Microphone setup
+              </h3>
+              <ol className="mt-2 list-decimal space-y-1 pl-5">
+                <li>
+                  Use this if you are on Safari, an iPad, a phone, or Chrome
+                  cannot share computer audio.
+                </li>
+                <li>
+                  Turn on the beat microphone on one organizer device only.
+                </li>
+                <li>
+                  If the music is playing on that same laptop or MacBook, leave
+                  the computer where it is and keep the volume up.
+                </li>
+                <li>
+                  If the music is playing from another device or the gym
+                  speakers, hold the listening phone or laptop next to a speaker
+                  and away from the crowd.
+                </li>
+                <li>Tap Start, wait 3 seconds, then start the music.</li>
+              </ol>
+            </section>
+            <p>
+              Mute notification sounds if Chrome is sharing the whole
+              computer&apos;s audio. Guest phones never use a microphone.
+            </p>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

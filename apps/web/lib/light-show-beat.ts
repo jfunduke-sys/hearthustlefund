@@ -14,6 +14,55 @@ type BeatListener = {
   stop: () => void;
 };
 
+export type BeatAudioSource = "computer" | "microphone";
+
+export function canCaptureComputerAudio(): boolean {
+  if (typeof navigator === "undefined") return false;
+  if (typeof navigator.mediaDevices?.getDisplayMedia !== "function") return false;
+  const ua = navigator.userAgent || "";
+  const iPadOs =
+    navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1;
+  if (/iPhone|iPad|iPod|Android/i.test(ua) || iPadOs) return false;
+  const safari = /Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua);
+  if (safari) return false;
+  return true;
+}
+
+export async function captureOrganizerMicStream(): Promise<MediaStream> {
+  return navigator.mediaDevices.getUserMedia({
+    audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+    },
+    video: false,
+  });
+}
+
+export async function captureOrganizerComputerAudioStream(): Promise<MediaStream> {
+  if (!canCaptureComputerAudio()) {
+    throw new Error(
+      "This browser cannot listen to computer audio. Use Chrome on the same laptop or MacBook, or switch to the microphone."
+    );
+  }
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: true,
+    audio: true,
+    systemAudio: "include",
+  } as DisplayMediaStreamOptions);
+  const audioTracks = stream.getAudioTracks();
+  if (!audioTracks.length) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new Error(
+      "No computer audio was shared. In Chrome, choose the music tab and turn on Share tab audio, or share the entire screen and turn on Share system audio."
+    );
+  }
+  for (const track of stream.getVideoTracks()) {
+    track.enabled = false;
+  }
+  return stream;
+}
+
 const MIN_BPM = 40;
 const MAX_BPM = 180;
 const HOP_MS = 12;
@@ -197,22 +246,23 @@ function fluxStats(values: number[]): { mean: number; std: number } {
 }
 
 /**
- * Organizer-device microphone hit detector.
+ * Organizer-device hit detector.
  * Audio stays on this device. Only flash hits leave the page.
  */
 export async function startOrganizerBeatListen(input: {
+  stream: MediaStream;
   clockOffsetMs: () => number;
+  detectLatencyMs?: number;
   onHit: (hit: LiveBeatHit) => void;
   onError: (message: string) => void;
+  onEnded?: () => void;
 }): Promise<BeatListener> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    },
-    video: false,
-  });
+  const stream = input.stream;
+  if (!stream.getAudioTracks().length) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new Error("This browser cannot listen for the beat.");
+  }
+  const detectLatencyMs = input.detectLatencyMs ?? DETECT_LATENCY_MS;
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext })
@@ -233,6 +283,14 @@ export async function startOrganizerBeatListen(input: {
   analyser.fftSize = 1024;
   analyser.smoothingTimeConstant = 0;
   source.connect(analyser);
+
+  const handleEnded = () => {
+    if (stopped) return;
+    input.onEnded?.();
+  };
+  for (const track of stream.getTracks()) {
+    track.addEventListener("ended", handleEnded);
+  }
 
   const bins = new Float32Array(analyser.frequencyBinCount);
   const previousBins = new Float32Array(analyser.frequencyBinCount);
@@ -325,7 +383,7 @@ export async function startOrganizerBeatListen(input: {
             seq,
             playAtServerMs: Math.round(
               now -
-                DETECT_LATENCY_MS +
+                detectLatencyMs +
                 input.clockOffsetMs() +
                 LIVE_HIT_SYNC_LEAD_MS
             ),
@@ -346,6 +404,9 @@ export async function startOrganizerBeatListen(input: {
     stop: () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      for (const track of stream.getTracks()) {
+        track.removeEventListener("ended", handleEnded);
+      }
       source.disconnect();
       analyser.disconnect();
       stream.getTracks().forEach((t) => t.stop());
