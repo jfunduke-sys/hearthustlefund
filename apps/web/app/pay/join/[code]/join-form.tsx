@@ -36,6 +36,7 @@ export default function JoinPaymentCampaignForm({
   const [error, setError] = useState<string | null>(initialError);
   const closed = Boolean(initialError) || !campaignTitle || amountDue == null;
   const freeEvent = kind === "event" && amountDue === 0;
+  const paidEvent = kind === "event" && amountDue != null && amountDue > 0;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -49,8 +50,10 @@ export default function JoinPaymentCampaignForm({
         email: email.trim() || null,
         phone: phone.trim() || null,
       });
-      // Share page (link + QR) — not the payer checkout page.
-      router.push(`/pay/${encodeURIComponent(res.token)}/share`);
+      const tokenPath = `/pay/${encodeURIComponent(res.token)}`;
+      // Paid events go straight to checkout so joining is not mistaken for a ticket.
+      // Free events and dues still land on the share / ticket page.
+      router.push(paidEvent ? tokenPath : `${tokenPath}/share`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not join.");
       setLoading(false);
@@ -101,7 +104,7 @@ export default function JoinPaymentCampaignForm({
               {freeEvent
                 ? "Enter the guest name to get a free ticket and a one-time admit code for the door."
                 : kind === "event"
-                  ? "Enter the guest name to get a personal ticket pay link. After payment, that guest receives a one-time admit code for the door."
+                  ? "Enter the guest name, then pay for the ticket. The one-time admit code is issued after payment."
                   : "Enter the participant name to get a personal pay link and QR code for the preset amount. Send that link to a parent or payer — payment is credited to this participant on the campaign."}
             </p>
             <div>
@@ -155,11 +158,13 @@ export default function JoinPaymentCampaignForm({
               disabled={loading}
             >
               {loading
-                ? "Creating pay link…"
+                ? paidEvent
+                  ? "Continuing to payment…"
+                  : "Creating pay link…"
                 : freeEvent
                   ? "Get Free Ticket"
                   : kind === "event"
-                    ? "Get Ticket Pay Link"
+                    ? "Continue to Payment"
                     : "Get My Link & QR"}
             </Button>
           </form>

@@ -6,7 +6,10 @@ import {
   fulfillFreeEventTicket,
   loadEventTicketByBillId,
 } from "@/lib/event-tickets";
-import { formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
+import {
+  formatAdmitCodeDisplay,
+  paymentCampaignKind,
+} from "@heart-and-hustle/shared";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
@@ -25,7 +28,7 @@ export default async function PayLinkSharePage({
   const { data: bill } = await admin
     .from("program_bills")
     .select(
-      "id, title, student_name, payment_account_id, payment_campaign_id, unique_link_token, status"
+      "id, title, student_name, payment_account_id, payment_campaign_id, unique_link_token, status, kind"
     )
     .eq("unique_link_token", token)
     .maybeSingle();
@@ -35,6 +38,7 @@ export default async function PayLinkSharePage({
   let organizationName = "Organization";
   let programName: string | null = null;
   let campaignTitle = (bill.title as string) || "Payment";
+  let campaignKind: "payment" | "event" = "payment";
   if (bill.payment_account_id) {
     const { data: acct } = await admin
       .from("payment_accounts")
@@ -46,13 +50,25 @@ export default async function PayLinkSharePage({
     programName = (acct.program_name as string | null) ?? null;
   }
   if (bill.payment_campaign_id) {
-    const { data: camp } = await admin
+    const first = await admin
       .from("payment_campaigns")
-      .select("title")
+      .select("title, kind")
       .eq("id", bill.payment_campaign_id)
       .maybeSingle();
+    let camp = first.data as { title?: string | null; kind?: string | null } | null;
+    if (first.error?.message?.includes("kind")) {
+      const fallback = await admin
+        .from("payment_campaigns")
+        .select("title")
+        .eq("id", bill.payment_campaign_id)
+        .maybeSingle();
+      camp = fallback.data as { title?: string | null } | null;
+    }
     if (camp?.title) campaignTitle = camp.title as string;
+    campaignKind = paymentCampaignKind(camp?.kind);
   }
+  const isEventTicket =
+    campaignKind === "event" || bill.kind === "event_ticket";
 
   const { data: lines } = await admin
     .from("program_bill_lines")
@@ -93,6 +109,8 @@ export default async function PayLinkSharePage({
       admitUrl={admitUrl}
       admitCode={ticket ? formatAdmitCodeDisplay(ticket.admitCode) : null}
       ticketStatus={ticket?.status ?? null}
+      isEventTicket={isEventTicket}
+      payHref={`/pay/${encodeURIComponent(token)}`}
     />
   );
 }

@@ -423,7 +423,7 @@ export default function CampaignDetailClient({
             {campaign.kind === "event"
               ? freeEvent
                 ? "Share this so each guest can join and receive a one-time admit code. This is a free event — no payment."
-                : "Share this so each guest gets a personal ticket pay link. After payment they receive a one-time admit code for the door."
+                : "Share this so each guest can enter their name and pay. After payment they receive a one-time admit code for the door."
               : "Share this so each participant gets a personal pay link for the preset amount due, credited to their name on this campaign."}
           </p>
           {campaign.amountDue != null ? (

@@ -11,6 +11,7 @@ import {
   ScrollView,
   Keyboard,
 } from "react-native";
+import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@heart-and-hustle/shared";
 import {
   joinPaymentCampaignAuthenticated,
+  payUrl,
   signupPaymentParticipant,
 } from "../lib/payment-campaign";
 import { getPostAuthHrefForCurrentUser } from "../lib/post-auth-route";
@@ -43,12 +45,24 @@ export default function PaySetupScreen() {
     organizationName?: string | string[];
     programName?: string | string[];
     amountDue?: string | string[];
+    kind?: string | string[];
   }>();
   const joinCode = first(params.joinCode) ?? "";
   const campaignTitle = first(params.campaignTitle) ?? "Payment campaign";
   const organizationName = first(params.organizationName) ?? "";
   const programName = first(params.programName) ?? "";
   const amountDue = Number(first(params.amountDue) ?? "0");
+  const kind = first(params.kind) === "event" ? "event" : "payment";
+  const paidEvent = kind === "event" && Number.isFinite(amountDue) && amountDue > 0;
+
+  async function openPaidEventCheckout(token: string) {
+    if (!paidEvent || !token) return;
+    try {
+      await Linking.openURL(payUrl(token));
+    } catch {
+      /* Guest can still open the pay page from My Events. */
+    }
+  }
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -89,13 +103,14 @@ export default function PaySetupScreen() {
         if (!session?.access_token) {
           throw new Error("Session expired. Sign in again, then join.");
         }
-        await joinPaymentCampaignAuthenticated({
+        const joined = await joinPaymentCampaignAuthenticated({
           accessToken: session.access_token,
           joinCode,
           fullName: fullName.trim(),
           phone: phone.trim() || null,
         });
         await maybeOfferBiometricUnlock();
+        await openPaidEventCheckout(joined.token);
         router.replace(await getPostAuthHrefForCurrentUser());
         return;
       }
@@ -114,7 +129,7 @@ export default function PaySetupScreen() {
       }
 
       const loginEmail = email.trim().toLowerCase();
-      await signupPaymentParticipant({
+      const signedUp = await signupPaymentParticipant({
         joinCode,
         email: loginEmail,
         password,
@@ -134,6 +149,7 @@ export default function PaySetupScreen() {
         );
       }
       await maybeOfferBiometricUnlock();
+      await openPaidEventCheckout(signedUp.token);
       router.replace(await getPostAuthHrefForCurrentUser());
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Setup failed");
@@ -238,8 +254,12 @@ export default function PaySetupScreen() {
           ) : (
             <Text style={styles.btnText}>
               {alreadySignedIn
-                ? "Join & Get Pay Link"
-                : "Create Account & Get Pay Link"}
+                ? paidEvent
+                  ? "Join & Pay for Ticket"
+                  : "Join & Get Pay Link"
+                : paidEvent
+                  ? "Create Account & Pay for Ticket"
+                  : "Create Account & Get Pay Link"}
             </Text>
           )}
         </Pressable>

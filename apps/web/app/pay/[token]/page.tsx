@@ -7,7 +7,10 @@ import {
   fulfillFreeEventTicket,
   loadEventTicketByBillId,
 } from "@/lib/event-tickets";
-import { formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
+import {
+  formatAdmitCodeDisplay,
+  paymentCampaignKind,
+} from "@heart-and-hustle/shared";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
@@ -36,6 +39,7 @@ export default async function PayPage({
   let logoUrl: string | null = null;
   /** Payment campaigns default: payer covers EPF (added on top). */
   let payerCoversEpf = true;
+  let campaignKind: "payment" | "event" = "payment";
   if (bill.payment_account_id) {
     const { data: acct } = await admin
       .from("payment_accounts")
@@ -48,19 +52,33 @@ export default async function PayPage({
     if (bill.payment_campaign_id) {
       const { data: camp, error: campErr } = await admin
         .from("payment_campaigns")
-        .select("logo_url, payer_covers_epf")
+        .select("logo_url, payer_covers_epf, kind")
         .eq("id", bill.payment_campaign_id)
         .maybeSingle();
       if (!campErr && camp) {
         logoUrl = (camp.logo_url as string | null | undefined) ?? null;
         payerCoversEpf = camp.payer_covers_epf !== false;
+        campaignKind = paymentCampaignKind(
+          (camp as { kind?: string | null }).kind
+        );
       } else if (campErr?.message?.includes("payer_covers_epf")) {
         const { data: campLogo } = await admin
           .from("payment_campaigns")
-          .select("logo_url")
+          .select("logo_url, kind")
           .eq("id", bill.payment_campaign_id)
           .maybeSingle();
         logoUrl = (campLogo?.logo_url as string | null | undefined) ?? null;
+        campaignKind = paymentCampaignKind(
+          (campLogo as { kind?: string | null } | null)?.kind
+        );
+      } else if (campErr?.message?.includes("kind")) {
+        const { data: campNoKind } = await admin
+          .from("payment_campaigns")
+          .select("logo_url, payer_covers_epf")
+          .eq("id", bill.payment_campaign_id)
+          .maybeSingle();
+        logoUrl = (campNoKind?.logo_url as string | null | undefined) ?? null;
+        payerCoversEpf = campNoKind?.payer_covers_epf !== false;
       }
     }
   } else if (bill.fundraiser_id) {
@@ -106,6 +124,8 @@ export default async function PayPage({
     bill.status === "paid" || stated === 0
       ? await loadEventTicketByBillId(bill.id as string)
       : null;
+  const isEventTicket =
+    campaignKind === "event" || bill.kind === "event_ticket";
 
   return (
     <PayForm
@@ -135,6 +155,12 @@ export default async function PayPage({
       admitCode={ticket ? formatAdmitCodeDisplay(ticket.admitCode) : null}
       admitHref={
         ticket ? `/admit/${encodeURIComponent(ticket.admitCode)}` : null
+      }
+      isEventTicket={isEventTicket}
+      parentPayHref={
+        isEventTicket
+          ? `/pay/${encodeURIComponent(params.token)}/share`
+          : null
       }
     />
   );

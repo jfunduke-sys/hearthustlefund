@@ -16,6 +16,8 @@ export default function PayLinkShareClient({
   admitUrl = null,
   admitCode = null,
   ticketStatus = null,
+  isEventTicket = false,
+  payHref = null,
 }: {
   payUrl: string;
   studentName: string;
@@ -27,12 +29,15 @@ export default function PayLinkShareClient({
   admitUrl?: string | null;
   admitCode?: string | null;
   ticketStatus?: string | null;
+  isEventTicket?: boolean;
+  payHref?: string | null;
 }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedQr, setCopiedQr] = useState(false);
   const [copyErr, setCopyErr] = useState<string | null>(null);
 
   const showAdmit = Boolean(admitUrl && admitCode);
+  const unpaidEvent = isEventTicket && !showAdmit;
   const qrSrc = useMemo(() => {
     const target = showAdmit && admitUrl ? admitUrl : payUrl;
     return target ? `/api/qr?url=${encodeURIComponent(target)}` : "";
@@ -94,12 +99,18 @@ export default function PayLinkShareClient({
       </header>
       <main className="mx-auto max-w-lg space-y-5 px-4 py-8">
         <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
-          {showAdmit ? "Your event ticket" : "Your personal pay link"}
+          {showAdmit
+            ? "Your event ticket"
+            : unpaidEvent
+              ? "Ticket not paid yet"
+              : "Your personal pay link"}
         </p>
         <h1 className="text-2xl font-extrabold text-hh-dark">
           {showAdmit
             ? "Show this admit code at the door"
-            : "Send this to your parent or payer"}
+            : unpaidEvent
+              ? "Pay to receive the admit code"
+              : "Send this to your parent or payer"}
         </h1>
         <p className="text-slate-600">
           {studentName}
@@ -115,8 +126,18 @@ export default function PayLinkShareClient({
         <p className="text-sm text-slate-600">
           {showAdmit
             ? "This admit code works once. Door staff can scan the QR with a camera or barcode scanner."
-            : "Do not pay here yourself unless you are the payer. Copy the link or share the QR so someone else can open the payment page."}
+            : unpaidEvent
+              ? "Joining did not complete this ticket. Pay now, or send this payment link to a parent. The admit code is issued after payment."
+              : "Do not pay here yourself unless you are the payer. Copy the link or share the QR so someone else can open the payment page."}
         </p>
+        {unpaidEvent && payHref ? (
+          <Link
+            href={payHref}
+            className="inline-flex w-full items-center justify-center rounded-md bg-hh-primary px-4 py-2 text-sm font-medium text-white hover:bg-hh-primary/90"
+          >
+            Pay for this ticket
+          </Link>
+        ) : null}
         {showAdmit ? (
           <section className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-5 text-center">
             <p className="text-sm font-semibold text-emerald-900">Admit code</p>
@@ -140,7 +161,7 @@ export default function PayLinkShareClient({
 
         <section className="space-y-3 rounded-xl border bg-white p-5">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-            Payment link
+            {unpaidEvent ? "Parent payment link" : "Payment link"}
           </h2>
           <p className="break-all rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-hh-dark">
             {payUrl}
@@ -161,7 +182,9 @@ export default function PayLinkShareClient({
           <p className="text-sm text-slate-600">
             {showAdmit
               ? "Door staff scan this QR to check in the ticket."
-              : "Someone can scan this to open the same payment page."}
+              : unpaidEvent
+                ? "A parent can scan this to open the ticket payment page. This is not an admit code."
+                : "Someone can scan this to open the same payment page."}
           </p>
           {qrSrc ? (
             // eslint-disable-next-line @next/next/no-img-element

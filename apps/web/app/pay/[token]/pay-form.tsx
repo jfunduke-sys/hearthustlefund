@@ -53,6 +53,8 @@ type Props = {
   pageUrl: string;
   admitCode?: string | null;
   admitHref?: string | null;
+  isEventTicket?: boolean;
+  parentPayHref?: string | null;
 };
 
 export default function PayForm({
@@ -70,6 +72,8 @@ export default function PayForm({
   pageUrl,
   admitCode = null,
   admitHref = null,
+  isEventTicket = false,
+  parentPayHref = null,
 }: Props) {
   const remaining = Math.round((stated - paid) * 100) / 100;
   const closed =
@@ -179,7 +183,9 @@ export default function PayForm({
           />
         ) : null}
         <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
-          Program payment — not a donation
+          {isEventTicket
+            ? "Event ticket — payment required"
+            : "Program payment — not a donation"}
         </p>
         <h1 className="text-2xl font-extrabold text-hh-dark">{bill.title}</h1>
         <p className="text-slate-600">
@@ -193,6 +199,12 @@ export default function PayForm({
           Status: {formatProgramBillStatus(bill.status)}
           {bill.dueDate ? ` · Due ${bill.dueDate}` : ""}
         </p>
+        {isEventTicket && !closed ? (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            This ticket is not paid yet. Pay now to receive the one-time admit
+            code for the door.
+          </p>
+        ) : null}
 
         <ul className="divide-y rounded-xl border bg-white text-sm">
           {lines.map((l, i) => (
@@ -337,15 +349,28 @@ export default function PayForm({
             >
               {loading
                 ? "Redirecting…"
-                : `Continue — pay $${breakdown.totalCharged.toFixed(2)}`}
+                : isEventTicket
+                  ? `Pay for ticket — $${breakdown.totalCharged.toFixed(2)}`
+                  : `Continue — pay $${breakdown.totalCharged.toFixed(2)}`}
             </Button>
+            {isEventTicket && parentPayHref ? (
+              <p className="text-center text-sm">
+                <Link href={parentPayHref} className="text-hh-primary underline">
+                  Have a parent pay
+                </Link>
+              </p>
+            ) : null}
           </div>
         )}
 
-        {pageUrl ? (
+        {pageUrl && !(isEventTicket && closed) ? (
           <CheckoutQrBlock
             pageUrl={pageUrl}
-            title="Scan to open this payment page. The link does not include student contact details."
+            title={
+              isEventTicket
+                ? "A parent can scan this to open the same ticket payment page."
+                : "Scan to open this payment page. The link does not include student contact details."
+            }
             printHref={`/pay/${encodeURIComponent(bill.token)}/print`}
           />
         ) : null}

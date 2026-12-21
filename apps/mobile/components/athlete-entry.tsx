@@ -486,7 +486,9 @@ export default function AthleteEntry({
                 <Text style={styles.createHint}>
                   {paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
                     ? "Create your account to get your free ticket and admit code."
-                    : "Create your account to get your personal pay link and QR."}
+                    : paymentCampaign.kind === "event"
+                      ? "Create your account, then pay for the ticket. The admit code is issued after payment."
+                      : "Create your account to get your personal pay link and QR."}
                 </Text>
                 <Pressable
                   style={styles.btnPrimary}
@@ -499,6 +501,7 @@ export default function AthleteEntry({
                         organizationName: paymentCampaign.organizationName,
                         programName: paymentCampaign.programName,
                         amountDue: String(paymentCampaign.amountDue),
+                        kind: paymentCampaign.kind ?? "payment",
                       },
                     })
                   }
