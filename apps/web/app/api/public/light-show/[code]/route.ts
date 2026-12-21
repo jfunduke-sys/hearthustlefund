@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   loadLightShowCampaignByCode,
   loadOrCreateLightShowSession,
-  toLightShowState,
+  toPublicLightShowState,
 } from "@/lib/light-show-server";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ export async function GET(
   }
   try {
     const session = await loadOrCreateLightShowSession(campaign);
-    return NextResponse.json(toLightShowState(campaign, session), {
+    return NextResponse.json(toPublicLightShowState(campaign, session), {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (e: unknown) {

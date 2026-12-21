@@ -14,6 +14,7 @@ export default function PayLinkShareClient({
   programName,
   printHref,
   admitUrl = null,
+  lightShowHref = null,
   admitCode = null,
   ticketStatus = null,
   isEventTicket = false,
@@ -27,6 +28,7 @@ export default function PayLinkShareClient({
   programName: string | null;
   printHref: string;
   admitUrl?: string | null;
+  lightShowHref?: string | null;
   admitCode?: string | null;
   ticketStatus?: string | null;
   isEventTicket?: boolean;
@@ -155,6 +157,20 @@ export default function PayLinkShareClient({
               <a href={admitUrl} className="text-sm text-hh-primary underline">
                 Open ticket page
               </a>
+            ) : null}
+            {lightShowHref ? (
+              <div className="space-y-1">
+                <p className="text-sm text-slate-600">
+                  Save this ticket on your phone. Join once and keep the
+                  flashlight page open.
+                </p>
+                <a
+                  href={lightShowHref}
+                  className="text-sm font-semibold text-hh-primary underline"
+                >
+                  Join the flashlight show
+                </a>
+              </div>
             ) : null}
           </section>
         ) : null}

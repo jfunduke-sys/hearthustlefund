@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+import LightShowController from "./light-show/light-show-controller";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const MAX_LOGO_MB = 5;
@@ -295,20 +296,12 @@ export default function CampaignDetailClient({
             </div>
             <div className="flex flex-wrap gap-2">
               {campaign.kind === "event" ? (
-                <>
-                  <Link
-                    href={`/org/payments/c/${encodeURIComponent(campaign.id)}/check-in`}
-                    className="inline-flex items-center rounded-md bg-hh-primary px-3 py-2 text-sm font-semibold text-white hover:bg-hh-primary/90"
-                  >
-                    Door Check-in
-                  </Link>
-                  <Link
-                    href={`/org/payments/c/${encodeURIComponent(campaign.id)}/light-show`}
-                    className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
-                  >
-                    Light Show
-                  </Link>
-                </>
+                <Link
+                  href={`/org/payments/c/${encodeURIComponent(campaign.id)}/check-in`}
+                  className="inline-flex items-center rounded-md bg-hh-primary px-3 py-2 text-sm font-semibold text-white hover:bg-hh-primary/90"
+                >
+                  Door Check-in
+                </Link>
               ) : null}
               <a
                 className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
@@ -433,6 +426,24 @@ export default function CampaignDetailClient({
             </ul>
           </div>
         </section>
+
+        {campaign.kind === "event" ? (
+          <section className="rounded-xl border bg-white p-5">
+            <h2 className="font-semibold text-hh-dark">Flashlight Show</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Turn the show on, share the ticket link, then start and stop
+              sequences during the event. Guests join once and keep the same
+              page open.
+            </p>
+            <div className="mt-4">
+              <LightShowController
+                campaignId={campaign.id}
+                appBase={appBase}
+                compact
+              />
+            </div>
+          </section>
+        ) : null}
 
         <section className="rounded-xl border bg-white p-5">
           <h2 className="font-semibold text-hh-dark">

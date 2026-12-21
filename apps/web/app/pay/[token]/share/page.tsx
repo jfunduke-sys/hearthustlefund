@@ -6,6 +6,7 @@ import {
   fulfillFreeEventTicket,
   loadEventTicketByBillId,
 } from "@/lib/event-tickets";
+import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 import {
   formatAdmitCodeDisplay,
   paymentCampaignKind,
@@ -98,6 +99,13 @@ export default async function PayLinkSharePage({
   const admitUrl = ticket
     ? `${base}/admit/${encodeURIComponent(ticket.admitCode)}`
     : null;
+  const lightShow = bill.payment_campaign_id
+    ? await publicLightShowStateForCampaign(bill.payment_campaign_id as string)
+    : null;
+  const lightShowHref =
+    ticket && lightShow?.enabled
+      ? `/show/${encodeURIComponent(lightShow.joinCode)}`
+      : null;
 
   return (
     <PayLinkShareClient
@@ -109,6 +117,7 @@ export default async function PayLinkSharePage({
       programName={programName}
       printHref={`/pay/${encodeURIComponent(token)}/print`}
       admitUrl={admitUrl}
+      lightShowHref={lightShowHref}
       admitCode={ticket ? formatAdmitCodeDisplay(ticket.admitCode) : null}
       ticketStatus={ticket?.status ?? null}
       isEventTicket={isEventTicket}

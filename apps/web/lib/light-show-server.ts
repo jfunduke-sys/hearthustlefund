@@ -1,9 +1,11 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  BEAT_LISTENER_STALE_MS,
   LIGHT_SHOW_BRAND_COLORS,
-  isLightShowPreset,
+  isBeatDeviceId,
   isLightShowStatus,
   lightShowChannel,
+  normalizeLightShowPreset,
   parseLightShowColors,
   type LightShowState,
 } from "@/lib/light-show";
@@ -33,7 +35,15 @@ type SessionRow = {
   beat_zero_server_ms: number | null;
   start_server_ms: number | null;
   epoch: number;
+  beat_listener_user_id?: string | null;
+  beat_listener_device_id?: string | null;
+  beat_listener_name?: string | null;
+  beat_listener_role?: string | null;
+  beat_listener_heartbeat_at?: string | null;
 };
+
+const SESSION_SELECT =
+  "payment_campaign_id, status, mode, preset_type, colors, bpm, beat_zero_server_ms, start_server_ms, epoch, beat_listener_user_id, beat_listener_device_id, beat_listener_name, beat_listener_role, beat_listener_heartbeat_at";
 
 export async function loadLightShowCampaignByCode(
   rawCode: string
@@ -73,9 +83,7 @@ export async function loadOrCreateLightShowSession(
   const admin = createAdminClient();
   const { data } = await admin
     .from("light_show_sessions")
-    .select(
-      "payment_campaign_id, status, mode, preset_type, colors, bpm, beat_zero_server_ms, start_server_ms, epoch"
-    )
+    .select(SESSION_SELECT)
     .eq("payment_campaign_id", campaign.id)
     .maybeSingle();
   if (data) return data as SessionRow;
@@ -92,22 +100,18 @@ export async function loadOrCreateLightShowSession(
         payment_campaign_id: campaign.id,
         status: "idle",
         mode: "preset",
-        preset_type: "solid",
+        preset_type: "hold_on",
         colors,
       },
       { onConflict: "payment_campaign_id", ignoreDuplicates: true }
     )
-    .select(
-      "payment_campaign_id, status, mode, preset_type, colors, bpm, beat_zero_server_ms, start_server_ms, epoch"
-    )
+    .select(SESSION_SELECT)
     .maybeSingle();
   if (inserted.data) return inserted.data as SessionRow;
 
   const again = await admin
     .from("light_show_sessions")
-    .select(
-      "payment_campaign_id, status, mode, preset_type, colors, bpm, beat_zero_server_ms, start_server_ms, epoch"
-    )
+    .select(SESSION_SELECT)
     .eq("payment_campaign_id", campaign.id)
     .maybeSingle();
   if (again.data) return again.data as SessionRow;
@@ -125,9 +129,7 @@ export function toLightShowState(
     title: campaign.title || "Event",
     status: isLightShowStatus(session.status) ? session.status : "idle",
     mode: session.mode === "beat" ? "beat" : "preset",
-    presetType: isLightShowPreset(session.preset_type)
-      ? session.preset_type
-      : "solid",
+    presetType: normalizeLightShowPreset(session.preset_type),
     colors: parseLightShowColors(session.colors),
     bpm: session.bpm != null ? Number(session.bpm) : null,
     beatZeroServerMs:
@@ -138,6 +140,192 @@ export function toLightShowState(
       session.start_server_ms != null ? Number(session.start_server_ms) : null,
     epoch: Number(session.epoch) || 0,
     serverMs: Date.now(),
+    beatListenerUserId: session.beat_listener_user_id ?? null,
+    beatListenerDeviceId: session.beat_listener_device_id ?? null,
+    beatListenerName: session.beat_listener_name ?? null,
+    beatListenerRole: session.beat_listener_role ?? null,
+    beatListenerActive: beatListenerIsActive(session),
+  };
+}
+
+export function toPublicLightShowState(
+  campaign: CampaignLightRow,
+  session: SessionRow
+): LightShowState {
+  const state = toLightShowState(campaign, session);
+  return {
+    campaignId: state.campaignId,
+    enabled: state.enabled,
+    joinCode: state.joinCode,
+    title: state.title,
+    status: state.status,
+    mode: state.mode,
+    presetType: state.presetType,
+    colors: state.colors,
+    bpm: state.bpm,
+    beatZeroServerMs: state.beatZeroServerMs,
+    startServerMs: state.startServerMs,
+    epoch: state.epoch,
+    serverMs: state.serverMs,
+  };
+}
+
+export function beatListenerIsActive(session: {
+  beat_listener_user_id?: string | null;
+  beat_listener_heartbeat_at?: string | null;
+}): boolean {
+  if (!session.beat_listener_user_id || !session.beat_listener_heartbeat_at) {
+    return false;
+  }
+  const beatAt = Date.parse(session.beat_listener_heartbeat_at);
+  return Number.isFinite(beatAt) && Date.now() - beatAt < BEAT_LISTENER_STALE_MS;
+}
+
+export async function claimBeatListener(input: {
+  campaignId: string;
+  userId: string;
+  deviceId: string;
+  name: string;
+  roleLabel: string;
+}): Promise<{ ok: true } | { ok: false; holderName: string; holderRole: string }> {
+  if (!isBeatDeviceId(input.deviceId)) {
+    throw new Error("Missing device.");
+  }
+  const admin = createAdminClient();
+  const session = await admin
+    .from("light_show_sessions")
+    .select(SESSION_SELECT)
+    .eq("payment_campaign_id", input.campaignId)
+    .maybeSingle();
+  const row = session.data as SessionRow | null;
+  if (
+    row &&
+    beatListenerIsActive(row) &&
+    !(
+      row.beat_listener_user_id === input.userId &&
+      row.beat_listener_device_id === input.deviceId
+    )
+  ) {
+    return {
+      ok: false,
+      holderName: row.beat_listener_name || "another organizer",
+      holderRole: row.beat_listener_role || "co-organizer",
+    };
+  }
+
+  const staleBefore = new Date(Date.now() - BEAT_LISTENER_STALE_MS).toISOString();
+  const { data, error } = await admin
+    .from("light_show_sessions")
+    .update({
+      beat_listener_user_id: input.userId,
+      beat_listener_device_id: input.deviceId,
+      beat_listener_name: input.name,
+      beat_listener_role: input.roleLabel,
+      beat_listener_heartbeat_at: new Date().toISOString(),
+      updated_by: input.userId,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("payment_campaign_id", input.campaignId)
+    .or(
+      `beat_listener_heartbeat_at.is.null,beat_listener_heartbeat_at.lt."${staleBefore}",and(beat_listener_user_id.eq.${input.userId},beat_listener_device_id.eq.${input.deviceId})`
+    )
+    .select(SESSION_SELECT)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) {
+    const again = await admin
+      .from("light_show_sessions")
+      .select(SESSION_SELECT)
+      .eq("payment_campaign_id", input.campaignId)
+      .maybeSingle();
+    const holder = again.data as SessionRow | null;
+    return {
+      ok: false,
+      holderName: holder?.beat_listener_name || "another organizer",
+      holderRole: holder?.beat_listener_role || "co-organizer",
+    };
+  }
+  return { ok: true };
+}
+
+export async function heartbeatBeatListener(input: {
+  campaignId: string;
+  userId: string;
+  deviceId: string;
+}): Promise<boolean> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("light_show_sessions")
+    .update({
+      beat_listener_heartbeat_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("payment_campaign_id", input.campaignId)
+    .eq("beat_listener_user_id", input.userId)
+    .eq("beat_listener_device_id", input.deviceId)
+    .select("payment_campaign_id")
+    .maybeSingle();
+  return Boolean(data);
+}
+
+export async function releaseBeatListener(input: {
+  campaignId: string;
+  userId: string;
+  deviceId: string;
+}): Promise<void> {
+  const admin = createAdminClient();
+  await admin
+    .from("light_show_sessions")
+    .update({
+      beat_listener_user_id: null,
+      beat_listener_device_id: null,
+      beat_listener_name: null,
+      beat_listener_role: null,
+      beat_listener_heartbeat_at: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("payment_campaign_id", input.campaignId)
+    .eq("beat_listener_user_id", input.userId)
+    .eq("beat_listener_device_id", input.deviceId);
+}
+
+export async function loadOrganizerBeatLabel(input: {
+  userId: string;
+  campaignId: string;
+  paymentAccountId: string;
+  role: "owner" | "co_organizer";
+}): Promise<{ name: string; roleLabel: string }> {
+  const admin = createAdminClient();
+  const [{ data: accountMember }, { data: campaignMember }] = await Promise.all([
+    admin
+      .from("payment_account_members")
+      .select("first_name, last_name, email")
+      .eq("payment_account_id", input.paymentAccountId)
+      .eq("user_id", input.userId)
+      .maybeSingle(),
+    admin
+      .from("payment_campaign_members")
+      .select("first_name, last_name, email")
+      .eq("payment_campaign_id", input.campaignId)
+      .eq("user_id", input.userId)
+      .maybeSingle(),
+  ]);
+  const first =
+    (campaignMember?.first_name as string | null) ||
+    (accountMember?.first_name as string | null) ||
+    "";
+  const last =
+    (campaignMember?.last_name as string | null) ||
+    (accountMember?.last_name as string | null) ||
+    "";
+  const email =
+    (campaignMember?.email as string | null) ||
+    (accountMember?.email as string | null) ||
+    "";
+  const name = `${first} ${last}`.trim() || email || "Organizer";
+  return {
+    name,
+    roleLabel: input.role === "owner" ? "organizer" : "co-organizer",
   };
 }
 

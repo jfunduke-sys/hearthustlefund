@@ -1,30 +1,60 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import {
   LIGHT_SHOW_PRESETS,
   type LightShowPreset,
   type LightShowState,
 } from "@/lib/light-show";
+import { startOrganizerBeatListen } from "@/lib/light-show-beat";
+
+async function readClockOffset(): Promise<number> {
+  const t0 = Date.now();
+  const res = await fetch("/api/time", { cache: "no-store" });
+  const data = (await res.json()) as { serverMs?: number };
+  const t1 = Date.now();
+  if (typeof data.serverMs !== "number") return 0;
+  return data.serverMs - (t0 + (t1 - t0) / 2);
+}
+
+function beatDeviceId(campaignId: string): string {
+  const key = `hh-light-show-beat-device:${campaignId}`;
+  const existing = window.localStorage.getItem(key);
+  if (existing) return existing;
+  const next =
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `dev-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  window.localStorage.setItem(key, next);
+  return next;
+}
 
 export default function LightShowController({
   campaignId,
   appBase,
+  compact = false,
 }: {
   campaignId: string;
   appBase: string;
+  compact?: boolean;
 }) {
   const [state, setState] = useState<LightShowState | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [preset, setPreset] = useState<LightShowPreset>("solid");
-  const [colors, setColors] = useState(["#C0392B", "#1A1A2E", "#F39C12"]);
-  const [taps, setTaps] = useState<number[]>([]);
+  const [preset, setPreset] = useState<LightShowPreset>("hold_on");
   const [copied, setCopied] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [heardBpm, setHeardBpm] = useState<number | null>(null);
+  const [deviceId, setDeviceId] = useState("");
+  const listenRef = useRef<{ stop: () => void } | null>(null);
+  const listeningRef = useRef(false);
+  const offsetRef = useRef(0);
+  const lastBeatSendRef = useRef(0);
+  const deviceIdRef = useRef("");
+  const startingListenRef = useRef(false);
+  const micBlockedRef = useRef(false);
 
   const load = useCallback(async () => {
     const res = await fetch(
@@ -36,41 +66,162 @@ export default function LightShowController({
     };
     if (!res.ok) throw new Error(data.error || "Could not load the light show.");
     setState(data);
-    setPreset(data.presetType);
-    setColors(data.colors);
+    setPreset((current) => (listeningRef.current ? current : data.presetType));
+    return data;
   }, [campaignId]);
 
   useEffect(() => {
+    const id = beatDeviceId(campaignId);
+    deviceIdRef.current = id;
+    setDeviceId(id);
     void load().catch((e: unknown) =>
       setErr(e instanceof Error ? e.message : "Could not load the light show.")
     );
-  }, [load]);
+    const poll = window.setInterval(() => {
+      void load().catch(() => undefined);
+    }, 2000);
+    return () => window.clearInterval(poll);
+  }, [campaignId, load]);
 
   const send = useCallback(
-    async (body: Record<string, unknown>) => {
-      setBusy(true);
-      setErr(null);
+    async (body: Record<string, unknown>, quiet = false) => {
+      if (!quiet) {
+        setBusy(true);
+        setErr(null);
+      }
       try {
         const res = await fetch("/api/org/light-show/control", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ campaignId, ...body }),
+          body: JSON.stringify({
+            campaignId,
+            deviceId: deviceIdRef.current,
+            ...body,
+          }),
         });
         const data = (await res.json().catch(() => ({}))) as LightShowState & {
           error?: string;
         };
-        if (!res.ok) throw new Error(data.error || "Could not update the show.");
+        if (!res.ok) {
+          if (data.campaignId) {
+            setState(data);
+            setPreset(data.presetType);
+          }
+          throw new Error(data.error || "Could not update the show.");
+        }
         setState(data);
-        setPreset(data.presetType);
-        setColors(data.colors);
+        if (!quiet) setPreset(data.presetType);
+        return data;
       } catch (e: unknown) {
         setErr(e instanceof Error ? e.message : "Could not update the show.");
+        return null;
       } finally {
-        setBusy(false);
+        if (!quiet) setBusy(false);
       }
     },
     [campaignId]
   );
+
+  const stopListen = useCallback(() => {
+    listenRef.current?.stop();
+    listenRef.current = null;
+    listeningRef.current = false;
+    setListening(false);
+  }, []);
+
+  const releaseBeat = useCallback(async () => {
+    stopListen();
+    await send({ action: "beat_release" });
+  }, [send, stopListen]);
+
+  useEffect(() => {
+    const release = () => {
+      if (!listenRef.current) return;
+      stopListen();
+      void fetch("/api/org/light-show/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          campaignId,
+          action: "beat_release",
+          deviceId: deviceIdRef.current,
+        }),
+        keepalive: true,
+      }).catch(() => undefined);
+    };
+    window.addEventListener("pagehide", release);
+    return () => {
+      window.removeEventListener("pagehide", release);
+      release();
+    };
+  }, [campaignId, stopListen]);
+
+  const startListen = useCallback(async () => {
+    if (startingListenRef.current || listenRef.current) return;
+    startingListenRef.current = true;
+    micBlockedRef.current = false;
+    setErr(null);
+    try {
+      const claimed = await send({ action: "beat_claim" });
+      if (!claimed) return;
+      offsetRef.current = await readClockOffset();
+      stopListen();
+      const listener = await startOrganizerBeatListen({
+        clockOffsetMs: () => offsetRef.current,
+        onError: (message) => setErr(message),
+        onUpdate: (update) => {
+          setHeardBpm(update.bpm);
+          const now = Date.now();
+          if (now - lastBeatSendRef.current < 500) return;
+          lastBeatSendRef.current = now;
+          void send(
+            {
+              action: "beat",
+              bpm: update.bpm,
+              beatZeroServerMs: update.beatZeroServerMs,
+            },
+            true
+          );
+        },
+      });
+      listenRef.current = listener;
+      listeningRef.current = true;
+      setListening(true);
+    } catch (e: unknown) {
+      micBlockedRef.current = true;
+      await send({ action: "beat_release" });
+      setErr(
+        e instanceof Error
+          ? e.message
+          : "Microphone permission is needed so this device can follow the beat."
+      );
+    } finally {
+      startingListenRef.current = false;
+    }
+  }, [send, stopListen]);
+
+  useEffect(() => {
+    if (!listening) return;
+    const id = window.setInterval(() => {
+      void fetch("/api/org/light-show/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          campaignId,
+          action: "beat_heartbeat",
+          deviceId: deviceIdRef.current,
+        }),
+      })
+        .then(async (res) => {
+          if (res.ok) return;
+          stopListen();
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          setErr(data.error || "This device no longer holds the beat microphone.");
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, [campaignId, listening, stopListen]);
 
   const joinCode = state?.joinCode ?? "";
   const showUrl = useMemo(() => {
@@ -80,178 +231,218 @@ export default function LightShowController({
     return `${origin}/show/${encodeURIComponent(joinCode)}`;
   }, [appBase, joinCode]);
   const qrSrc = showUrl ? `/api/qr?url=${encodeURIComponent(showUrl)}` : "";
+  const enabled = state?.enabled === true;
+  const holderActive = state?.beatListenerActive === true;
+  const thisDeviceHoldsBeat =
+    holderActive &&
+    Boolean(deviceId) &&
+    state?.beatListenerDeviceId === deviceId;
+  const otherDeviceHoldsBeat = holderActive && !thisDeviceHoldsBeat;
+  const holderLabel = state?.beatListenerName
+    ? `${state.beatListenerName} (${state.beatListenerRole || "co-organizer"})`
+    : "another organizer";
 
-  const tapBpm = useMemo(() => {
-    if (taps.length < 2) return null;
-    const gaps = taps.slice(1).map((t, i) => t - taps[i]!);
-    const avg = gaps.reduce((s, n) => s + n, 0) / gaps.length;
-    if (avg <= 0) return null;
-    return Math.round(60000 / avg);
-  }, [taps]);
+  useEffect(() => {
+    if (listening && !thisDeviceHoldsBeat && state) {
+      stopListen();
+    }
+  }, [listening, state, stopListen, thisDeviceHoldsBeat]);
+
+  useEffect(() => {
+    if (
+      enabled &&
+      preset === "beat_flash" &&
+      thisDeviceHoldsBeat &&
+      !listening &&
+      !busy &&
+      !micBlockedRef.current
+    ) {
+      void startListen();
+    }
+  }, [
+    busy,
+    enabled,
+    listening,
+    preset,
+    startListen,
+    thisDeviceHoldsBeat,
+  ]);
+
+  useEffect(() => {
+    if (preset !== "beat_flash" && (listening || thisDeviceHoldsBeat)) {
+      void releaseBeat();
+    }
+  }, [listening, preset, releaseBeat, thisDeviceHoldsBeat]);
 
   return (
-    <main className="mx-auto max-w-4xl space-y-4 px-4 py-5">
+    <div className={compact ? "space-y-4" : "mx-auto max-w-4xl space-y-4 px-4 py-5"}>
       <section className="rounded-2xl bg-white p-4 text-slate-900">
         <ToggleSwitch
-          id="light-show-enabled"
-          checked={state?.enabled === true}
-          onCheckedChange={(on) => void send({ action: on ? "enable" : "disable" })}
-          label="Open the crowd light show"
-          description="Anyone with the show code can join the lights. Tickets still control the door."
+          id={`light-show-enabled-${campaignId}`}
+          checked={enabled}
+          onCheckedChange={(on) => {
+            if (!on) void releaseBeat();
+            void send({ action: on ? "enable" : "disable" });
+          }}
+          label="Flashlight show"
+          description="Turn this on before the event. Guests join once from the ticket and keep that same link open for every sequence."
         />
-        <p className="mt-3 text-sm text-slate-600">
-          Show code:{" "}
-          <span className="font-mono text-base font-bold tracking-wider">
-            {joinCode || "—"}
-          </span>
-        </p>
-        {showUrl ? (
-          <div className="mt-3 flex flex-wrap items-start gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={qrSrc}
-              alt="Light show QR code"
-              className="h-40 w-40 rounded-xl border bg-white p-2"
-            />
-            <div className="space-y-2">
-              <p className="break-all font-mono text-xs text-slate-600">{showUrl}</p>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() =>
-                  void navigator.clipboard.writeText(showUrl).then(() => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
-                  })
-                }
-              >
-                {copied ? "Copied" : "Copy show link"}
-              </Button>
-            </div>
-          </div>
+        {enabled ? (
+          <>
+            <p className="mt-3 text-sm text-slate-600">
+              Show code:{" "}
+              <span className="font-mono text-base font-bold tracking-wider">
+                {joinCode || "—"}
+              </span>
+            </p>
+            {showUrl ? (
+              <div className="mt-3 flex flex-wrap items-start gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={qrSrc}
+                  alt="Flashlight show QR code"
+                  className="h-40 w-40 rounded-xl border bg-white p-2"
+                />
+                <div className="space-y-2">
+                  <p className="break-all font-mono text-xs text-slate-600">{showUrl}</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      void navigator.clipboard.writeText(showUrl).then(() => {
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 2000);
+                      })
+                    }
+                  >
+                    {copied ? "Copied" : "Copy show link"}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            <p className="mt-3 text-xs text-amber-800">
+              Before a live gym show with more than 150 phones, upgrade Supabase to
+              Pro. The free plan caps Realtime at 200 connections.
+            </p>
+          </>
         ) : null}
-        <p className="mt-3 text-xs text-amber-800">
-          Before a live gym show with more than 150 phones, upgrade Supabase to
-          Pro. The free plan caps Realtime at 200 connections.
-        </p>
       </section>
 
-      <section className="rounded-2xl bg-white p-4 text-slate-900">
-        <h2 className="font-semibold">School-color presets</h2>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {LIGHT_SHOW_PRESETS.map((item) => (
-            <button
-              key={item.id}
+      {enabled ? (
+        <>
+          <section className="rounded-2xl bg-white p-4 text-slate-900">
+            <h2 className="font-semibold">Choose the next flashlight sequence</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Pick a sequence, wait until the announcer is ready, then tap Start.
+              Guests stay on the same link between sequences.
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {LIGHT_SHOW_PRESETS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`rounded-xl border px-3 py-3 text-left ${
+                    preset === item.id
+                      ? "border-hh-primary bg-red-50"
+                      : "border-slate-200"
+                  }`}
+                  onClick={() => {
+                    setPreset(item.id);
+                    void send({ action: "preset", presetType: item.id });
+                  }}
+                >
+                  <p className="font-semibold">{item.label}</p>
+                  <p className="text-xs text-slate-500">{item.hint}</p>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {preset === "beat_flash" ? (
+            <section className="rounded-2xl bg-white p-4 text-slate-900">
+              <h2 className="font-semibold">Beat Flash</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Only one organizer device can use its microphone to catch the beat.
+                Guest phones do not use a microphone.
+              </p>
+              <div className="mt-3">
+                <ToggleSwitch
+                  id={`beat-mic-${campaignId}`}
+                  checked={thisDeviceHoldsBeat || listening}
+                  disabled={otherDeviceHoldsBeat || busy}
+                  onCheckedChange={(on) => {
+                    if (on) void startListen();
+                    else void releaseBeat();
+                  }}
+                  label="This device is the beat microphone"
+                  description={
+                    otherDeviceHoldsBeat
+                      ? `${holderLabel} already has the beat microphone on.`
+                      : thisDeviceHoldsBeat || listening
+                        ? heardBpm
+                          ? `Listening on this device · about ${heardBpm} BPM`
+                          : "Listening on this device. Play the song near this phone or laptop."
+                        : "Turn this on for the one device near a speaker."
+                  }
+                />
+              </div>
+            </section>
+          ) : null}
+
+          <section className="grid gap-2 sm:grid-cols-3">
+            <Button
               type="button"
-              className={`rounded-xl border px-3 py-3 text-left ${
-                preset === item.id
-                  ? "border-hh-primary bg-red-50"
-                  : "border-slate-200"
-              }`}
+              className="h-14 bg-emerald-600 text-lg text-white"
+              disabled={
+                busy ||
+                (preset === "beat_flash" &&
+                  (!holderActive || (!heardBpm && !state?.bpm)))
+              }
               onClick={() => {
-                setPreset(item.id);
-                void send({ action: "preset", presetType: item.id });
+                void send({
+                  action: "start",
+                  presetType: preset,
+                  bpm: preset === "beat_flash" ? heardBpm ?? state?.bpm : null,
+                });
               }}
             >
-              <p className="font-semibold">{item.label}</p>
-              <p className="text-xs text-slate-500">{item.hint}</p>
-            </button>
-          ))}
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          {colors.map((color, idx) => (
-            <div key={idx}>
-              <Label htmlFor={`show-color-${idx}`}>Color {idx + 1}</Label>
-              <Input
-                id={`show-color-${idx}`}
-                className="mt-1"
-                type="color"
-                value={color}
-                onChange={(e) => {
-                  const next = [...colors];
-                  next[idx] = e.target.value.toUpperCase();
-                  setColors(next);
-                }}
-                onBlur={() => void send({ action: "colors", colors })}
-              />
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="rounded-2xl bg-white p-4 text-slate-900">
-        <h2 className="font-semibold">Tap tempo</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Tap along with the music. This first version does not use a microphone.
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              const now = Date.now();
-              setTaps((prev) => [...prev.filter((t) => now - t < 4000), now].slice(-8));
-            }}
-          >
-            Tap
-          </Button>
-          <Button
-            type="button"
-            className="bg-hh-primary text-white"
-            disabled={!tapBpm || busy}
-            onClick={() => void send({ action: "tap", bpm: tapBpm })}
-          >
-            Use {tapBpm ? `${tapBpm} BPM` : "tempo"}
-          </Button>
-          <p className="text-sm text-slate-500">
-            {state?.mode === "beat" && state.bpm
-              ? `Running at ${Math.round(state.bpm)} BPM`
-              : "No tempo locked yet"}
-          </p>
-        </div>
-      </section>
-
-      <section className="grid gap-2 sm:grid-cols-3">
-        <Button
-          type="button"
-          className="h-14 bg-emerald-600 text-lg text-white"
-          disabled={busy}
-          onClick={() =>
-            void send({
-              action: "start",
-              presetType: preset,
-              colors,
-              bpm: state?.mode === "beat" ? state.bpm : null,
-            })
-          }
-        >
-          Start
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          className="h-14 text-lg"
-          disabled={busy}
-          onClick={() => void send({ action: "stop" })}
-        >
-          Stop
-        </Button>
-        <Button
-          type="button"
-          className="h-14 bg-red-700 text-lg text-white"
-          disabled={busy}
-          onClick={() => void send({ action: "blackout" })}
-        >
-          Blackout
-        </Button>
-      </section>
-      {state ? (
-        <p className="text-sm text-slate-300">
-          Status: {state.status}
-          {state.status === "running" ? " · phones start together in about 2 seconds" : ""}
-        </p>
+              Start
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-14 text-lg"
+              disabled={busy}
+              onClick={() => {
+                void send({ action: "stop" });
+              }}
+            >
+              Stop
+            </Button>
+            <Button
+              type="button"
+              className="h-14 bg-red-700 text-lg text-white"
+              disabled={busy}
+              onClick={() => {
+                void send({ action: "blackout" });
+              }}
+            >
+              Blackout
+            </Button>
+          </section>
+          {state ? (
+            <p className={`text-sm ${compact ? "text-slate-600" : "text-slate-300"}`}>
+              Status: {state.status}
+              {state.status === "running"
+                ? " · phones start together in about 2 seconds"
+                : " · guests can keep the same link open"}
+            </p>
+          ) : null}
+        </>
       ) : null}
-      {err ? <p className="text-sm text-red-300">{err}</p> : null}
-    </main>
+      {err ? (
+        <p className={`text-sm ${compact ? "text-red-600" : "text-red-300"}`}>{err}</p>
+      ) : null}
+    </div>
   );
 }

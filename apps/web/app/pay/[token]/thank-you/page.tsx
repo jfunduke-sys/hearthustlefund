@@ -80,12 +80,18 @@ export default async function PayThankYouPage({
               Open ticket QR
             </Link>
             {lightShow?.enabled ? (
-              <Link
-                href={`/show/${encodeURIComponent(lightShow.joinCode)}`}
-                className="block text-sm text-hh-primary underline"
-              >
-                Join the crowd light show
-              </Link>
+              <>
+                <p className="text-sm text-slate-600">
+                  Save this ticket on your phone for the door and the flashlight
+                  show.
+                </p>
+                <Link
+                  href={`/show/${encodeURIComponent(lightShow.joinCode)}`}
+                  className="block text-sm text-hh-primary underline"
+                >
+                  Join the flashlight show
+                </Link>
+              </>
             ) : null}
           </div>
         ) : null}

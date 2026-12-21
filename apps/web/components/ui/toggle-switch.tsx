@@ -10,6 +10,7 @@ export function ToggleSwitch({
   label,
   description,
   className,
+  disabled = false,
 }: {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
@@ -17,6 +18,7 @@ export function ToggleSwitch({
   label: string;
   description: string;
   className?: string;
+  disabled?: boolean;
 }) {
   return (
     <div className={cn("flex items-start gap-3", className)}>
@@ -26,10 +28,14 @@ export function ToggleSwitch({
         role="switch"
         aria-checked={checked}
         aria-describedby={`${id}-desc`}
-        onClick={() => onCheckedChange(!checked)}
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) onCheckedChange(!checked);
+        }}
         className={cn(
           "relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hh-primary/40",
-          checked ? "bg-hh-primary" : "bg-slate-300"
+          checked ? "bg-hh-primary" : "bg-slate-300",
+          disabled ? "cursor-not-allowed opacity-50" : ""
         )}
       >
         <span
@@ -40,7 +46,13 @@ export function ToggleSwitch({
         />
       </button>
       <div className="min-w-0 flex-1">
-        <label htmlFor={id} className="cursor-pointer text-sm font-medium text-hh-dark">
+        <label
+          htmlFor={id}
+          className={cn(
+            "text-sm font-medium text-hh-dark",
+            disabled ? "cursor-not-allowed" : "cursor-pointer"
+          )}
+        >
           {label}
         </label>
         <p id={`${id}-desc`} className="mt-0.5 text-sm leading-snug text-slate-600">

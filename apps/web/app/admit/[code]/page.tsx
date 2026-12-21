@@ -79,14 +79,18 @@ export default async function AdmitTicketPage({
           Door staff will scan this code with a camera or barcode scanner.
         </p>
         {lightShow?.enabled ? (
-          <p>
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+            <p className="text-sm text-slate-600">
+              Save this ticket on your phone. Join the flashlight show once and
+              keep that page open for every sequence.
+            </p>
             <Link
               href={`/show/${encodeURIComponent(lightShow.joinCode)}`}
-              className="text-sm text-hh-primary underline"
+              className="inline-block text-sm font-semibold text-hh-primary underline"
             >
-              Join the crowd light show
+              Join the flashlight show
             </Link>
-          </p>
+          </div>
         ) : null}
       </main>
     </div>

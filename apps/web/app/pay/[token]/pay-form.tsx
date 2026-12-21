@@ -53,6 +53,7 @@ type Props = {
   pageUrl: string;
   admitCode?: string | null;
   admitHref?: string | null;
+  lightShowHref?: string | null;
   isEventTicket?: boolean;
   parentPayHref?: string | null;
 };
@@ -72,6 +73,7 @@ export default function PayForm({
   pageUrl,
   admitCode = null,
   admitHref = null,
+  lightShowHref = null,
   isEventTicket = false,
   parentPayHref = null,
 }: Props) {
@@ -240,6 +242,14 @@ export default function PayForm({
                 <Link href={admitHref} className="mt-2 inline-block text-hh-primary underline">
                   Open ticket QR
                 </Link>
+                {lightShowHref ? (
+                  <Link
+                    href={lightShowHref}
+                    className="mt-2 block text-hh-primary underline"
+                  >
+                    Join the flashlight show
+                  </Link>
+                ) : null}
               </div>
             ) : null}
           </div>

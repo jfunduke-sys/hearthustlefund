@@ -4,15 +4,23 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireEventCheckInAccess } from "@/lib/event-check-in-access";
 import { allocateLightShowJoinCode } from "@/lib/event-tickets";
 import {
+  BEAT_FLASH_MAX_BPM,
+  isBeatDeviceId,
   isLightShowPreset,
-  parseLightShowColors,
+  normalizeLightShowPreset,
   type LightShowPreset,
 } from "@/lib/light-show";
 import {
+  beatListenerIsActive,
   broadcastLightShowState,
+  claimBeatListener,
+  heartbeatBeatListener,
   loadLightShowCampaignById,
   loadOrCreateLightShowSession,
+  loadOrganizerBeatLabel,
+  releaseBeatListener,
   toLightShowState,
+  toPublicLightShowState,
 } from "@/lib/light-show-server";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +32,8 @@ type ControlBody = {
   presetType?: string;
   colors?: unknown;
   bpm?: number | null;
+  beatZeroServerMs?: number | null;
+  deviceId?: string;
 };
 
 export async function POST(request: Request) {
@@ -49,8 +59,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    await requireEventCheckInAccess({ userId: user.id, campaignId });
+    const access = await requireEventCheckInAccess({ userId: user.id, campaignId });
     const admin = createAdminClient();
+    const deviceId = String(body.deviceId ?? "").trim();
+    if (deviceId && !isBeatDeviceId(deviceId)) {
+      return NextResponse.json({ error: "Invalid device." }, { status: 400 });
+    }
     let campaign = await loadLightShowCampaignById(campaignId);
     if (!campaign) {
       return NextResponse.json({ error: "Event not found." }, { status: 404 });
@@ -66,7 +80,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "enable" || action === "disable") {
-      const enabled = action === "enable" || body.enabled === true;
+      const enabled = action === "enable";
       await admin
         .from("payment_campaigns")
         .update({ light_show_enabled: enabled })
@@ -80,41 +94,131 @@ export async function POST(request: Request) {
       updated_at: new Date().toISOString(),
     };
 
+    if (action === "beat_claim") {
+      if (!deviceId) {
+        return NextResponse.json({ error: "Missing device." }, { status: 400 });
+      }
+      const label = await loadOrganizerBeatLabel({
+        userId: user.id,
+        campaignId,
+        paymentAccountId: access.paymentAccountId,
+        role: access.role,
+      });
+      const claimed = await claimBeatListener({
+        campaignId,
+        userId: user.id,
+        deviceId,
+        name: label.name,
+        roleLabel: label.roleLabel,
+      });
+      const nextCampaign = (await loadLightShowCampaignById(campaignId)) ?? campaign;
+      const nextSession = await loadOrCreateLightShowSession(nextCampaign);
+      const state = toLightShowState(nextCampaign, nextSession);
+      if (!claimed.ok) {
+        return NextResponse.json(
+          {
+            ...state,
+            error: `${claimed.holderName} (${claimed.holderRole}) already has the beat microphone on.`,
+          },
+          { status: 409 }
+        );
+      }
+      await broadcastLightShowState(
+        toPublicLightShowState(nextCampaign, nextSession)
+      ).catch(() => undefined);
+      return NextResponse.json(state);
+    }
+
+    if (action === "beat_heartbeat") {
+      if (!deviceId) {
+        return NextResponse.json({ error: "Missing device." }, { status: 400 });
+      }
+      const held = await heartbeatBeatListener({
+        campaignId,
+        userId: user.id,
+        deviceId,
+      });
+      const nextCampaign = (await loadLightShowCampaignById(campaignId)) ?? campaign;
+      const nextSession = await loadOrCreateLightShowSession(nextCampaign);
+      const state = toLightShowState(nextCampaign, nextSession);
+      if (!held) {
+        return NextResponse.json(
+          { ...state, error: "This device no longer holds the beat microphone." },
+          { status: 409 }
+        );
+      }
+      return NextResponse.json(state);
+    }
+
+    if (action === "beat_release" || action === "disable") {
+      if (deviceId) {
+        await releaseBeatListener({
+          campaignId,
+          userId: user.id,
+          deviceId,
+        });
+      }
+    }
+
     if (action === "preset" && isLightShowPreset(body.presetType)) {
       patch.preset_type = body.presetType as LightShowPreset;
-      patch.mode = "preset";
-    }
-    if (action === "colors") {
-      patch.colors = parseLightShowColors(body.colors);
+      patch.mode = body.presetType === "beat_flash" ? "beat" : "preset";
     }
     if (action === "start") {
+      const preset = normalizeLightShowPreset(
+        body.presetType && isLightShowPreset(body.presetType)
+          ? body.presetType
+          : session.preset_type
+      );
       patch.status = "running";
       patch.start_server_ms = Date.now() + 2500;
       patch.epoch = (Number(session.epoch) || 0) + 1;
-      if (body.presetType && isLightShowPreset(body.presetType)) {
-        patch.preset_type = body.presetType;
-      }
-      if (body.colors) patch.colors = parseLightShowColors(body.colors);
-      if (body.bpm != null && Number(body.bpm) > 0) {
+      patch.preset_type = preset;
+      if (preset === "beat_flash") {
+        if (!beatListenerIsActive(session)) {
+          return NextResponse.json(
+            { error: "Turn on the beat microphone on one organizer device first." },
+            { status: 400 }
+          );
+        }
+        const bpm = Number(body.bpm ?? session.bpm);
+        if (!Number.isFinite(bpm) || bpm < 40) {
+          return NextResponse.json(
+            { error: "Wait until the beat microphone hears a steady beat." },
+            { status: 400 }
+          );
+        }
         patch.mode = "beat";
-        patch.bpm = Math.min(180, Math.max(40, Number(body.bpm)));
+        patch.bpm = Math.min(BEAT_FLASH_MAX_BPM, Math.max(40, bpm));
         patch.beat_zero_server_ms = Date.now() + 2500;
       } else {
         patch.mode = "preset";
       }
     }
-    if (action === "tap") {
+    if (action === "beat") {
       const bpm = Number(body.bpm);
-      if (!Number.isFinite(bpm) || bpm < 40 || bpm > 180) {
-        return NextResponse.json({ error: "Tap a steady tempo first." }, { status: 400 });
+      const beatZero = Number(body.beatZeroServerMs);
+      if (!Number.isFinite(bpm) || bpm < 40 || bpm > BEAT_FLASH_MAX_BPM) {
+        return NextResponse.json({ error: "Beat is not locked yet." }, { status: 400 });
+      }
+      if (
+        !deviceId ||
+        !beatListenerIsActive(session) ||
+        session.beat_listener_user_id !== user.id ||
+        session.beat_listener_device_id !== deviceId
+      ) {
+        return NextResponse.json(
+          { error: "Only the beat microphone device can send the beat." },
+          { status: 409 }
+        );
       }
       patch.mode = "beat";
+      patch.preset_type = "beat_flash";
       patch.bpm = bpm;
-      patch.beat_zero_server_ms = Date.now();
-      if (session.status !== "running") {
-        patch.status = "running";
-        patch.start_server_ms = Date.now() + 1500;
-      }
+      patch.beat_zero_server_ms = Number.isFinite(beatZero) ? beatZero : Date.now();
+    }
+    if (action === "disable") {
+      patch.status = "ended";
       patch.epoch = (Number(session.epoch) || 0) + 1;
     }
     if (action === "stop") {
@@ -140,7 +244,9 @@ export async function POST(request: Request) {
     const nextCampaign = (await loadLightShowCampaignById(campaignId)) ?? campaign;
     const nextSession = await loadOrCreateLightShowSession(nextCampaign);
     const state = toLightShowState(nextCampaign, nextSession);
-    await broadcastLightShowState(state).catch((err: unknown) => {
+    await broadcastLightShowState(
+      toPublicLightShowState(nextCampaign, nextSession)
+    ).catch((err: unknown) => {
       console.error(
         "[light show broadcast]",
         err instanceof Error ? err.message : err

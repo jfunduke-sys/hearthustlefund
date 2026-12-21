@@ -8,6 +8,7 @@ import {
   loadEventTicketByBillId,
 } from "@/lib/event-tickets";
 import { sumActiveProgramPayments } from "@/lib/program-payment-totals";
+import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 import {
   formatAdmitCodeDisplay,
   paymentCampaignKind,
@@ -124,6 +125,9 @@ export default async function PayPage({
     loadedTicket && loadedTicket.status !== "void" ? loadedTicket : null;
   const isEventTicket =
     campaignKind === "event" || bill.kind === "event_ticket";
+  const lightShow = bill.payment_campaign_id
+    ? await publicLightShowStateForCampaign(bill.payment_campaign_id as string)
+    : null;
 
   return (
     <PayForm
@@ -153,6 +157,11 @@ export default async function PayPage({
       admitCode={ticket ? formatAdmitCodeDisplay(ticket.admitCode) : null}
       admitHref={
         ticket ? `/admit/${encodeURIComponent(ticket.admitCode)}` : null
+      }
+      lightShowHref={
+        ticket && lightShow?.enabled
+          ? `/show/${encodeURIComponent(lightShow.joinCode)}`
+          : null
       }
       isEventTicket={isEventTicket}
       parentPayHref={

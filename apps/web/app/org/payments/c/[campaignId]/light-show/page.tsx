@@ -38,7 +38,7 @@ export default async function EventLightShowPage({
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-300">
-              Crowd light show
+              Flashlight show
             </p>
             <h1 className="text-lg font-bold">{access.campaignTitle}</h1>
             <p className="text-xs text-slate-400">
