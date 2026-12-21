@@ -172,7 +172,7 @@ export default function LightShowController({
         onUpdate: (update) => {
           setHeardBpm(update.bpm);
           const now = Date.now();
-          if (now - lastBeatSendRef.current < 500) return;
+          if (now - lastBeatSendRef.current < 220) return;
           lastBeatSendRef.current = now;
           void send(
             {

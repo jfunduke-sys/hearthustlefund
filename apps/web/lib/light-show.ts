@@ -44,16 +44,19 @@ export const LIGHT_SHOW_PRESETS: Array<{
   hint: string;
 }> = [
   { id: "hold_on", label: "Hold On", hint: "Flash stays lit" },
-  { id: "slow_blink", label: "Slow Blink", hint: "About 1 flash per second" },
-  { id: "medium_blink", label: "Medium Blink", hint: "About 2 flashes per second" },
-  { id: "quick_blink", label: "Quick Blink", hint: "Capped at 2.8 flashes per second" },
-  { id: "beat_flash", label: "Beat Flash", hint: "One flash per beat from the organizer device" },
-  { id: "double_blink", label: "Double Blink", hint: "Two short flashes, then a rest" },
-  { id: "heartbeat", label: "Heartbeat", hint: "Short-short, pause, repeat" },
+  { id: "slow_blink", label: "Slow Blink", hint: "One long flash each second" },
+  { id: "medium_blink", label: "Medium Blink", hint: "Two even flashes each second" },
+  { id: "quick_blink", label: "Quick Blink", hint: "Fastest safe flash, three each second" },
+  { id: "beat_flash", label: "Beat Flash", hint: "Short flash on each beat of the song" },
+  { id: "double_blink", label: "Double Blink", hint: "Two quick flashes, then a dark rest" },
+  { id: "heartbeat", label: "Heartbeat", hint: "Thump-thump, then a longer pause" },
 ];
 
-export const TORCH_MAX_HZ = 2.8;
-export const TORCH_MIN_MS = 1000 / TORCH_MAX_HZ;
+export const TORCH_MAX_HZ = 3;
+export const FLASH_WINDOW_MS = 1000;
+export const FLASH_MAX_PER_WINDOW = 3;
+export const TORCH_MIN_PULSE_MS = 90;
+export const BEAT_FLASH_PULSE_MS = 140;
 export const BEAT_FLASH_MAX_BPM = Math.floor(TORCH_MAX_HZ * 60);
 
 export function normalizeHexColor(raw: unknown, fallback: string): string {
@@ -110,7 +113,12 @@ function cycleOn(t: number, onMs: number, offMs: number): boolean {
   return t % cycle < onMs;
 }
 
-/** Flashlight is on or off. Patterns stay at or under 2.8 Hz. */
+function pulseTrain(t: number, pulses: Array<[number, number]>, cycleMs: number): boolean {
+  const phase = ((t % cycleMs) + cycleMs) % cycleMs;
+  return pulses.some(([start, end]) => phase >= start && phase < end);
+}
+
+/** Flashlight is on or off. Patterns stay at or under 3 flashes per second. */
 export function flashlightShouldBeOn(
   state: Pick<
     LightShowState,
@@ -125,23 +133,27 @@ export function flashlightShouldBeOn(
   const preset = normalizeLightShowPreset(state.presetType);
 
   if (preset === "hold_on") return true;
-  if (preset === "slow_blink") return cycleOn(t, 500, 500);
-  if (preset === "medium_blink") return cycleOn(t, 250, 250);
-  if (preset === "quick_blink") return cycleOn(t, TORCH_MIN_MS / 2, TORCH_MIN_MS / 2);
+  if (preset === "slow_blink") return cycleOn(t, 420, 580);
+  if (preset === "medium_blink") return cycleOn(t, 180, 320);
+  if (preset === "quick_blink") return cycleOn(t, 110, 230);
   if (preset === "double_blink") {
-    const phase = t % 1000;
-    return phase < 120 || (phase >= 240 && phase < 360);
+    return pulseTrain(t, [
+      [0, 110],
+      [220, 330],
+    ], 1000);
   }
   if (preset === "heartbeat") {
-    const phase = t % 1120;
-    return phase < 140 || (phase >= 280 && phase < 420);
+    return pulseTrain(t, [
+      [0, 100],
+      [190, 340],
+    ], 1200);
   }
 
   const bpm = state.bpm != null ? Number(state.bpm) : 0;
   const beatZero = state.beatZeroServerMs;
-  if (!bpm || beatZero == null) return cycleOn(t, 500, 500);
+  if (!bpm || beatZero == null) return false;
   const safeBpm = Math.min(BEAT_FLASH_MAX_BPM, Math.max(40, bpm));
   const beatMs = 60000 / safeBpm;
   const phase = ((nowServerMs - beatZero) % beatMs + beatMs) % beatMs;
-  return phase < Math.min(beatMs * 0.4, beatMs - 40);
+  return phase < Math.min(BEAT_FLASH_PULSE_MS, beatMs * 0.35);
 }

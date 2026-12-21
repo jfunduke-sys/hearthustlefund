@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
-  TORCH_MIN_MS,
+  FLASH_MAX_PER_WINDOW,
+  FLASH_WINDOW_MS,
+  TORCH_MIN_PULSE_MS,
   flashlightShouldBeOn,
   lightShowChannel,
   type LightShowState,
@@ -35,7 +37,9 @@ export default function ShowPlayer({ code }: { code: string }) {
   const offsetRef = useRef(0);
   const torchTrackRef = useRef<MediaStreamTrack | null>(null);
   const torchOnRef = useRef(false);
-  const lastTorchFlipRef = useRef(0);
+  const torchBusyRef = useRef(false);
+  const lastTorchOnRef = useRef(0);
+  const recentFlashOnsRef = useRef<number[]>([]);
   const wakeRef = useRef<WakeLockSentinel | null>(null);
   const rafRef = useRef<number | null>(null);
   const waitingRef = useRef(true);
@@ -54,24 +58,43 @@ export default function ShowPlayer({ code }: { code: string }) {
     }
     torchTrackRef.current = null;
     torchOnRef.current = false;
+    torchBusyRef.current = false;
+    recentFlashOnsRef.current = [];
     void wakeRef.current?.release().catch(() => undefined);
     wakeRef.current = null;
   }, []);
 
-  const applyTorch = useCallback(async (on: boolean) => {
+  const applyTorch = useCallback(async (on: boolean, forceOff = false) => {
     const track = torchTrackRef.current;
-    if (!track) return;
+    if (!track || torchBusyRef.current) return;
     if (on === torchOnRef.current) return;
     const now = Date.now();
-    if (now - lastTorchFlipRef.current < TORCH_MIN_MS) return;
+    if (on) {
+      recentFlashOnsRef.current = recentFlashOnsRef.current.filter(
+        (started) => now - started < FLASH_WINDOW_MS
+      );
+      if (recentFlashOnsRef.current.length >= FLASH_MAX_PER_WINDOW) return;
+    } else if (
+      !forceOff &&
+      torchOnRef.current &&
+      now - lastTorchOnRef.current < TORCH_MIN_PULSE_MS
+    ) {
+      return;
+    }
+    torchBusyRef.current = true;
     try {
       await track.applyConstraints({
         advanced: [{ torch: on } as MediaTrackConstraintSet],
       });
       torchOnRef.current = on;
-      lastTorchFlipRef.current = now;
+      if (on) {
+        lastTorchOnRef.current = now;
+        recentFlashOnsRef.current.push(now);
+      }
     } catch {
       /* keep waiting */
+    } finally {
+      torchBusyRef.current = false;
     }
   }, []);
 
@@ -89,7 +112,7 @@ export default function ShowPlayer({ code }: { code: string }) {
       waitingRef.current = nextWaiting;
       setWaiting(nextWaiting);
     }
-    void applyTorch(on);
+    void applyTorch(on, !on && state.status !== "running");
     rafRef.current = requestAnimationFrame(paint);
   }, [applyTorch]);
 
