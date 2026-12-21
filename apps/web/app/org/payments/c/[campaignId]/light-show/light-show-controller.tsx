@@ -408,8 +408,7 @@ export default function LightShowController({
                 crowd.
               </p>
               <p className="mt-2 text-sm text-slate-700">
-                For the closest match, start the song and tap Start at the same
-                time.
+                Tap Start, wait 3 seconds, then start the music.
               </p>
               <div className="mt-3">
                 <ToggleSwitch
@@ -425,7 +424,7 @@ export default function LightShowController({
                     otherDeviceHoldsBeat
                       ? `${holderLabel} already has the beat microphone on.`
                       : thisDeviceHoldsBeat || listening
-                        ? "Listening next to the speaker. Start the song and tap Start at the same time."
+                        ? "Listening next to the speaker. Tap Start, wait 3 seconds, then start the music."
                         : "Turn this on, then hold this device next to a speaker."
                   }
                 />
