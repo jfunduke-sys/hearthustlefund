@@ -147,6 +147,7 @@ export default async function OrgPaymentCampaignPage({
     billsRes,
     partsRes,
     accountOwnersRes,
+    checkedInRes,
   ] = await Promise.all([
       admin
         .from("payment_campaign_members")
@@ -188,6 +189,12 @@ export default async function OrgPaymentCampaignPage({
         .select("user_id, email, role, first_name, last_name, title")
         .eq("payment_account_id", paymentAccountId)
         .eq("role", "owner"),
+      admin
+        .from("event_tickets")
+        .select("id, holder_name, admit_code, checked_in_at, checked_in_station")
+        .eq("payment_campaign_id", campaignId)
+        .eq("status", "checked_in")
+        .order("checked_in_at", { ascending: false }),
     ]);
 
   async function resolvePersonName(
@@ -623,6 +630,15 @@ export default async function OrgPaymentCampaignPage({
         coOrganizers,
         pendingInvites,
         participants,
+        checkedInTickets: (checkedInRes.error ? [] : checkedInRes.data ?? []).map(
+          (row) => ({
+            id: row.id as string,
+            holderName: (row.holder_name as string) || "Guest",
+            admitCode: row.admit_code as string,
+            checkedInAt: (row.checked_in_at as string | null) ?? null,
+            station: (row.checked_in_station as string | null) ?? null,
+          })
+        ),
       }}
       payments={payments}
     />

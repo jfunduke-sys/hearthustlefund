@@ -32,6 +32,8 @@ type ScanOutcome = {
 };
 
 const STATION_KEY = "hh-event-checkin-station";
+const CAMERA_COOLDOWN_MS = 4000;
+const SAME_CODE_CLEAR_MS = 1200;
 
 function beep(ok: boolean) {
   try {
@@ -73,7 +75,10 @@ export default function EventCheckInClient({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const queueRef = useRef<string[]>([]);
   const busyRef = useRef(false);
-  const lastCameraCodeRef = useRef<{ code: string; at: number } | null>(null);
+  const cameraLockUntilRef = useRef(0);
+  const visibleCameraCodeRef = useRef<{ code: string; lastSeen: number } | null>(
+    null
+  );
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
 
@@ -232,14 +237,23 @@ export default function EventCheckInClient({
               raw = decoded?.data ?? null;
             }
           }
+          const now = Date.now();
           if (raw) {
             const parsed = parseAdmitScanPayload(raw) ?? raw;
-            const now = Date.now();
-            const last = lastCameraCodeRef.current;
-            if (!last || last.code !== parsed || now - last.at > 2500) {
-              lastCameraCodeRef.current = { code: parsed, at: now };
+            const visible = visibleCameraCodeRef.current;
+            const sameCodeStillInView =
+              visible?.code === parsed &&
+              now - visible.lastSeen < SAME_CODE_CLEAR_MS;
+            visibleCameraCodeRef.current = { code: parsed, lastSeen: now };
+            if (!sameCodeStillInView && now >= cameraLockUntilRef.current) {
+              cameraLockUntilRef.current = now + CAMERA_COOLDOWN_MS;
               enqueueScan(raw);
             }
+          } else if (
+            visibleCameraCodeRef.current &&
+            now - visibleCameraCodeRef.current.lastSeen >= SAME_CODE_CLEAR_MS
+          ) {
+            visibleCameraCodeRef.current = null;
           }
         } catch {
           /* keep scanning */
@@ -265,66 +279,114 @@ export default function EventCheckInClient({
         : "bg-red-600";
 
   return (
-    <main className="mx-auto max-w-5xl space-y-5 px-4 py-5">
-      <section
-        className={`rounded-2xl px-5 py-8 text-center shadow-lg transition-colors ${bannerClass}`}
-        aria-live="assertive"
-      >
-        {outcome ? (
-          <>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-white/80">
-              {EVENT_CHECK_IN_RESULT_LABEL[outcome.result]}
-            </p>
-            <p className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">
-              {success ? "ADMIT" : "DO NOT ADMIT"}
-            </p>
-            <p className="mt-3 text-2xl font-semibold">
-              {outcome.holderName || "Unknown ticket"}
-            </p>
-            {outcome.admitCode ? (
-              <p className="mt-1 font-mono text-sm text-white/80">
-                {formatAdmitCodeDisplay(outcome.admitCode)}
+    <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-2 overflow-hidden px-3 py-2">
+      <div className="grid min-h-0 flex-1 gap-2 landscape:grid-cols-2">
+        <section
+          className={`flex min-h-[8.5rem] flex-col items-center justify-center rounded-2xl px-4 py-4 text-center shadow-lg transition-colors landscape:min-h-0 ${bannerClass}`}
+          aria-live="assertive"
+        >
+          {outcome ? (
+            <>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/80">
+                {EVENT_CHECK_IN_RESULT_LABEL[outcome.result]}
               </p>
-            ) : null}
-            {outcome.result === "already_used" && outcome.checkedInAt ? (
-              <p className="mt-2 text-sm text-white/90">
-                Already scanned
-                {outcome.stationLabel ? ` at ${outcome.stationLabel}` : ""}
-                {" · "}
-                {new Date(outcome.checkedInAt).toLocaleTimeString()}
+              <p className="mt-1 text-4xl font-black tracking-tight sm:text-5xl">
+                {success ? "ADMIT" : "DO NOT ADMIT"}
               </p>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-amber-200">
-              Ready
-            </p>
-            <p className="mt-2 text-4xl font-black tracking-tight">Scan ticket</p>
-            <p className="mt-3 text-base text-slate-300">
-              Use the camera, a plug-in barcode scanner, or type the admit code.
-            </p>
-          </>
-        )}
-      </section>
+              <p className="mt-2 text-xl font-semibold sm:text-2xl">
+                {outcome.holderName || "Unknown ticket"}
+              </p>
+              {outcome.admitCode ? (
+                <p className="mt-1 font-mono text-sm text-white/80">
+                  {formatAdmitCodeDisplay(outcome.admitCode)}
+                </p>
+              ) : null}
+              {outcome.result === "already_used" && outcome.checkedInAt ? (
+                <p className="mt-2 text-sm text-white/90">
+                  Already scanned
+                  {outcome.stationLabel ? ` at ${outcome.stationLabel}` : ""}
+                  {" · "}
+                  {new Date(outcome.checkedInAt).toLocaleTimeString()}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200">
+                Ready
+              </p>
+              <p className="mt-1 text-4xl font-black tracking-tight">Scan ticket</p>
+              <p className="mt-2 text-sm text-slate-300">
+                Use the camera, a plug-in barcode scanner, or type the admit code.
+              </p>
+            </>
+          )}
+        </section>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl bg-white/5 px-4 py-3">
-          <p className="text-xs uppercase tracking-wide text-slate-400">Admitted</p>
-          <p className="text-2xl font-bold tabular-nums">{admitted}</p>
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl bg-white p-3 text-slate-900">
+          <div className="flex flex-wrap items-center gap-2">
+            {cameraOn ? (
+              <Button type="button" variant="secondary" onClick={stopCamera}>
+                Stop camera
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void startCamera()}
+              >
+                Scan with camera
+              </Button>
+            )}
+            {busy ? (
+              <p className="text-sm text-slate-500">Checking…</p>
+            ) : (
+              <p className="text-xs text-slate-500">
+                Hold the ticket in view. The result stays up for a few seconds.
+              </p>
+            )}
+          </div>
+          {cameraErr ? (
+            <p className="mt-2 text-sm text-amber-800">{cameraErr}</p>
+          ) : null}
+          <div
+            className={`mt-2 min-h-[10rem] flex-1 overflow-hidden rounded-xl bg-black ${
+              cameraOn ? "" : "flex items-center justify-center"
+            }`}
+          >
+            <video
+              ref={videoRef}
+              className={`h-full w-full object-contain ${cameraOn ? "" : "hidden"}`}
+              playsInline
+              muted
+            />
+            {!cameraOn ? (
+              <p className="px-4 text-center text-sm text-slate-300">
+                Camera preview appears here.
+              </p>
+            ) : null}
+          </div>
+          <canvas ref={canvasRef} className="hidden" />
+        </section>
+      </div>
+
+      <div className="grid shrink-0 grid-cols-3 gap-2">
+        <div className="rounded-xl bg-white/5 px-3 py-2">
+          <p className="text-[10px] uppercase tracking-wide text-slate-400">Admitted</p>
+          <p className="text-xl font-bold tabular-nums">{admitted}</p>
         </div>
-        <div className="rounded-xl bg-white/5 px-4 py-3">
-          <p className="text-xs uppercase tracking-wide text-slate-400">Still to arrive</p>
-          <p className="text-2xl font-bold tabular-nums">{remaining}</p>
+        <div className="rounded-xl bg-white/5 px-3 py-2">
+          <p className="text-[10px] uppercase tracking-wide text-slate-400">Still to arrive</p>
+          <p className="text-xl font-bold tabular-nums">{remaining}</p>
         </div>
-        <div className="rounded-xl bg-white/5 px-4 py-3">
-          <p className="text-xs uppercase tracking-wide text-slate-400">This scanner</p>
-          <p className="text-lg font-semibold">{station.trim() || "No entrance named"}</p>
+        <div className="rounded-xl bg-white/5 px-3 py-2">
+          <p className="text-[10px] uppercase tracking-wide text-slate-400">This scanner</p>
+          <p className="truncate text-sm font-semibold">{station.trim() || "No entrance named"}</p>
         </div>
       </div>
 
-      <section className="rounded-2xl bg-white p-5 text-slate-900">
-        <div className="grid gap-4 sm:grid-cols-2">
+      <section className="shrink-0 rounded-2xl bg-white p-3 text-slate-900">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="station-label">Entrance / scanner name</Label>
             <Input
@@ -338,83 +400,55 @@ export default function EventCheckInClient({
               }}
               placeholder="Main gate, Gym door, Table 2"
             />
-            <p className="mt-1 text-xs text-slate-500">
-              Each co-organizer can scan on their own phone or laptop at the same
-              time. Name the entrance so a second scan shows where it was used.
-            </p>
           </div>
           <div>
             <Label htmlFor="admit-scan">Scan or type admit code</Label>
-            <Input
-              id="admit-scan"
-              ref={inputRef}
-              className="mt-1 font-mono text-lg"
-              value={typed}
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              inputMode="text"
-              onChange={(e) => setTyped(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  enqueueScan(typed);
-                }
-              }}
-              placeholder="Waiting for scanner…"
-            />
-            <p className="mt-1 text-xs text-slate-500">
-              Plug-in grocery-style scanners type the code and press Enter. Keep
-              this box selected.
-            </p>
+            <div className="mt-1 flex gap-2">
+              <Input
+                id="admit-scan"
+                ref={inputRef}
+                className="font-mono text-lg"
+                value={typed}
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                inputMode="text"
+                onChange={(e) => setTyped(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    enqueueScan(typed);
+                  }
+                }}
+                placeholder="Waiting for scanner…"
+              />
+              <Button
+                type="button"
+                className="bg-hh-primary text-white"
+                disabled={!typed.trim()}
+                onClick={() => enqueueScan(typed)}
+              >
+                Check in
+              </Button>
+            </div>
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            className="bg-hh-primary text-white"
-            disabled={!typed.trim()}
-            onClick={() => enqueueScan(typed)}
-          >
-            Check in
-          </Button>
-          {cameraOn ? (
-            <Button type="button" variant="secondary" onClick={stopCamera}>
-              Stop camera
-            </Button>
-          ) : (
-            <Button type="button" variant="secondary" onClick={() => void startCamera()}>
-              Scan with camera
-            </Button>
-          )}
-          {busy ? (
-            <p className="self-center text-sm text-slate-500">Checking…</p>
-          ) : null}
-        </div>
-        {scanErr ? <p className="mt-3 text-sm text-red-600">{scanErr}</p> : null}
-        {cameraErr ? <p className="mt-3 text-sm text-amber-800">{cameraErr}</p> : null}
-        <div className={`mt-4 overflow-hidden rounded-xl bg-black ${cameraOn ? "" : "hidden"}`}>
-          <video
-            ref={videoRef}
-            className="mx-auto max-h-72 w-full object-cover"
-            playsInline
-            muted
-          />
-        </div>
-        <canvas ref={canvasRef} className="hidden" />
+        {scanErr ? <p className="mt-2 text-sm text-red-600">{scanErr}</p> : null}
       </section>
 
-      <section className="rounded-2xl bg-white p-5 text-slate-900">
-        <h2 className="font-semibold">Recent scans</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          All entrances share this list. A ticket can be admitted only once.
-        </p>
-        <ul className="mt-3 divide-y">
+      <details className="shrink-0 rounded-2xl bg-white p-3 text-slate-900">
+        <summary className="cursor-pointer font-semibold">
+          Recent scans ({recent.length})
+        </summary>
+        <ul className="mt-2 max-h-28 divide-y overflow-y-auto">
           {recent.length === 0 ? (
-            <li className="py-3 text-sm text-slate-500">No scans yet.</li>
+            <li className="py-2 text-sm text-slate-500">No scans yet.</li>
           ) : (
             recent.map((row) => (
-              <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
+              <li
+                key={row.id}
+                className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm"
+              >
                 <span className="font-medium">
                   {row.holder_name || row.scanned_code}
                 </span>
@@ -431,7 +465,7 @@ export default function EventCheckInClient({
             ))
           )}
         </ul>
-      </section>
+      </details>
     </main>
   );
 }

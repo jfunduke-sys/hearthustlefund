@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  formatAdmitCodeDisplay,
   formatShortUsDateRange,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
@@ -76,6 +77,13 @@ type Campaign = {
     complimentary?: boolean;
     billToken: string | null;
     createdAt: string | null;
+  }[];
+  checkedInTickets?: {
+    id: string;
+    holderName: string;
+    admitCode: string;
+    checkedInAt: string | null;
+    station: string | null;
   }[];
 };
 
@@ -635,6 +643,60 @@ export default function CampaignDetailClient({
                   ))
               )}
             </ul>
+          </section>
+        ) : null}
+
+        {campaign.kind === "event" ? (
+          <section className="rounded-xl border bg-white p-5">
+            <details open={(campaign.checkedInTickets?.length ?? 0) <= 12}>
+              <summary className="cursor-pointer font-semibold text-hh-dark">
+                Checked in ({campaign.checkedInTickets?.length ?? 0})
+              </summary>
+              <p className="mt-2 text-sm text-slate-600">
+                Guests who have already been admitted, with the check-in time and
+                admit code.
+              </p>
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="px-2 py-2">Name</th>
+                      <th className="px-2 py-2">Admit code</th>
+                      <th className="px-2 py-2">Checked in</th>
+                      <th className="px-2 py-2">Entrance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(campaign.checkedInTickets ?? []).length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-2 py-4 text-slate-500">
+                          No tickets have been checked in yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      (campaign.checkedInTickets ?? []).map((ticket) => (
+                        <tr key={ticket.id} className="border-t">
+                          <td className="px-2 py-2 font-medium text-hh-dark">
+                            {ticket.holderName}
+                          </td>
+                          <td className="px-2 py-2 font-mono text-xs">
+                            {formatAdmitCodeDisplay(ticket.admitCode)}
+                          </td>
+                          <td className="px-2 py-2 text-slate-600">
+                            {ticket.checkedInAt
+                              ? new Date(ticket.checkedInAt).toLocaleString()
+                              : "—"}
+                          </td>
+                          <td className="px-2 py-2 text-slate-600">
+                            {ticket.station || "—"}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </details>
           </section>
         ) : null}
 
