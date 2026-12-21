@@ -1,6 +1,12 @@
 export const LIGHT_SHOW_BRAND_COLORS = ["#C0392B", "#1A1A2E", "#F39C12"] as const;
 
-export type LightShowStatus = "idle" | "running" | "paused" | "blackout" | "ended";
+export type LightShowStatus =
+  | "idle"
+  | "armed"
+  | "running"
+  | "paused"
+  | "blackout"
+  | "ended";
 export type LightShowMode = "preset" | "beat";
 export type LightShowPreset =
   | "hold_on"
@@ -24,12 +30,29 @@ export type LightShowState = {
   startServerMs: number | null;
   epoch: number;
   serverMs: number;
+  beatTimesMs?: number[] | null;
+  introActive?: boolean;
+  introReady?: boolean;
+  introFileName?: string | null;
+  introMatchEnvelope?: number[] | null;
   beatListenerUserId?: string | null;
   beatListenerDeviceId?: string | null;
   beatListenerName?: string | null;
   beatListenerRole?: string | null;
   beatListenerActive?: boolean;
 };
+
+export type IntroBeatMap = {
+  durationMs: number;
+  bpm: number;
+  beatTimesMs: number[];
+  matchEnvelope: number[];
+};
+
+export const INTRO_ENVELOPE_HZ = 50;
+export const INTRO_MATCH_SECONDS = 8;
+export const INTRO_MAX_BEATS = 2400;
+export const INTRO_MAX_ENVELOPE = 500;
 
 export const BEAT_LISTENER_STALE_MS = 10000;
 
@@ -98,11 +121,50 @@ export function isLightShowPreset(value: unknown): value is LightShowPreset {
 export function isLightShowStatus(value: unknown): value is LightShowStatus {
   return (
     value === "idle" ||
+    value === "armed" ||
     value === "running" ||
     value === "paused" ||
     value === "blackout" ||
     value === "ended"
   );
+}
+
+export function parseBeatTimesMs(raw: unknown): number[] | null {
+  if (!Array.isArray(raw) || raw.length < 4 || raw.length > INTRO_MAX_BEATS) {
+    return null;
+  }
+  const times = raw
+    .map((value) => Math.round(Number(value)))
+    .filter((value) => Number.isFinite(value) && value >= 0);
+  return times.length >= 4 ? times : null;
+}
+
+export function parseMatchEnvelope(raw: unknown): number[] | null {
+  if (!Array.isArray(raw) || raw.length < 40 || raw.length > INTRO_MAX_ENVELOPE) {
+    return null;
+  }
+  const values = raw
+    .map((value) => Number(value))
+    .filter((value) => Number.isFinite(value) && value >= 0);
+  return values.length >= 40 ? values : null;
+}
+
+function beatMapPulseOn(
+  beatTimesMs: number[],
+  songMs: number,
+  pulseMs: number
+): boolean {
+  if (songMs < 0 || !beatTimesMs.length) return false;
+  let low = 0;
+  let high = beatTimesMs.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const beat = beatTimesMs[mid] ?? 0;
+    if (songMs >= beat && songMs < beat + pulseMs) return true;
+    if (songMs < beat) high = mid - 1;
+    else low = mid + 1;
+  }
+  return false;
 }
 
 function cycleOn(t: number, onMs: number, offMs: number): boolean {
@@ -120,7 +182,14 @@ function pulseTrain(t: number, pulses: Array<[number, number]>, cycleMs: number)
 export function flashlightShouldBeOn(
   state: Pick<
     LightShowState,
-    "status" | "presetType" | "mode" | "bpm" | "beatZeroServerMs" | "startServerMs"
+    | "status"
+    | "presetType"
+    | "mode"
+    | "bpm"
+    | "beatZeroServerMs"
+    | "startServerMs"
+    | "beatTimesMs"
+    | "introActive"
   >,
   nowServerMs: number
 ): boolean {
@@ -141,8 +210,17 @@ export function flashlightShouldBeOn(
     ], 1200);
   }
 
-  const bpm = state.bpm != null ? Number(state.bpm) : 0;
+  const beatTimes = state.introActive ? parseBeatTimesMs(state.beatTimesMs) : null;
   const beatZero = state.beatZeroServerMs;
+  if (beatTimes && beatZero != null) {
+    return beatMapPulseOn(
+      beatTimes,
+      nowServerMs - beatZero,
+      BEAT_FLASH_PULSE_MS
+    );
+  }
+
+  const bpm = state.bpm != null ? Number(state.bpm) : 0;
   if (!bpm || beatZero == null) return false;
   const safeBpm = Math.min(BEAT_FLASH_MAX_BPM, Math.max(40, bpm));
   const beatMs = 60000 / safeBpm;

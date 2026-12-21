@@ -8,6 +8,8 @@ import {
   isBeatDeviceId,
   isLightShowPreset,
   normalizeLightShowPreset,
+  parseBeatTimesMs,
+  parseMatchEnvelope,
   type LightShowPreset,
 } from "@/lib/light-show";
 import {
@@ -34,7 +36,29 @@ type ControlBody = {
   bpm?: number | null;
   beatZeroServerMs?: number | null;
   deviceId?: string;
+  fileName?: string;
+  durationMs?: number;
+  beatTimesMs?: unknown;
+  matchEnvelope?: unknown;
+  songStartServerMs?: number | null;
 };
+
+function requireBeatMic(
+  session: {
+    beat_listener_user_id?: string | null;
+    beat_listener_device_id?: string | null;
+    beat_listener_heartbeat_at?: string | null;
+  },
+  userId: string,
+  deviceId: string
+) {
+  return (
+    Boolean(deviceId) &&
+    beatListenerIsActive(session) &&
+    session.beat_listener_user_id === userId &&
+    session.beat_listener_device_id === deviceId
+  );
+}
 
 export async function POST(request: Request) {
   const supabase = createClient();
@@ -160,9 +184,136 @@ export async function POST(request: Request) {
       }
     }
 
+    if (action === "save_intro") {
+      if (session.status === "armed" || (session.intro_active === true && session.status === "running")) {
+        return NextResponse.json(
+          { error: "Stop the intro show before changing the song." },
+          { status: 400 }
+        );
+      }
+      const beatTimesMs = parseBeatTimesMs(body.beatTimesMs);
+      const matchEnvelope = parseMatchEnvelope(body.matchEnvelope);
+      const durationMs = Math.round(Number(body.durationMs));
+      const bpm = Number(body.bpm);
+      const fileName = String(body.fileName ?? "").trim().slice(0, 180);
+      if (!beatTimesMs || !matchEnvelope) {
+        return NextResponse.json(
+          { error: "Could not save the beat map for that song." },
+          { status: 400 }
+        );
+      }
+      if (!Number.isFinite(durationMs) || durationMs < 4000 || durationMs > 10 * 60 * 1000) {
+        return NextResponse.json({ error: "That song length is not usable." }, { status: 400 });
+      }
+      if (!Number.isFinite(bpm) || bpm < 40 || bpm > BEAT_FLASH_MAX_BPM) {
+        return NextResponse.json({ error: "That song's beat is outside the flashlight range." }, { status: 400 });
+      }
+      patch.intro_file_name = fileName || "Intro song";
+      patch.intro_duration_ms = durationMs;
+      patch.intro_bpm = bpm;
+      patch.intro_beat_times_ms = beatTimesMs;
+      patch.intro_match_envelope = matchEnvelope;
+      patch.intro_active = false;
+      patch.bpm = bpm;
+    }
+    if (action === "clear_intro") {
+      if (session.status === "armed" || (session.intro_active === true && session.status === "running")) {
+        return NextResponse.json(
+          { error: "Stop the intro show before removing the song." },
+          { status: 400 }
+        );
+      }
+      patch.intro_file_name = null;
+      patch.intro_duration_ms = null;
+      patch.intro_bpm = null;
+      patch.intro_beat_times_ms = null;
+      patch.intro_match_envelope = null;
+      patch.intro_active = false;
+      if (session.status === "armed") {
+        patch.status = "idle";
+        patch.epoch = (Number(session.epoch) || 0) + 1;
+      }
+    }
     if (action === "preset" && isLightShowPreset(body.presetType)) {
       patch.preset_type = body.presetType as LightShowPreset;
       patch.mode = body.presetType === "beat_flash" ? "beat" : "preset";
+    }
+    if (action === "arm_intro") {
+      if (!parseBeatTimesMs(session.intro_beat_times_ms) || !parseMatchEnvelope(session.intro_match_envelope)) {
+        return NextResponse.json(
+          { error: "Upload the intro song before arming the show." },
+          { status: 400 }
+        );
+      }
+      if (!beatListenerIsActive(session)) {
+        return NextResponse.json(
+          { error: "Turn on the beat microphone on one organizer device first." },
+          { status: 400 }
+        );
+      }
+      patch.status = "armed";
+      patch.mode = "beat";
+      patch.preset_type = "beat_flash";
+      patch.intro_active = true;
+      patch.bpm = session.intro_bpm;
+      patch.beat_zero_server_ms = null;
+      patch.start_server_ms = null;
+      patch.epoch = (Number(session.epoch) || 0) + 1;
+    }
+    if (action === "intro_lock" || action === "song_started") {
+      if (session.status !== "armed" || session.intro_active !== true) {
+        return NextResponse.json(
+          { error: "Arm the intro show before locking the song." },
+          { status: 400 }
+        );
+      }
+      if (!requireBeatMic(session, user.id, deviceId)) {
+        return NextResponse.json(
+          { error: "Only the beat microphone device can lock the song." },
+          { status: 409 }
+        );
+      }
+      const songStart = Number(
+        action === "song_started" ? Date.now() : body.songStartServerMs
+      );
+      if (!Number.isFinite(songStart)) {
+        return NextResponse.json({ error: "Could not lock the song start." }, { status: 400 });
+      }
+      const liveSession = {
+        ...session,
+        status: "running",
+        mode: "beat",
+        preset_type: "beat_flash",
+        intro_active: true,
+        bpm: session.intro_bpm ?? session.bpm,
+        beat_zero_server_ms: Math.round(songStart),
+        start_server_ms: Math.round(songStart),
+      };
+      const liveState = toLightShowState(campaign, liveSession);
+      await broadcastLightShowState(toPublicLightShowState(campaign, liveSession)).catch(
+        (err: unknown) => {
+          console.error(
+            "[light show intro broadcast]",
+            err instanceof Error ? err.message : err
+          );
+        }
+      );
+      const { error } = await admin
+        .from("light_show_sessions")
+        .update({
+          status: "running",
+          mode: "beat",
+          preset_type: "beat_flash",
+          intro_active: true,
+          bpm: session.intro_bpm ?? session.bpm,
+          beat_zero_server_ms: Math.round(songStart),
+          start_server_ms: Math.round(songStart),
+          updated_by: user.id,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("payment_campaign_id", campaignId);
+      if (error) throw new Error(error.message);
+      return NextResponse.json(liveState);
     }
     if (action === "start") {
       const preset = normalizeLightShowPreset(
@@ -174,6 +325,7 @@ export async function POST(request: Request) {
       patch.start_server_ms = Date.now() + 2500;
       patch.epoch = (Number(session.epoch) || 0) + 1;
       patch.preset_type = preset;
+      patch.intro_active = false;
       if (preset === "beat_flash") {
         if (!beatListenerIsActive(session)) {
           return NextResponse.json(
@@ -204,12 +356,13 @@ export async function POST(request: Request) {
       if (!Number.isFinite(bpm) || bpm < 40 || bpm > BEAT_FLASH_MAX_BPM) {
         return NextResponse.json({ error: "Beat is not locked yet." }, { status: 400 });
       }
-      if (
-        !deviceId ||
-        !beatListenerIsActive(session) ||
-        session.beat_listener_user_id !== user.id ||
-        session.beat_listener_device_id !== deviceId
-      ) {
+      if (session.intro_active === true) {
+        return NextResponse.json(
+          { error: "This show is following the uploaded intro song." },
+          { status: 409 }
+        );
+      }
+      if (!requireBeatMic(session, user.id, deviceId)) {
         return NextResponse.json(
           { error: "Only the beat microphone device can send the beat." },
           { status: 409 }
@@ -248,18 +401,22 @@ export async function POST(request: Request) {
     }
     if (action === "disable") {
       patch.status = "ended";
+      patch.intro_active = false;
       patch.epoch = (Number(session.epoch) || 0) + 1;
     }
     if (action === "stop") {
       patch.status = "ended";
+      patch.intro_active = false;
       patch.epoch = (Number(session.epoch) || 0) + 1;
     }
     if (action === "blackout") {
       patch.status = "blackout";
+      patch.intro_active = false;
       patch.epoch = (Number(session.epoch) || 0) + 1;
     }
     if (action === "idle") {
       patch.status = "idle";
+      patch.intro_active = false;
     }
 
     if (Object.keys(patch).length > 2) {
