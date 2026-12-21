@@ -215,10 +215,36 @@ export async function POST(request: Request) {
           { status: 409 }
         );
       }
-      patch.mode = "beat";
-      patch.preset_type = "beat_flash";
-      patch.bpm = bpm;
-      patch.beat_zero_server_ms = Number.isFinite(beatZero) ? beatZero : Date.now();
+      const liveBeatZero = Number.isFinite(beatZero) ? beatZero : Date.now();
+      const liveSession = {
+        ...session,
+        mode: "beat",
+        preset_type: "beat_flash",
+        bpm,
+        beat_zero_server_ms: liveBeatZero,
+      };
+      const liveState = toLightShowState(campaign, liveSession);
+      await broadcastLightShowState(toPublicLightShowState(campaign, liveSession)).catch(
+        (err: unknown) => {
+          console.error(
+            "[light show beat broadcast]",
+            err instanceof Error ? err.message : err
+          );
+        }
+      );
+      const { error } = await admin
+        .from("light_show_sessions")
+        .update({
+          mode: "beat",
+          preset_type: "beat_flash",
+          bpm,
+          beat_zero_server_ms: liveBeatZero,
+          updated_by: user.id,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("payment_campaign_id", campaignId);
+      if (error) throw new Error(error.message);
+      return NextResponse.json(liveState);
     }
     if (action === "disable") {
       patch.status = "ended";

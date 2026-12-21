@@ -159,9 +159,11 @@ export default function ShowPlayer({ code }: { code: string }) {
     const supabase = createClient();
     const campaignId = stateRef.current?.campaignId;
     if (!campaignId) return;
+    let lastBroadcastAt = 0;
     const channel = supabase
       .channel(lightShowChannel(campaignId))
       .on("broadcast", { event: "state" }, ({ payload }) => {
+        lastBroadcastAt = Date.now();
         stateRef.current = payload as LightShowState;
       })
       .subscribe();
@@ -172,7 +174,21 @@ export default function ShowPlayer({ code }: { code: string }) {
       })
         .then((res) => res.json())
         .then((data: LightShowState) => {
-          if (data?.campaignId) stateRef.current = data;
+          if (!data?.campaignId) return;
+          const current = stateRef.current;
+          if (
+            current &&
+            Date.now() - lastBroadcastAt < 2500 &&
+            data.epoch === current.epoch
+          ) {
+            stateRef.current = {
+              ...data,
+              bpm: current.bpm,
+              beatZeroServerMs: current.beatZeroServerMs,
+            };
+            return;
+          }
+          stateRef.current = data;
         })
         .catch(() => undefined);
     }, 4000);

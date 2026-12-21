@@ -329,7 +329,39 @@ export async function loadOrganizerBeatLabel(input: {
   };
 }
 
+async function broadcastLightShowStateRest(state: LightShowState): Promise<boolean> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) return false;
+  const topic = lightShowChannel(state.campaignId);
+  const body = JSON.stringify({
+    messages: [
+      {
+        topic,
+        event: "state",
+        payload: state,
+      },
+    ],
+  });
+  const res = await fetch(`${url}/realtime/v1/api/broadcast`, {
+    method: "POST",
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body,
+    cache: "no-store",
+  });
+  return res.ok;
+}
+
 export async function broadcastLightShowState(state: LightShowState) {
+  try {
+    if (await broadcastLightShowStateRest(state)) return;
+  } catch {
+    /* fall back to the channel handshake */
+  }
   const admin = createAdminClient();
   const channel = admin.channel(lightShowChannel(state.campaignId));
   await new Promise<void>((resolve, reject) => {
