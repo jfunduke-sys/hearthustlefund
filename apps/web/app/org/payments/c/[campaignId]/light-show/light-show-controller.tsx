@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import {
   LIGHT_SHOW_PRESETS,
+  type BeatSensitivity,
   type LightShowPreset,
   type LightShowState,
 } from "@/lib/light-show";
@@ -31,6 +32,12 @@ function beatDeviceId(campaignId: string): string {
   return next;
 }
 
+const SENSITIVITY_OPTIONS: Array<{ id: BeatSensitivity; label: string }> = [
+  { id: "low", label: "Low" },
+  { id: "medium", label: "Medium" },
+  { id: "high", label: "High" },
+];
+
 export default function LightShowController({
   campaignId,
   appBase,
@@ -46,15 +53,25 @@ export default function LightShowController({
   const [preset, setPreset] = useState<LightShowPreset>("hold_on");
   const [copied, setCopied] = useState(false);
   const [listening, setListening] = useState(false);
-  const [heardBpm, setHeardBpm] = useState<number | null>(null);
   const [deviceId, setDeviceId] = useState("");
+  const [sensitivity, setSensitivity] = useState<BeatSensitivity>("medium");
+  const [meterLevel, setMeterLevel] = useState(0);
+  const [meterHit, setMeterHit] = useState(false);
   const listenRef = useRef<{ stop: () => void } | null>(null);
   const listeningRef = useRef(false);
   const offsetRef = useRef(0);
-  const lastBeatSendRef = useRef(0);
   const deviceIdRef = useRef("");
   const startingListenRef = useRef(false);
   const micBlockedRef = useRef(false);
+  const sensitivityRef = useRef<BeatSensitivity>("medium");
+  const runningBeatRef = useRef(false);
+  const hitInFlightRef = useRef(false);
+  const pendingHitRef = useRef<{
+    seq: number;
+    playAtServerMs: number;
+    pulseMs: number;
+    strength: number;
+  } | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch(
@@ -67,6 +84,8 @@ export default function LightShowController({
     if (!res.ok) throw new Error(data.error || "Could not load the light show.");
     setState(data);
     setPreset((current) => (listeningRef.current ? current : data.presetType));
+    runningBeatRef.current =
+      data.status === "running" && data.presetType === "beat_flash";
     return data;
   }, [campaignId]);
 
@@ -106,11 +125,15 @@ export default function LightShowController({
           if (data.campaignId) {
             setState(data);
             setPreset(data.presetType);
+            runningBeatRef.current =
+              data.status === "running" && data.presetType === "beat_flash";
           }
           throw new Error(data.error || "Could not update the show.");
         }
         setState(data);
         if (!quiet) setPreset(data.presetType);
+        runningBeatRef.current =
+          data.status === "running" && data.presetType === "beat_flash";
         return data;
       } catch (e: unknown) {
         setErr(e instanceof Error ? e.message : "Could not update the show.");
@@ -122,11 +145,48 @@ export default function LightShowController({
     [campaignId]
   );
 
+  const sendHit = useCallback(
+    async (hit: {
+      seq: number;
+      playAtServerMs: number;
+      pulseMs: number;
+      strength: number;
+    }) => {
+      if (!runningBeatRef.current) return;
+      if (hitInFlightRef.current) {
+        pendingHitRef.current = hit;
+        return;
+      }
+      hitInFlightRef.current = true;
+      try {
+        await fetch("/api/org/light-show/hit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            campaignId,
+            deviceId: deviceIdRef.current,
+            ...hit,
+          }),
+        });
+      } catch {
+        /* next hit can still go out */
+      } finally {
+        hitInFlightRef.current = false;
+        const pending = pendingHitRef.current;
+        pendingHitRef.current = null;
+        if (pending) void sendHit(pending);
+      }
+    },
+    [campaignId]
+  );
+
   const stopListen = useCallback(() => {
     listenRef.current?.stop();
     listenRef.current = null;
     listeningRef.current = false;
     setListening(false);
+    setMeterLevel(0);
+    setMeterHit(false);
   }, []);
 
   const releaseBeat = useCallback(async () => {
@@ -168,20 +228,17 @@ export default function LightShowController({
       stopListen();
       const listener = await startOrganizerBeatListen({
         clockOffsetMs: () => offsetRef.current,
+        sensitivity: () => sensitivityRef.current,
         onError: (message) => setErr(message),
-        onUpdate: (update) => {
-          setHeardBpm(update.bpm);
-          const now = Date.now();
-          if (now - lastBeatSendRef.current < 80) return;
-          lastBeatSendRef.current = now;
-          void send(
-            {
-              action: "beat",
-              bpm: update.bpm,
-              beatZeroServerMs: update.beatZeroServerMs,
-            },
-            true
-          );
+        onMeter: (meter) => {
+          setMeterLevel(meter.level);
+          if (meter.hit) {
+            setMeterHit(true);
+            window.setTimeout(() => setMeterHit(false), 120);
+          }
+        },
+        onHit: (hit) => {
+          void sendHit(hit);
         },
       });
       listenRef.current = listener;
@@ -198,7 +255,7 @@ export default function LightShowController({
     } finally {
       startingListenRef.current = false;
     }
-  }, [send, stopListen]);
+  }, [send, sendHit, stopListen]);
 
   useEffect(() => {
     if (!listening) return;
@@ -381,13 +438,52 @@ export default function LightShowController({
                     otherDeviceHoldsBeat
                       ? `${holderLabel} already has the beat microphone on.`
                       : thisDeviceHoldsBeat || listening
-                        ? heardBpm
-                          ? "Beat locked. Flashlights will follow the song."
-                          : "Listening next to the speaker. Wait until the song has a steady beat."
+                        ? "Listening next to the speaker. Start when you are ready. Phones stay dark until the music hits."
                         : "Turn this on, then hold this device next to a speaker."
                   }
                 />
               </div>
+              {thisDeviceHoldsBeat || listening ? (
+                <div className="mt-4 space-y-3">
+                  <div>
+                    <p className="text-sm font-medium">Sensitivity</p>
+                    <div className="mt-2 grid grid-cols-3 gap-2">
+                      {SENSITIVITY_OPTIONS.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
+                            sensitivity === item.id
+                              ? "border-hh-primary bg-red-50"
+                              : "border-slate-200"
+                          }`}
+                          onClick={() => {
+                            sensitivityRef.current = item.id;
+                            setSensitivity(item.id);
+                          }}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs text-slate-500">
+                      Medium is the usual gym setting. Use Low if crowd noise is
+                      flashing the lights. Use High if kicks are being missed.
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium">Kick meter</p>
+                    <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className={`h-full rounded-full transition-[width] duration-75 ${
+                          meterHit ? "bg-emerald-500" : "bg-hh-primary"
+                        }`}
+                        style={{ width: `${Math.round(meterLevel * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : null}
             </section>
           ) : null}
 
@@ -395,18 +491,11 @@ export default function LightShowController({
             <Button
               type="button"
               className="h-14 bg-emerald-600 text-lg text-white"
-              disabled={
-                busy ||
-                (preset === "beat_flash" &&
-                  (!holderActive || (!heardBpm && !state?.bpm)))
-              }
+              disabled={busy || (preset === "beat_flash" && !holderActive)}
               onClick={() => {
                 void send({
                   action: "start",
                   presetType: preset,
-                  bpm: preset === "beat_flash" ? heardBpm ?? state?.bpm : null,
-                  beatZeroServerMs:
-                    preset === "beat_flash" ? state?.beatZeroServerMs : null,
                 });
               }}
             >

@@ -329,17 +329,21 @@ export async function loadOrganizerBeatLabel(input: {
   };
 }
 
-async function broadcastLightShowStateRest(state: LightShowState): Promise<boolean> {
+async function broadcastLightShowEventRest(
+  campaignId: string,
+  event: string,
+  payload: unknown
+): Promise<boolean> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) return false;
-  const topic = lightShowChannel(state.campaignId);
+  const topic = lightShowChannel(campaignId);
   const body = JSON.stringify({
     messages: [
       {
         topic,
-        event: "state",
-        payload: state,
+        event,
+        payload,
       },
     ],
   });
@@ -356,14 +360,18 @@ async function broadcastLightShowStateRest(state: LightShowState): Promise<boole
   return res.ok;
 }
 
-export async function broadcastLightShowState(state: LightShowState) {
+async function broadcastLightShowEvent(
+  campaignId: string,
+  event: string,
+  payload: unknown
+) {
   try {
-    if (await broadcastLightShowStateRest(state)) return;
+    if (await broadcastLightShowEventRest(campaignId, event, payload)) return;
   } catch {
     /* fall back to the channel handshake */
   }
   const admin = createAdminClient();
-  const channel = admin.channel(lightShowChannel(state.campaignId));
+  const channel = admin.channel(lightShowChannel(campaignId));
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
       void admin.removeChannel(channel);
@@ -374,8 +382,8 @@ export async function broadcastLightShowState(state: LightShowState) {
         void channel
           .send({
             type: "broadcast",
-            event: "state",
-            payload: state,
+            event,
+            payload,
           })
           .then(() => {
             clearTimeout(timer);
@@ -395,6 +403,21 @@ export async function broadcastLightShowState(state: LightShowState) {
       }
     });
   });
+}
+
+export async function broadcastLightShowState(state: LightShowState) {
+  await broadcastLightShowEvent(state.campaignId, "state", state);
+}
+
+export async function broadcastLightShowHit(hit: {
+  campaignId: string;
+  epoch: number;
+  seq: number;
+  playAtServerMs: number;
+  pulseMs: number;
+  strength: number;
+}) {
+  await broadcastLightShowEvent(hit.campaignId, "hit", hit);
 }
 
 export async function publicLightShowStateForCampaign(

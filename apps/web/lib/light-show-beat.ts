@@ -1,6 +1,20 @@
-export type BeatListenUpdate = {
-  bpm: number;
-  beatZeroServerMs: number;
+import {
+  LIVE_HIT_MIN_GAP_MS,
+  LIVE_HIT_SYNC_LEAD_MS,
+  type BeatSensitivity,
+} from "@/lib/light-show";
+
+export type LiveBeatHit = {
+  seq: number;
+  playAtServerMs: number;
+  pulseMs: number;
+  strength: number;
+};
+
+export type BeatListenMeter = {
+  level: number;
+  gated: boolean;
+  hit: boolean;
 };
 
 type BeatListener = {
@@ -9,12 +23,19 @@ type BeatListener = {
 
 const MIN_BPM = 40;
 const MAX_BPM = 180;
-const LOCK_SEND_MS = 80;
-const LOST_BEAT_MS = 8000;
 const HOP_MS = 12;
 const ODF_SECONDS = 6;
 const TEMPO_UPDATE_MS = 700;
 const DETECT_LATENCY_MS = 28;
+const FLUX_WINDOW = 40;
+const GATE_MARGIN_DB = 6;
+const ABS_FLOOR_DB = -58;
+
+const SENSITIVITY_K: Record<BeatSensitivity, number> = {
+  low: 2.2,
+  medium: 1.65,
+  high: 1.25,
+};
 
 export function median(values: number[]): number | null {
   if (!values.length) return null;
@@ -53,7 +74,7 @@ function dbToLinear(db: number): number {
   return Math.pow(10, db / 20);
 }
 
-export function spectralFlux(
+export function kickBandFlux(
   current: Float32Array,
   previous: Float32Array,
   sampleRate: number,
@@ -64,12 +85,31 @@ export function spectralFlux(
   let flux = 0;
   for (let i = 1; i < bins; i++) {
     const hz = i * hzPerBin;
-    if (hz < 40 || hz > 1800) continue;
-    const weight = hz <= 220 ? 1 : hz <= 800 ? 0.38 : 0.12;
+    if (hz < 45 || hz > 220) continue;
+    const weight = hz <= 200 ? 1 : 0.35;
     const rise = dbToLinear(current[i] ?? -100) - dbToLinear(previous[i] ?? -100);
     if (rise > 0) flux += rise * weight;
   }
   return flux;
+}
+
+export function kickBandDb(
+  bins: Float32Array,
+  sampleRate: number,
+  fftSize: number
+): number {
+  const hzPerBin = sampleRate / fftSize;
+  let sum = 0;
+  let count = 0;
+  for (let i = 1; i < bins.length; i++) {
+    const hz = i * hzPerBin;
+    if (hz < 45 || hz > 220) continue;
+    const linear = dbToLinear(bins[i] ?? -100);
+    sum += linear * linear;
+    count += 1;
+  }
+  const rms = Math.sqrt(sum / Math.max(1, count));
+  return 20 * Math.log10(rms + 1e-8);
 }
 
 function normalizeOdf(values: number[]): number[] {
@@ -160,13 +200,24 @@ export function estimateBeatZeroFromOdf(
   return nowMs - bestPhase * hopMs;
 }
 
+function fluxStats(values: number[]): { mean: number; std: number } {
+  if (!values.length) return { mean: 0, std: 0 };
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const variance =
+    values.reduce((sum, value) => sum + (value - mean) * (value - mean), 0) /
+    values.length;
+  return { mean, std: Math.sqrt(Math.max(0, variance)) };
+}
+
 /**
- * Organizer-device microphone beat tracker.
- * Audio stays on this device. Only BPM and beat timing leave the page.
+ * Organizer-device microphone hit detector.
+ * Audio stays on this device. Only flash hits leave the page.
  */
 export async function startOrganizerBeatListen(input: {
   clockOffsetMs: () => number;
-  onUpdate: (update: BeatListenUpdate) => void;
+  sensitivity: () => BeatSensitivity;
+  onHit: (hit: LiveBeatHit) => void;
+  onMeter?: (meter: BeatListenMeter) => void;
   onError: (message: string) => void;
 }): Promise<BeatListener> {
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -202,28 +253,21 @@ export async function startOrganizerBeatListen(input: {
   const previousBins = new Float32Array(analyser.frequencyBinCount);
   previousBins.fill(-100);
   const odf: number[] = [];
+  const fluxWindow: number[] = [];
   let hopMs = HOP_MS;
   let lastHopAt = nowMs();
   let lastTempoAt = 0;
+  let lastMeterAt = 0;
   let lockedBpm = 0;
   let beatZeroLocal = 0;
-  let lastOnGridPeak = 0;
-  let lastSent = 0;
+  let noiseFloorDb = -70;
+  let prevFlux = 0;
+  let prev2Flux = 0;
+  let lastHitAt = 0;
+  let seq = 0;
   let raf = 0;
   let stopped = false;
   let primed = false;
-
-  const publish = (now: number) => {
-    if (!lockedBpm || !beatZeroLocal) return;
-    if (now - lastSent < LOCK_SEND_MS) return;
-    lastSent = now;
-    input.onUpdate({
-      bpm: lockedBpm,
-      beatZeroServerMs: Math.round(
-        beatZeroLocal - DETECT_LATENCY_MS + input.clockOffsetMs()
-      ),
-    });
-  };
 
   const lockFromOdf = (now: number) => {
     const tempo = estimateTempoFromOdf(odf, hopMs);
@@ -233,13 +277,12 @@ export async function startOrganizerBeatListen(input: {
     if (!lockedBpm) {
       lockedBpm = tempo.bpm;
       beatZeroLocal = beatZero;
-      lastOnGridPeak = now;
       return;
     }
-    lockedBpm = Math.round((lockedBpm * 0.86 + tempo.bpm * 0.14) * 10) / 10;
+    lockedBpm = Math.round((lockedBpm * 0.8 + tempo.bpm * 0.2) * 10) / 10;
     const period = 60000 / lockedBpm;
     const drift = nearestBeatDrift(beatZero, beatZeroLocal, period);
-    beatZeroLocal += drift * 0.22;
+    beatZeroLocal += drift * 0.28;
   };
 
   const tick = () => {
@@ -250,40 +293,74 @@ export async function startOrganizerBeatListen(input: {
       hopMs = hopMs * 0.85 + elapsed * 0.15;
       lastHopAt = now;
       analyser.getFloatFrequencyData(bins);
-      if (primed) {
-        odf.push(spectralFlux(bins, previousBins, ctx.sampleRate, analyser.fftSize));
-        const odfLimit = Math.round((ODF_SECONDS * 1000) / Math.max(8, hopMs));
-        if (odf.length > odfLimit) odf.shift();
+      const kickDb = kickBandDb(bins, ctx.sampleRate, analyser.fftSize);
+      if (kickDb < noiseFloorDb) {
+        noiseFloorDb += (kickDb - noiseFloorDb) * 0.28;
+      } else {
+        noiseFloorDb += 0.4 * (hopMs / 1000);
       }
+      const gated = kickDb < noiseFloorDb + GATE_MARGIN_DB || kickDb < ABS_FLOOR_DB;
+      const flux = primed
+        ? kickBandFlux(bins, previousBins, ctx.sampleRate, analyser.fftSize)
+        : 0;
       previousBins.set(bins);
       primed = true;
 
-      const latest = odf[odf.length - 1] ?? 0;
-      const recent = odf.slice(-12);
-      const recentAvg =
-        recent.reduce((sum, value) => sum + value, 0) / Math.max(1, recent.length);
-      const peak = latest > Math.max(0.0008, recentAvg * 1.45);
-
-      if (lockedBpm && beatZeroLocal && peak) {
-        const period = 60000 / lockedBpm;
-        const drift = nearestBeatDrift(now, beatZeroLocal, period);
-        if (Math.abs(drift) <= period * 0.18) {
-          beatZeroLocal += drift * 0.24;
-          lastOnGridPeak = now;
-        }
-      }
+      fluxWindow.push(flux);
+      if (fluxWindow.length > FLUX_WINDOW) fluxWindow.shift();
+      odf.push(flux);
+      const odfLimit = Math.round((ODF_SECONDS * 1000) / Math.max(8, hopMs));
+      if (odf.length > odfLimit) odf.shift();
 
       if (now - lastTempoAt >= TEMPO_UPDATE_MS) {
         lastTempoAt = now;
         lockFromOdf(now);
       }
-    }
 
-    if (lockedBpm && lastOnGridPeak && now - lastOnGridPeak > LOST_BEAT_MS) {
-      lockedBpm = 0;
-      beatZeroLocal = 0;
-    } else {
-      publish(now);
+      const stats = fluxStats(fluxWindow);
+      const sensitivity = SENSITIVITY_K[input.sensitivity()] ?? SENSITIVITY_K.medium;
+      const threshold = Math.max(0.0007, stats.mean + sensitivity * stats.std);
+      const peak = prevFlux > prev2Flux && prevFlux >= flux && prevFlux > threshold;
+      let fired = false;
+      if (!gated && peak && now - lastHitAt >= LIVE_HIT_MIN_GAP_MS) {
+        let accept = !lockedBpm || !beatZeroLocal;
+        if (lockedBpm && beatZeroLocal) {
+          const period = 60000 / lockedBpm;
+          const drift = nearestBeatDrift(now, beatZeroLocal, period);
+          const onGrid = Math.abs(drift) <= period * 0.22;
+          const strong = prevFlux > threshold * 1.55;
+          accept = onGrid || strong;
+          if (accept && onGrid) beatZeroLocal += drift * 0.24;
+        }
+        if (accept) {
+          lastHitAt = now;
+          seq += 1;
+          fired = true;
+          const strength = Math.max(
+            0,
+            Math.min(1, (prevFlux - threshold) / Math.max(threshold, 0.0001))
+          );
+          input.onHit({
+            seq,
+            playAtServerMs: Math.round(
+              now -
+                DETECT_LATENCY_MS +
+                input.clockOffsetMs() +
+                LIVE_HIT_SYNC_LEAD_MS
+            ),
+            pulseMs: Math.round(105 + strength * 55),
+            strength: Math.round(strength * 100) / 100,
+          });
+        }
+      }
+      prev2Flux = prevFlux;
+      prevFlux = flux;
+
+      if (input.onMeter && now - lastMeterAt >= 80) {
+        lastMeterAt = now;
+        const level = Math.max(0, Math.min(1, (kickDb + 70) / 50));
+        input.onMeter({ level, gated, hit: fired });
+      }
     }
 
     raf = requestAnimationFrame(tick);

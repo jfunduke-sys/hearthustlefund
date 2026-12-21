@@ -46,7 +46,7 @@ export const LIGHT_SHOW_PRESETS: Array<{
   { id: "slow_blink", label: "Slow Blink", hint: "One long flash each second" },
   { id: "medium_blink", label: "Medium Blink", hint: "Two even flashes each second" },
   { id: "quick_blink", label: "Quick Blink", hint: "Fastest safe flash, three each second" },
-  { id: "beat_flash", label: "Beat Flash", hint: "Follows the song from a device next to a speaker" },
+  { id: "beat_flash", label: "Beat Flash", hint: "Flashes on each kick the listening device hears" },
   { id: "heartbeat", label: "Heartbeat", hint: "Thump-thump, then a longer pause" },
 ];
 
@@ -56,6 +56,46 @@ export const FLASH_MAX_PER_WINDOW = 3;
 export const TORCH_MIN_PULSE_MS = 90;
 export const BEAT_FLASH_PULSE_MS = 140;
 export const BEAT_FLASH_MAX_BPM = Math.floor(TORCH_MAX_HZ * 60);
+export const LIVE_HIT_SYNC_LEAD_MS = 220;
+export const LIVE_HIT_MIN_GAP_MS = 340;
+export const LIVE_HIT_STALE_MS = 280;
+
+export type BeatSensitivity = "low" | "medium" | "high";
+
+export type LightShowHitEvent = {
+  campaignId: string;
+  epoch: number;
+  seq: number;
+  playAtServerMs: number;
+  pulseMs: number;
+  strength: number;
+};
+
+export function isBeatSensitivity(value: unknown): value is BeatSensitivity {
+  return value === "low" || value === "medium" || value === "high";
+}
+
+export function parseLightShowHit(raw: unknown): LightShowHitEvent | null {
+  if (!raw || typeof raw !== "object") return null;
+  const hit = raw as Partial<LightShowHitEvent>;
+  const campaignId = String(hit.campaignId ?? "").trim();
+  const epoch = Number(hit.epoch);
+  const seq = Number(hit.seq);
+  const playAtServerMs = Number(hit.playAtServerMs);
+  const pulseMs = Number(hit.pulseMs);
+  const strength = Number(hit.strength);
+  if (!campaignId) return null;
+  if (!Number.isFinite(epoch) || !Number.isFinite(seq)) return null;
+  if (!Number.isFinite(playAtServerMs) || !Number.isFinite(pulseMs)) return null;
+  return {
+    campaignId,
+    epoch,
+    seq,
+    playAtServerMs,
+    pulseMs: Math.min(220, Math.max(90, pulseMs)),
+    strength: Number.isFinite(strength) ? Math.max(0, Math.min(1, strength)) : 0,
+  };
+}
 
 export function normalizeHexColor(raw: unknown, fallback: string): string {
   const text = String(raw ?? "").trim();
@@ -141,11 +181,5 @@ export function flashlightShouldBeOn(
     ], 1200);
   }
 
-  const bpm = state.bpm != null ? Number(state.bpm) : 0;
-  const beatZero = state.beatZeroServerMs;
-  if (!bpm || beatZero == null) return false;
-  const safeBpm = Math.min(BEAT_FLASH_MAX_BPM, Math.max(40, bpm));
-  const beatMs = 60000 / safeBpm;
-  const phase = ((nowServerMs - beatZero) % beatMs + beatMs) % beatMs;
-  return phase < Math.min(BEAT_FLASH_PULSE_MS, beatMs * 0.35);
+  return false;
 }

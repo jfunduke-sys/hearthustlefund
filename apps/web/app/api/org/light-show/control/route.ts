@@ -4,7 +4,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireEventCheckInAccess } from "@/lib/event-check-in-access";
 import { allocateLightShowJoinCode } from "@/lib/event-tickets";
 import {
-  BEAT_FLASH_MAX_BPM,
   isBeatDeviceId,
   isLightShowPreset,
   normalizeLightShowPreset,
@@ -31,8 +30,6 @@ type ControlBody = {
   enabled?: boolean;
   presetType?: string;
   colors?: unknown;
-  bpm?: number | null;
-  beatZeroServerMs?: number | null;
   deviceId?: string;
 };
 
@@ -181,70 +178,10 @@ export async function POST(request: Request) {
             { status: 400 }
           );
         }
-        const bpm = Number(body.bpm ?? session.bpm);
-        if (!Number.isFinite(bpm) || bpm < 40) {
-          return NextResponse.json(
-            { error: "Wait until the listening device hears a steady beat." },
-            { status: 400 }
-          );
-        }
         patch.mode = "beat";
-        patch.bpm = Math.min(BEAT_FLASH_MAX_BPM, Math.max(40, bpm));
-        const liveBeatZero = Number(body.beatZeroServerMs ?? session.beat_zero_server_ms);
-        patch.beat_zero_server_ms = Number.isFinite(liveBeatZero)
-          ? liveBeatZero
-          : Date.now();
       } else {
         patch.mode = "preset";
       }
-    }
-    if (action === "beat") {
-      const bpm = Number(body.bpm);
-      const beatZero = Number(body.beatZeroServerMs);
-      if (!Number.isFinite(bpm) || bpm < 40 || bpm > BEAT_FLASH_MAX_BPM) {
-        return NextResponse.json({ error: "Beat is not locked yet." }, { status: 400 });
-      }
-      if (
-        !deviceId ||
-        !beatListenerIsActive(session) ||
-        session.beat_listener_user_id !== user.id ||
-        session.beat_listener_device_id !== deviceId
-      ) {
-        return NextResponse.json(
-          { error: "Only the beat microphone device can send the beat." },
-          { status: 409 }
-        );
-      }
-      const liveBeatZero = Number.isFinite(beatZero) ? beatZero : Date.now();
-      const liveSession = {
-        ...session,
-        mode: "beat",
-        preset_type: "beat_flash",
-        bpm,
-        beat_zero_server_ms: liveBeatZero,
-      };
-      const liveState = toLightShowState(campaign, liveSession);
-      await broadcastLightShowState(toPublicLightShowState(campaign, liveSession)).catch(
-        (err: unknown) => {
-          console.error(
-            "[light show beat broadcast]",
-            err instanceof Error ? err.message : err
-          );
-        }
-      );
-      const { error } = await admin
-        .from("light_show_sessions")
-        .update({
-          mode: "beat",
-          preset_type: "beat_flash",
-          bpm,
-          beat_zero_server_ms: liveBeatZero,
-          updated_by: user.id,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("payment_campaign_id", campaignId);
-      if (error) throw new Error(error.message);
-      return NextResponse.json(liveState);
     }
     if (action === "disable") {
       patch.status = "ended";

@@ -5,9 +5,12 @@ import { createClient } from "@/lib/supabase/client";
 import {
   FLASH_MAX_PER_WINDOW,
   FLASH_WINDOW_MS,
+  LIVE_HIT_STALE_MS,
   TORCH_MIN_PULSE_MS,
   flashlightShouldBeOn,
   lightShowChannel,
+  normalizeLightShowPreset,
+  parseLightShowHit,
   type LightShowState,
 } from "@/lib/light-show";
 
@@ -43,6 +46,8 @@ export default function ShowPlayer({ code }: { code: string }) {
   const wakeRef = useRef<WakeLockSentinel | null>(null);
   const rafRef = useRef<number | null>(null);
   const waitingRef = useRef(true);
+  const hitRef = useRef<{ start: number; end: number } | null>(null);
+  const lastHitSeqRef = useRef(0);
 
   const stopHardware = useCallback(() => {
     if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
@@ -105,9 +110,14 @@ export default function ShowPlayer({ code }: { code: string }) {
       return;
     }
     const now = Date.now() + offsetRef.current;
-    const on = flashlightShouldBeOn(state, now);
-    const nextWaiting =
-      state.status !== "running" || now < (state.startServerMs ?? now);
+    const started = state.status === "running" && now >= (state.startServerMs ?? now);
+    let on = flashlightShouldBeOn(state, now);
+    if (normalizeLightShowPreset(state.presetType) === "beat_flash") {
+      const hit = hitRef.current;
+      on = Boolean(started && hit && now >= hit.start && now < hit.end);
+      if (hit && now >= hit.end) hitRef.current = null;
+    }
+    const nextWaiting = !started;
     if (nextWaiting !== waitingRef.current) {
       waitingRef.current = nextWaiting;
       setWaiting(nextWaiting);
@@ -164,7 +174,27 @@ export default function ShowPlayer({ code }: { code: string }) {
       .channel(lightShowChannel(campaignId))
       .on("broadcast", { event: "state" }, ({ payload }) => {
         lastBroadcastAt = Date.now();
-        stateRef.current = payload as LightShowState;
+        const next = payload as LightShowState;
+        const current = stateRef.current;
+        if (!current || next.epoch !== current.epoch || next.status !== "running") {
+          hitRef.current = null;
+          lastHitSeqRef.current = 0;
+        }
+        stateRef.current = next;
+      })
+      .on("broadcast", { event: "hit" }, ({ payload }) => {
+        const hit = parseLightShowHit(payload);
+        const state = stateRef.current;
+        if (!hit || !state) return;
+        if (hit.campaignId !== state.campaignId) return;
+        if (hit.epoch !== state.epoch) return;
+        if (state.status !== "running") return;
+        if (hit.seq && hit.seq <= lastHitSeqRef.current) return;
+        const now = Date.now() + offsetRef.current;
+        if (now - hit.playAtServerMs > LIVE_HIT_STALE_MS) return;
+        lastHitSeqRef.current = hit.seq;
+        const start = Math.max(hit.playAtServerMs, now);
+        hitRef.current = { start, end: start + hit.pulseMs };
       })
       .subscribe();
 
@@ -181,12 +211,11 @@ export default function ShowPlayer({ code }: { code: string }) {
             Date.now() - lastBroadcastAt < 2500 &&
             data.epoch === current.epoch
           ) {
-            stateRef.current = {
-              ...data,
-              bpm: current.bpm,
-              beatZeroServerMs: current.beatZeroServerMs,
-            };
             return;
+          }
+          if (!current || data.epoch !== current.epoch || data.status !== "running") {
+            hitRef.current = null;
+            lastHitSeqRef.current = 0;
           }
           stateRef.current = data;
         })
