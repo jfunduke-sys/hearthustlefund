@@ -1,7 +1,6 @@
 import {
   LIVE_HIT_MIN_GAP_MS,
   LIVE_HIT_SYNC_LEAD_MS,
-  type BeatSensitivity,
 } from "@/lib/light-show";
 
 export type LiveBeatHit = {
@@ -9,12 +8,6 @@ export type LiveBeatHit = {
   playAtServerMs: number;
   pulseMs: number;
   strength: number;
-};
-
-export type BeatListenMeter = {
-  level: number;
-  gated: boolean;
-  hit: boolean;
 };
 
 type BeatListener = {
@@ -28,13 +21,8 @@ const ODF_SECONDS = 6;
 const TEMPO_UPDATE_MS = 700;
 const DETECT_LATENCY_MS = 28;
 const FLUX_WINDOW = 40;
-const GATE_MARGIN_DB = 4;
-
-const SENSITIVITY_K: Record<BeatSensitivity, number> = {
-  low: 2.2,
-  medium: 1.65,
-  high: 1.25,
-};
+const GATE_MARGIN_DB = 3.5;
+const HIGH_SENSITIVITY_K = 1.02;
 
 export function median(values: number[]): number | null {
   if (!values.length) return null;
@@ -214,9 +202,7 @@ function fluxStats(values: number[]): { mean: number; std: number } {
  */
 export async function startOrganizerBeatListen(input: {
   clockOffsetMs: () => number;
-  sensitivity: () => BeatSensitivity;
   onHit: (hit: LiveBeatHit) => void;
-  onMeter?: (meter: BeatListenMeter) => void;
   onError: (message: string) => void;
 }): Promise<BeatListener> {
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -256,7 +242,6 @@ export async function startOrganizerBeatListen(input: {
   let hopMs = HOP_MS;
   let lastHopAt = nowMs();
   let lastTempoAt = 0;
-  let lastMeterAt = 0;
   let lockedBpm = 0;
   let beatZeroLocal = 0;
   let noiseFloorDb = -70;
@@ -317,10 +302,8 @@ export async function startOrganizerBeatListen(input: {
       }
 
       const stats = fluxStats(fluxWindow);
-      const sensitivity = SENSITIVITY_K[input.sensitivity()] ?? SENSITIVITY_K.medium;
-      const threshold = Math.max(0.00035, stats.mean + sensitivity * stats.std);
+      const threshold = Math.max(0.00022, stats.mean + HIGH_SENSITIVITY_K * stats.std);
       const peak = prevFlux > prev2Flux && prevFlux >= flux && prevFlux > threshold;
-      let fired = false;
       if (!gated && peak && now - lastHitAt >= LIVE_HIT_MIN_GAP_MS) {
         let accept = !lockedBpm || !beatZeroLocal;
         if (lockedBpm && beatZeroLocal) {
@@ -334,7 +317,6 @@ export async function startOrganizerBeatListen(input: {
         if (accept) {
           lastHitAt = now;
           seq += 1;
-          fired = true;
           const strength = Math.max(
             0,
             Math.min(1, (prevFlux - threshold) / Math.max(threshold, 0.0001))
@@ -354,12 +336,6 @@ export async function startOrganizerBeatListen(input: {
       }
       prev2Flux = prevFlux;
       prevFlux = flux;
-
-      if (input.onMeter && now - lastMeterAt >= 80) {
-        lastMeterAt = now;
-        const level = Math.max(0, Math.min(1, (kickDb + 70) / 50));
-        input.onMeter({ level, gated, hit: fired });
-      }
     }
 
     raf = requestAnimationFrame(tick);

@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import {
   LIGHT_SHOW_PRESETS,
-  type BeatSensitivity,
   type LightShowPreset,
   type LightShowState,
 } from "@/lib/light-show";
@@ -32,12 +31,6 @@ function beatDeviceId(campaignId: string): string {
   return next;
 }
 
-const SENSITIVITY_OPTIONS: Array<{ id: BeatSensitivity; label: string }> = [
-  { id: "low", label: "Low" },
-  { id: "medium", label: "Medium" },
-  { id: "high", label: "High" },
-];
-
 export default function LightShowController({
   campaignId,
   appBase,
@@ -54,18 +47,12 @@ export default function LightShowController({
   const [copied, setCopied] = useState(false);
   const [listening, setListening] = useState(false);
   const [deviceId, setDeviceId] = useState("");
-  const [sensitivity, setSensitivity] = useState<BeatSensitivity>("medium");
-  const [meterLevel, setMeterLevel] = useState(0);
-  const [meterHit, setMeterHit] = useState(false);
-  const [hitsHeard, setHitsHeard] = useState(0);
-  const [hitsSent, setHitsSent] = useState(0);
   const listenRef = useRef<{ stop: () => void } | null>(null);
   const listeningRef = useRef(false);
   const offsetRef = useRef(0);
   const deviceIdRef = useRef("");
   const startingListenRef = useRef(false);
   const micBlockedRef = useRef(false);
-  const sensitivityRef = useRef<BeatSensitivity>("medium");
   const runningBeatRef = useRef(false);
   const hitInFlightRef = useRef(false);
   const pendingHitRef = useRef<{
@@ -170,9 +157,7 @@ export default function LightShowController({
             ...hit,
           }),
         });
-        if (res.ok) {
-          setHitsSent((count) => count + 1);
-        } else {
+        if (!res.ok) {
           const data = (await res.json().catch(() => ({}))) as { error?: string };
           setErr(data.error || "Could not send the beat hit to guest phones.");
         }
@@ -193,8 +178,6 @@ export default function LightShowController({
     listenRef.current = null;
     listeningRef.current = false;
     setListening(false);
-    setMeterLevel(0);
-    setMeterHit(false);
   }, []);
 
   const releaseBeat = useCallback(async () => {
@@ -229,8 +212,6 @@ export default function LightShowController({
     startingListenRef.current = true;
     micBlockedRef.current = false;
     setErr(null);
-    setHitsHeard(0);
-    setHitsSent(0);
     try {
       const claimed = await send({ action: "beat_claim" });
       if (!claimed) return;
@@ -238,17 +219,8 @@ export default function LightShowController({
       stopListen();
       const listener = await startOrganizerBeatListen({
         clockOffsetMs: () => offsetRef.current,
-        sensitivity: () => sensitivityRef.current,
         onError: (message) => setErr(message),
-        onMeter: (meter) => {
-          setMeterLevel(meter.level);
-          if (meter.hit) {
-            setMeterHit(true);
-            window.setTimeout(() => setMeterHit(false), 120);
-          }
-        },
         onHit: (hit) => {
-          setHitsHeard((count) => count + 1);
           void sendHit(hit);
         },
       });
@@ -435,6 +407,10 @@ export default function LightShowController({
                 laptop next to a speaker so it hears the kick drum more than the
                 crowd.
               </p>
+              <p className="mt-2 text-sm text-slate-700">
+                For the closest match, start the song and tap Start at the same
+                time.
+              </p>
               <div className="mt-3">
                 <ToggleSwitch
                   id={`beat-mic-${campaignId}`}
@@ -449,56 +425,11 @@ export default function LightShowController({
                     otherDeviceHoldsBeat
                       ? `${holderLabel} already has the beat microphone on.`
                       : thisDeviceHoldsBeat || listening
-                        ? "Listening next to the speaker. Start when you are ready. Phones stay dark until the music hits."
+                        ? "Listening next to the speaker. Start the song and tap Start at the same time."
                         : "Turn this on, then hold this device next to a speaker."
                   }
                 />
               </div>
-              {thisDeviceHoldsBeat || listening ? (
-                <div className="mt-4 space-y-3">
-                  <div>
-                    <p className="text-sm font-medium">Sensitivity</p>
-                    <div className="mt-2 grid grid-cols-3 gap-2">
-                      {SENSITIVITY_OPTIONS.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-                            sensitivity === item.id
-                              ? "border-hh-primary bg-red-50"
-                              : "border-slate-200"
-                          }`}
-                          onClick={() => {
-                            sensitivityRef.current = item.id;
-                            setSensitivity(item.id);
-                          }}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                    <p className="mt-2 text-xs text-slate-500">
-                      Medium is the usual gym setting. Use Low if crowd noise is
-                      flashing the lights. Use High if kicks are being missed.
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">Kick meter</p>
-                    <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        className={`h-full rounded-full transition-[width] duration-75 ${
-                          meterHit ? "bg-emerald-500" : "bg-hh-primary"
-                        }`}
-                        style={{ width: `${Math.round(meterLevel * 100)}%` }}
-                      />
-                    </div>
-                    <p className="mt-2 text-xs text-slate-500">
-                      Hits heard: {hitsHeard}
-                      {state?.status === "running" ? ` · hits sent: ${hitsSent}` : ""}
-                    </p>
-                  </div>
-                </div>
-              ) : null}
             </section>
           ) : null}
 

@@ -60,8 +60,6 @@ export const LIVE_HIT_SYNC_LEAD_MS = 220;
 export const LIVE_HIT_MIN_GAP_MS = 280;
 export const LIVE_HIT_STALE_MS = 1100;
 
-export type BeatSensitivity = "low" | "medium" | "high";
-
 export type LightShowHitEvent = {
   campaignId: string;
   epoch: number;
@@ -70,10 +68,6 @@ export type LightShowHitEvent = {
   pulseMs: number;
   strength: number;
 };
-
-export function isBeatSensitivity(value: unknown): value is BeatSensitivity {
-  return value === "low" || value === "medium" || value === "high";
-}
 
 export function parseLightShowHit(raw: unknown): LightShowHitEvent | null {
   if (!raw || typeof raw !== "object") return null;
