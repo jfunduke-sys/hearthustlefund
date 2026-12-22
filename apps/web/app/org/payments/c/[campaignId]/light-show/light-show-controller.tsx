@@ -491,13 +491,13 @@ export default function LightShowController({
                 </button>
               </div>
               <p className="mt-1 text-sm text-slate-600">
-                Best practice is to play the music and run Beat Flash on the same
-                laptop or MacBook, in Safari or Chrome. Guest phones do not listen
-                for the beat. After sharing computer audio, you can switch to the
-                music tab. Leave this light show page open.
+                Play the music and run Beat Flash on the same laptop or MacBook.
+                Open Setup instructions before the first song. Guest phones do
+                not listen for the beat.
               </p>
               <p className="mt-2 text-sm text-slate-700">
-                Tap Start, wait 3 seconds, then start the music.
+                Tap Start, wait 3 seconds, then start the music. The first few
+                beats may be off while Beat Flash finds the song.
               </p>
               {computerAudioAvailable ? (
                 <div className="mt-3 grid grid-cols-2 gap-2">
@@ -622,63 +622,57 @@ export default function LightShowController({
           <DialogHeader>
             <DialogTitle>Beat Flash setup</DialogTitle>
             <DialogDescription>
-              Best practice is to play the music and run the light show on the
-              same laptop or MacBook, in Safari or Chrome.
+              Best practice is to play the music and run Beat Flash on the same
+              laptop or MacBook. Chrome can hear the computer audio directly.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 text-sm text-slate-700">
             <section>
-              <h3 className="font-semibold text-slate-900">
-                Same laptop or MacBook
-              </h3>
+              <h3 className="font-semibold text-slate-900">Chrome on a laptop or MacBook</h3>
               <ol className="mt-2 list-decimal space-y-1 pl-5">
-                <li>Open the light show controls on that computer.</li>
-                <li>Play the music on the same computer.</li>
+                <li>Open the light show controls and the music on that same computer.</li>
+                <li>Choose Computer audio and turn the listener on.</li>
                 <li>
-                  In Chrome, choose Computer audio, turn the listener on, then
-                  share the music tab with Share tab audio, or share the entire
-                  screen with Share system audio.
+                  Share the music tab and turn on Share tab audio, or share the
+                  entire screen and turn on Share system audio.
                 </li>
                 <li>
-                  After sharing, you can switch to the music tab to start or
-                  control the song. Leave the light show page open in the other
-                  tab so Beat Flash can keep following the music.
-                </li>
-                <li>
-                  In Safari, choose Microphone. Safari cannot share computer
-                  audio, so the MacBook microphone listens while the music plays
-                  on that same MacBook.
+                  You can switch to the music tab. Leave the light show page
+                  open, and do not stop sharing.
                 </li>
                 <li>Tap Start, wait 3 seconds, then start the music.</li>
+                <li>
+                  The first few beats may be off while Beat Flash finds the
+                  song. After that it should match.
+                </li>
               </ol>
             </section>
             <section>
-              <h3 className="font-semibold text-slate-900">
-                Microphone setup
-              </h3>
+              <h3 className="font-semibold text-slate-900">Safari, iPad, phone, or microphone</h3>
               <ol className="mt-2 list-decimal space-y-1 pl-5">
                 <li>
-                  Use this if you are on Safari, an iPad, a phone, or Chrome
-                  cannot share computer audio.
+                  Use Microphone if you are on Safari, an iPad, a phone, or
+                  Chrome cannot share computer audio. Safari cannot share
+                  computer audio.
                 </li>
-                <li>
-                  Turn on the beat microphone on one organizer device only.
-                </li>
+                <li>Turn on the beat microphone on one organizer device only.</li>
                 <li>
                   If the music is playing on that same laptop or MacBook, leave
                   the computer where it is and keep the volume up.
                 </li>
                 <li>
                   If the music is playing from another device or the gym
-                  speakers, hold the listening phone or laptop next to a speaker
-                  and away from the crowd.
+                  speakers, hold the listening device next to a speaker and away
+                  from the crowd.
                 </li>
                 <li>Tap Start, wait 3 seconds, then start the music.</li>
               </ol>
             </section>
             <p>
-              Mute notification sounds if Chrome is sharing the whole
-              computer&apos;s audio. Guest phones never use a microphone.
+              Only one organizer device can listen. Mute notification sounds if
+              Chrome is sharing the whole computer&apos;s audio. Guest phones
+              never use a microphone. If flashing stops, check that the light
+              show page is still open and Chrome is still sharing the music.
             </p>
           </div>
         </DialogContent>
