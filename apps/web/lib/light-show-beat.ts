@@ -1,4 +1,5 @@
 import {
+  LIVE_HIT_LOOKAHEAD_MS,
   LIVE_HIT_MIN_GAP_MS,
   LIVE_HIT_SYNC_LEAD_MS,
 } from "@/lib/light-show";
@@ -15,6 +16,12 @@ type BeatListener = {
 };
 
 export type BeatAudioSource = "computer" | "microphone";
+
+export type BeatHop = {
+  flux: number;
+  bassFlux?: number;
+  rms: number;
+};
 
 export function canCaptureComputerAudio(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -70,8 +77,10 @@ const ODF_SECONDS = 6;
 const TEMPO_UPDATE_MS = 700;
 const DETECT_LATENCY_MS = 28;
 const FLUX_WINDOW = 40;
-const GATE_MARGIN_DB = 3.5;
 const HIGH_SENSITIVITY_K = 1.02;
+const MUSIC_HOLD_MS = 900;
+const COMPUTER_SILENCE_RMS = 0.0035;
+const WORKLET_URL = "/light-show-beat-worklet.js?v=1";
 
 export function median(values: number[]): number | null {
   if (!values.length) return null;
@@ -116,15 +125,39 @@ export function kickBandFlux(
   sampleRate: number,
   fftSize: number
 ): number {
+  return bandFlux(current, previous, sampleRate, fftSize, 40, 420, (hz) =>
+    hz <= 180 ? 1 : hz <= 280 ? 0.72 : 0.38
+  );
+}
+
+export function rhythmBandFlux(
+  current: Float32Array,
+  previous: Float32Array,
+  sampleRate: number,
+  fftSize: number
+): number {
+  return bandFlux(current, previous, sampleRate, fftSize, 40, 8000, (hz) =>
+    hz <= 180 ? 1 : hz <= 500 ? 0.86 : hz <= 2000 ? 0.7 : 0.34
+  );
+}
+
+function bandFlux(
+  current: Float32Array,
+  previous: Float32Array,
+  sampleRate: number,
+  fftSize: number,
+  minHz: number,
+  maxHz: number,
+  weightForHz: (hz: number) => number
+): number {
   const hzPerBin = sampleRate / fftSize;
   const bins = Math.min(current.length, previous.length);
   let flux = 0;
   for (let i = 1; i < bins; i++) {
     const hz = i * hzPerBin;
-    if (hz < 40 || hz > 420) continue;
-    const weight = hz <= 180 ? 1 : hz <= 280 ? 0.72 : 0.38;
+    if (hz < minHz || hz > maxHz) continue;
     const rise = dbToLinear(current[i] ?? -100) - dbToLinear(previous[i] ?? -100);
-    if (rise > 0) flux += rise * weight;
+    if (rise > 0) flux += rise * weightForHz(hz);
   }
   return flux;
 }
@@ -245,77 +278,79 @@ function fluxStats(values: number[]): { mean: number; std: number } {
   return { mean, std: Math.sqrt(Math.max(0, variance)) };
 }
 
+function hitFromBeat(input: {
+  seq: number;
+  beatLocalMs: number;
+  now: number;
+  clockOffsetMs: number;
+  detectLatencyMs: number;
+  strength: number;
+  predicted: boolean;
+}): LiveBeatHit {
+  const playAtLocal = input.predicted
+    ? input.beatLocalMs
+    : input.now - input.detectLatencyMs + LIVE_HIT_SYNC_LEAD_MS;
+  return {
+    seq: input.seq,
+    playAtServerMs: Math.round(playAtLocal + input.clockOffsetMs),
+    pulseMs: Math.round(110 + input.strength * 40),
+    strength: Math.round(input.strength * 100) / 100,
+  };
+}
+
 /**
- * Organizer-device hit detector.
- * Audio stays on this device. Only flash hits leave the page.
+ * Follows the song pulse. Digital computer audio can lock the beat and send
+ * each flash early enough for phones to light on time.
  */
-export async function startOrganizerBeatListen(input: {
-  stream: MediaStream;
+export function createLiveBeatTracker(input: {
+  source: BeatAudioSource;
+  hopMs?: number;
   clockOffsetMs: () => number;
   detectLatencyMs?: number;
-  onHit: (hit: LiveBeatHit) => void;
-  onError: (message: string) => void;
-  onEnded?: () => void;
-}): Promise<BeatListener> {
-  const stream = input.stream;
-  if (!stream.getAudioTracks().length) {
-    stream.getTracks().forEach((track) => track.stop());
-    throw new Error("This browser cannot listen for the beat.");
-  }
+}) {
   const detectLatencyMs = input.detectLatencyMs ?? DETECT_LATENCY_MS;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext;
-  if (!AudioCtx) {
-    stream.getTracks().forEach((t) => t.stop());
-    throw new Error("This browser cannot listen for the beat.");
-  }
-
-  const ctx = new AudioCtx();
-  await ctx.resume();
-  const audioOrigin = ctx.currentTime;
-  const wallOrigin = Date.now();
-  const nowMs = () => wallOrigin + (ctx.currentTime - audioOrigin) * 1000;
-
-  const source = ctx.createMediaStreamSource(stream);
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 1024;
-  analyser.smoothingTimeConstant = 0;
-  source.connect(analyser);
-
-  const handleEnded = () => {
-    if (stopped) return;
-    input.onEnded?.();
-  };
-  for (const track of stream.getTracks()) {
-    track.addEventListener("ended", handleEnded);
-  }
-
-  const bins = new Float32Array(analyser.frequencyBinCount);
-  const previousBins = new Float32Array(analyser.frequencyBinCount);
-  previousBins.fill(-100);
   const odf: number[] = [];
   const fluxWindow: number[] = [];
-  let hopMs = HOP_MS;
-  let lastHopAt = nowMs();
+  let hopMs = input.hopMs ?? HOP_MS;
+  let lastHopAt = 0;
   let lastTempoAt = 0;
   let lockedBpm = 0;
   let beatZeroLocal = 0;
-  let noiseFloorDb = -70;
+  let lockMisses = 0;
+  let noiseFloor = input.source === "computer" ? 0.0008 : 0.01;
   let prevFlux = 0;
   let prev2Flux = 0;
   let lastHitAt = 0;
+  let lastEmittedBeat = 0;
+  let lastMusicAt = 0;
+  let lastOnsetAt = 0;
   let seq = 0;
-  let raf = 0;
-  let stopped = false;
-  let primed = false;
+
+  const musicIsActive = (now: number, rms: number, onset: boolean) => {
+    if (input.source === "computer") {
+      if (rms >= COMPUTER_SILENCE_RMS) {
+        lastMusicAt = now;
+        return true;
+      }
+      return now - lastMusicAt <= MUSIC_HOLD_MS;
+    }
+    if (onset || rms > noiseFloor * 1.8) lastMusicAt = now;
+    return now - lastOnsetAt <= MUSIC_HOLD_MS || now - lastMusicAt <= 450;
+  };
 
   const lockFromOdf = (now: number) => {
     const tempo = estimateTempoFromOdf(odf, hopMs);
-    if (!tempo) return;
+    if (!tempo) {
+      lockMisses += 1;
+      if (lockMisses >= 4) {
+        lockedBpm = 0;
+        beatZeroLocal = 0;
+      }
+      return;
+    }
     const beatZero = estimateBeatZeroFromOdf(odf, hopMs, tempo.periodMs, now);
     if (beatZero == null) return;
+    lockMisses = 0;
     if (!lockedBpm) {
       lockedBpm = tempo.bpm;
       beatZeroLocal = beatZero;
@@ -327,26 +362,39 @@ export async function startOrganizerBeatListen(input: {
     beatZeroLocal += drift * 0.28;
   };
 
-  const tick = () => {
-    if (stopped) return;
-    const now = nowMs();
-    const elapsed = now - lastHopAt;
-    if (elapsed >= HOP_MS) {
-      hopMs = hopMs * 0.85 + elapsed * 0.15;
-      lastHopAt = now;
-      analyser.getFloatFrequencyData(bins);
-      const kickDb = kickBandDb(bins, ctx.sampleRate, analyser.fftSize);
-      if (kickDb < noiseFloorDb) {
-        noiseFloorDb += (kickDb - noiseFloorDb) * 0.35;
-      } else if (kickDb < noiseFloorDb + 8) {
-        noiseFloorDb += 0.12 * (hopMs / 1000);
+  const emit = (
+    now: number,
+    beatLocalMs: number,
+    strength: number,
+    predicted: boolean
+  ): LiveBeatHit => {
+    seq += 1;
+    lastHitAt = now;
+    lastEmittedBeat = beatLocalMs;
+    return hitFromBeat({
+      seq,
+      beatLocalMs,
+      now,
+      clockOffsetMs: input.clockOffsetMs(),
+      detectLatencyMs,
+      strength,
+      predicted,
+    });
+  };
+
+  return {
+    lockedBpm: () => lockedBpm,
+    pushHop(now: number, hop: BeatHop): LiveBeatHit[] {
+      if (lastHopAt) {
+        hopMs = hopMs * 0.85 + Math.max(8, now - lastHopAt) * 0.15;
       }
-      const gated = kickDb < noiseFloorDb + GATE_MARGIN_DB;
-      const flux = primed
-        ? kickBandFlux(bins, previousBins, ctx.sampleRate, analyser.fftSize)
-        : 0;
-      previousBins.set(bins);
-      primed = true;
+      lastHopAt = now;
+      const flux = Math.max(0, hop.flux);
+      const rms = Math.max(0, hop.rms);
+      if (rms < noiseFloor) noiseFloor += (rms - noiseFloor) * 0.35;
+      else if (rms < noiseFloor + (input.source === "computer" ? 0.01 : 0.04)) {
+        noiseFloor += 0.04 * noiseFloor * (hopMs / 1000);
+      }
 
       fluxWindow.push(flux);
       if (fluxWindow.length > FLUX_WINDOW) fluxWindow.shift();
@@ -360,55 +408,238 @@ export async function startOrganizerBeatListen(input: {
       }
 
       const stats = fluxStats(fluxWindow);
-      const threshold = Math.max(0.00022, stats.mean + HIGH_SENSITIVITY_K * stats.std);
+      const threshold = Math.max(
+        input.source === "computer" ? 0.00018 : 0.00022,
+        stats.mean + HIGH_SENSITIVITY_K * stats.std
+      );
       const peak = prevFlux > prev2Flux && prevFlux >= flux && prevFlux > threshold;
-      if (!gated && peak && now - lastHitAt >= LIVE_HIT_MIN_GAP_MS) {
-        let accept = !lockedBpm || !beatZeroLocal;
-        if (lockedBpm && beatZeroLocal) {
-          const period = 60000 / lockedBpm;
+      const onset = peak && now - lastOnsetAt >= LIVE_HIT_MIN_GAP_MS * 0.55;
+      if (onset) lastOnsetAt = now;
+      const active = musicIsActive(now, rms, onset);
+      const hits: LiveBeatHit[] = [];
+
+      if (lockedBpm && beatZeroLocal && active) {
+        const period = 60000 / lockedBpm;
+        let nextBeat = beatZeroLocal;
+        const minNext = Math.max(lastEmittedBeat + period * 0.55, now - 40);
+        while (nextBeat < minNext) nextBeat += period;
+        if (onset) {
           const drift = nearestBeatDrift(now, beatZeroLocal, period);
-          const onGrid = Math.abs(drift) <= period * 0.22;
-          const strong = prevFlux > threshold * 1.55;
-          accept = onGrid || strong;
-          if (accept && onGrid) beatZeroLocal += drift * 0.24;
+          if (Math.abs(drift) <= period * 0.22) beatZeroLocal += drift * 0.24;
         }
-        if (accept) {
-          lastHitAt = now;
-          seq += 1;
+        if (
+          nextBeat - now <= LIVE_HIT_LOOKAHEAD_MS &&
+          nextBeat - lastEmittedBeat >= LIVE_HIT_MIN_GAP_MS
+        ) {
           const strength = Math.max(
-            0,
+            0.35,
             Math.min(1, (prevFlux - threshold) / Math.max(threshold, 0.0001))
           );
-          input.onHit({
-            seq,
-            playAtServerMs: Math.round(
-              now -
-                detectLatencyMs +
-                input.clockOffsetMs() +
-                LIVE_HIT_SYNC_LEAD_MS
-            ),
-            pulseMs: Math.round(105 + strength * 55),
-            strength: Math.round(strength * 100) / 100,
-          });
+          hits.push(emit(now, nextBeat, strength, true));
         }
+      } else if (
+        onset &&
+        active &&
+        now - lastHitAt >= LIVE_HIT_MIN_GAP_MS
+      ) {
+        const strength = Math.max(
+          0,
+          Math.min(1, (prevFlux - threshold) / Math.max(threshold, 0.0001))
+        );
+        hits.push(emit(now, now, strength, false));
       }
+
       prev2Flux = prevFlux;
       prevFlux = flux;
-    }
+      return hits;
+    },
+  };
+}
 
+async function loadBeatWorklet(ctx: AudioContext): Promise<boolean> {
+  if (!ctx.audioWorklet) return false;
+  try {
+    await ctx.audioWorklet.addModule(WORKLET_URL);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function keepAudioContextAlive(ctx: AudioContext): () => void {
+  const oscillator = ctx.createOscillator();
+  const gain = ctx.createGain();
+  gain.gain.value = 0.00001;
+  oscillator.connect(gain);
+  gain.connect(ctx.destination);
+  oscillator.start();
+  const resume = () => {
+    if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
+  };
+  document.addEventListener("visibilitychange", resume);
+  ctx.addEventListener("statechange", resume);
+  return () => {
+    document.removeEventListener("visibilitychange", resume);
+    ctx.removeEventListener("statechange", resume);
+    try {
+      oscillator.stop();
+    } catch {
+      /* already stopped */
+    }
+    oscillator.disconnect();
+    gain.disconnect();
+  };
+}
+
+/**
+ * Organizer-device hit detector.
+ * Audio stays on this device. Only flash hits leave the page.
+ */
+export async function startOrganizerBeatListen(input: {
+  stream: MediaStream;
+  source?: BeatAudioSource;
+  clockOffsetMs: () => number;
+  detectLatencyMs?: number;
+  onHit: (hit: LiveBeatHit) => void;
+  onTick?: () => void;
+  onError: (message: string) => void;
+  onEnded?: () => void;
+}): Promise<BeatListener> {
+  const stream = input.stream;
+  if (!stream.getAudioTracks().length) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new Error("This browser cannot listen for the beat.");
+  }
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!AudioCtx) {
+    stream.getTracks().forEach((t) => t.stop());
+    throw new Error("This browser cannot listen for the beat.");
+  }
+
+  const ctx = new AudioCtx();
+  await ctx.resume();
+  const audioOrigin = ctx.currentTime;
+  const wallOrigin = Date.now();
+  const nowMs = (audioTime = ctx.currentTime) =>
+    wallOrigin + (audioTime - audioOrigin) * 1000;
+  const sourceNode = ctx.createMediaStreamSource(stream);
+  const mute = ctx.createGain();
+  mute.gain.value = 0;
+  mute.connect(ctx.destination);
+  const stopKeepAlive = keepAudioContextAlive(ctx);
+  const tracker = createLiveBeatTracker({
+    source: input.source ?? "microphone",
+    clockOffsetMs: input.clockOffsetMs,
+    detectLatencyMs: input.detectLatencyMs,
+  });
+
+  let stopped = false;
+  let raf = 0;
+  let hopTimer = 0;
+  const handleEnded = () => {
+    if (stopped) return;
+    input.onEnded?.();
+  };
+  for (const track of stream.getTracks()) {
+    track.addEventListener("ended", handleEnded);
+  }
+
+  const emitHits = (now: number, hop: BeatHop) => {
+    if (stopped) return;
+    input.onTick?.();
+    for (const hit of tracker.pushHop(now, hop)) input.onHit(hit);
+  };
+
+  const workletReady = await loadBeatWorklet(ctx);
+  if (workletReady) {
+    const worklet = new AudioWorkletNode(ctx, "light-show-beat", {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+    });
+    worklet.port.onmessage = (event: MessageEvent<{
+      type?: string;
+      currentTime?: number;
+      flux?: number;
+      bassFlux?: number;
+      rms?: number;
+    }>) => {
+      const data = event.data;
+      if (data?.type !== "hop") return;
+      emitHits(nowMs(data.currentTime), {
+        flux: Number(data.flux) || 0,
+        bassFlux: Number(data.bassFlux) || 0,
+        rms: Number(data.rms) || 0,
+      });
+    };
+    sourceNode.connect(worklet);
+    worklet.connect(mute);
+    return {
+      stop: () => {
+        stopped = true;
+        worklet.port.onmessage = null;
+        for (const track of stream.getTracks()) {
+          track.removeEventListener("ended", handleEnded);
+        }
+        sourceNode.disconnect();
+        worklet.disconnect();
+        mute.disconnect();
+        stopKeepAlive();
+        stream.getTracks().forEach((t) => t.stop());
+        void ctx.close().catch(() => undefined);
+      },
+    };
+  }
+
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  analyser.smoothingTimeConstant = 0;
+  sourceNode.connect(analyser);
+  analyser.connect(mute);
+  const bins = new Float32Array(analyser.frequencyBinCount);
+  const previousBins = new Float32Array(analyser.frequencyBinCount);
+  previousBins.fill(-100);
+  let primed = false;
+  let lastHopAt = nowMs();
+
+  const tick = () => {
+    if (stopped) return;
+    const now = nowMs();
+    const elapsed = now - lastHopAt;
+    if (elapsed >= HOP_MS) {
+      lastHopAt = now;
+      analyser.getFloatFrequencyData(bins);
+      const flux = primed
+        ? rhythmBandFlux(bins, previousBins, ctx.sampleRate, analyser.fftSize)
+        : 0;
+      const kickDb = kickBandDb(bins, ctx.sampleRate, analyser.fftSize);
+      previousBins.set(bins);
+      primed = true;
+      emitHits(now, {
+        flux,
+        rms: dbToLinear(kickDb),
+      });
+    }
     raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
+  hopTimer = window.setInterval(tick, HOP_MS);
 
   return {
     stop: () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      window.clearInterval(hopTimer);
       for (const track of stream.getTracks()) {
         track.removeEventListener("ended", handleEnded);
       }
-      source.disconnect();
+      sourceNode.disconnect();
       analyser.disconnect();
+      mute.disconnect();
+      stopKeepAlive();
       stream.getTracks().forEach((t) => t.stop());
       void ctx.close().catch(() => undefined);
     },

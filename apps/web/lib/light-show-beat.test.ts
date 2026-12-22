@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  createLiveBeatTracker,
   estimateBeatZeroFromOdf,
   estimateTempoFromOdf,
   kickBandDb,
   kickBandFlux,
+  rhythmBandFlux,
 } from "./light-show-beat";
 
 function pulseOdf(bpm: number, hopMs: number, seconds: number, phaseHops = 0): number[] {
@@ -34,6 +36,7 @@ describe("kick band detection", () => {
     assert.ok(kickBandFlux(kick, quiet, sampleRate, fftSize) > 0.05);
     assert.ok(kickBandFlux(stomp, quiet, sampleRate, fftSize) > 0.02);
     assert.equal(kickBandFlux(snare, quiet, sampleRate, fftSize), 0);
+    assert.ok(rhythmBandFlux(snare, quiet, sampleRate, fftSize) > 0.05);
     assert.ok(kickBandDb(kick, sampleRate, fftSize) > kickBandDb(quiet, sampleRate, fftSize));
   });
 });
@@ -59,5 +62,59 @@ describe("tempo prior", () => {
     const hopsSinceBeat = (odf.length - 1 - phaseHops) % Math.round(tempo!.periodMs / hopMs);
     const expected = now - hopsSinceBeat * hopMs;
     assert.ok(Math.abs((beatZero ?? 0) - expected) < hopMs * 1.5);
+  });
+});
+
+describe("live beat tracker", () => {
+  it("locks digital audio and sends flashes on the song beat", () => {
+    const hopMs = 12;
+    const tracker = createLiveBeatTracker({
+      source: "computer",
+      hopMs,
+      clockOffsetMs: () => 0,
+      detectLatencyMs: 0,
+    });
+    const hits: Array<{ at: number; playAt: number }> = [];
+    const period = 500;
+    for (let now = 0; now <= 8000; now += hopMs) {
+      const phase = now % period;
+      const onBeat = phase < hopMs || period - phase < hopMs;
+      const emitted = tracker.pushHop(now, {
+        flux: onBeat ? 1 : 0.03,
+        rms: 0.08,
+      });
+      for (const hit of emitted) hits.push({ at: now, playAt: hit.playAtServerMs });
+    }
+    assert.ok(tracker.lockedBpm() > 110 && tracker.lockedBpm() < 130);
+    const lockedHits = hits.filter((hit) => hit.at >= 4000);
+    assert.ok(lockedHits.length >= 6);
+    for (const hit of lockedHits) {
+      const drift = Math.abs(((hit.playAt % period) + period) % period);
+      const nearest = Math.min(drift, period - drift);
+      assert.ok(nearest < 40, `flash at ${hit.playAt} missed the beat`);
+      assert.ok(hit.playAt - hit.at <= 400, "flash was not sent ahead of the beat");
+    }
+  });
+
+  it("stops flashing when digital audio goes silent", () => {
+    const hopMs = 12;
+    const tracker = createLiveBeatTracker({
+      source: "computer",
+      hopMs,
+      clockOffsetMs: () => 0,
+      detectLatencyMs: 0,
+    });
+    for (let now = 0; now <= 5000; now += hopMs) {
+      const onBeat = now % 500 < hopMs;
+      tracker.pushHop(now, { flux: onBeat ? 1 : 0.03, rms: 0.08 });
+    }
+    const silentHits: number[] = [];
+    for (let now = 5012; now <= 7500; now += hopMs) {
+      silentHits.push(
+        ...tracker.pushHop(now, { flux: 0.001, rms: 0.0002 }).map((hit) => hit.playAtServerMs)
+      );
+    }
+    const lateSilent = silentHits.filter((playAt) => playAt > 6200);
+    assert.equal(lateSilent.length, 0);
   });
 });

@@ -46,7 +46,7 @@ export default function ShowPlayer({ code }: { code: string }) {
   const wakeRef = useRef<WakeLockSentinel | null>(null);
   const rafRef = useRef<number | null>(null);
   const waitingRef = useRef(true);
-  const hitRef = useRef<{ start: number; end: number } | null>(null);
+  const hitQueueRef = useRef<Array<{ start: number; end: number }>>([]);
   const lastHitSeqRef = useRef(0);
 
   const stopHardware = useCallback(() => {
@@ -113,9 +113,11 @@ export default function ShowPlayer({ code }: { code: string }) {
     const started = state.status === "running" && now >= (state.startServerMs ?? now);
     let on = flashlightShouldBeOn(state, now);
     if (normalizeLightShowPreset(state.presetType) === "beat_flash") {
-      const hit = hitRef.current;
-      on = Boolean(started && hit && now >= hit.start && now < hit.end);
-      if (hit && now >= hit.end) hitRef.current = null;
+      hitQueueRef.current = hitQueueRef.current.filter((hit) => now < hit.end);
+      const hit = hitQueueRef.current.find(
+        (item) => now >= item.start && now < item.end
+      );
+      on = Boolean(started && hit);
     }
     const nextWaiting = !started;
     if (nextWaiting !== waitingRef.current) {
@@ -177,7 +179,7 @@ export default function ShowPlayer({ code }: { code: string }) {
         const next = payload as LightShowState;
         const current = stateRef.current;
         if (!current || next.epoch !== current.epoch || next.status !== "running") {
-          hitRef.current = null;
+          hitQueueRef.current = [];
           lastHitSeqRef.current = 0;
         }
         stateRef.current = next;
@@ -194,7 +196,10 @@ export default function ShowPlayer({ code }: { code: string }) {
         if (now - hit.playAtServerMs > LIVE_HIT_STALE_MS) return;
         lastHitSeqRef.current = hit.seq;
         const start = now >= hit.playAtServerMs ? now : hit.playAtServerMs;
-        hitRef.current = { start, end: start + Math.max(hit.pulseMs, 110) };
+        hitQueueRef.current = [
+          ...hitQueueRef.current.filter((item) => now < item.end),
+          { start, end: start + Math.max(hit.pulseMs, 110) },
+        ].slice(-4);
       })
       .subscribe();
 
@@ -214,7 +219,7 @@ export default function ShowPlayer({ code }: { code: string }) {
             return;
           }
           if (!current || data.epoch !== current.epoch || data.status !== "running") {
-            hitRef.current = null;
+            hitQueueRef.current = [];
             lastHitSeqRef.current = 0;
           }
           stateRef.current = data;

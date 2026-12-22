@@ -83,6 +83,7 @@ export default function LightShowController({
   const beatAudioSourceRef = useRef<BeatAudioSource>("microphone");
   const runningBeatRef = useRef(false);
   const hitInFlightRef = useRef(false);
+  const lastHeartbeatAtRef = useRef(0);
   const pendingHitRef = useRef<{
     seq: number;
     playAtServerMs: number;
@@ -261,6 +262,7 @@ export default function LightShowController({
       stopListen();
       const listener = await startOrganizerBeatListen({
         stream,
+        source,
         clockOffsetMs: () => offsetRef.current,
         detectLatencyMs: source === "computer" ? 12 : 28,
         onError: (message) => setErr(message),
@@ -271,6 +273,27 @@ export default function LightShowController({
               ? "Computer audio sharing stopped. Turn the beat listener on again and share the music audio."
               : "The beat microphone stopped. Turn it on again."
           );
+        },
+        onTick: () => {
+          const now = Date.now();
+          if (now - lastHeartbeatAtRef.current < 3000) return;
+          lastHeartbeatAtRef.current = now;
+          void fetch("/api/org/light-show/control", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              campaignId,
+              action: "beat_heartbeat",
+              deviceId: deviceIdRef.current,
+            }),
+          })
+            .then(async (res) => {
+              if (res.ok) return;
+              stopListen();
+              const data = (await res.json().catch(() => ({}))) as { error?: string };
+              setErr(data.error || "This device no longer holds the beat listener.");
+            })
+            .catch(() => undefined);
         },
         onHit: (hit) => {
           void sendHit(hit);
@@ -293,7 +316,7 @@ export default function LightShowController({
     } finally {
       startingListenRef.current = false;
     }
-  }, [releaseBeat, send, sendHit, stopListen]);
+  }, [campaignId, releaseBeat, send, sendHit, stopListen]);
 
   useEffect(() => {
     if (!listening) return;
@@ -470,7 +493,8 @@ export default function LightShowController({
               <p className="mt-1 text-sm text-slate-600">
                 Best practice is to play the music and run Beat Flash on the same
                 laptop or MacBook, in Safari or Chrome. Guest phones do not listen
-                for the beat.
+                for the beat. After sharing computer audio, you can switch to the
+                music tab. Leave this light show page open.
               </p>
               <p className="mt-2 text-sm text-slate-700">
                 Tap Start, wait 3 seconds, then start the music.
@@ -538,7 +562,7 @@ export default function LightShowController({
                         ? "Turn this on again so this device can hear the music."
                         : thisDeviceHoldsBeat || listening
                           ? beatAudioSource === "computer"
-                            ? "Listening to this computer's music. Tap Start, wait 3 seconds, then start the music."
+                            ? "Listening to this computer's music. You can switch to the music tab. Tap Start, wait 3 seconds, then start the music."
                             : "Listening with the microphone. Tap Start, wait 3 seconds, then start the music."
                           : beatAudioSource === "computer"
                             ? "Turn this on, then share the music tab or this computer's audio in Chrome."
@@ -614,6 +638,11 @@ export default function LightShowController({
                   In Chrome, choose Computer audio, turn the listener on, then
                   share the music tab with Share tab audio, or share the entire
                   screen with Share system audio.
+                </li>
+                <li>
+                  After sharing, you can switch to the music tab to start or
+                  control the song. Leave the light show page open in the other
+                  tab so Beat Flash can keep following the music.
                 </li>
                 <li>
                   In Safari, choose Microphone. Safari cannot share computer
