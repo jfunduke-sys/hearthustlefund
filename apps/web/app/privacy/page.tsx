@@ -62,6 +62,14 @@ export default function PrivacyPage() {
           processing) and only as required to perform those services or comply with law.
         </p>
 
+        <h2 className="text-lg font-semibold text-hh-dark">Camera</h2>
+        <p>
+          The mobile app may request camera access so participants can scan an
+          organizer&apos;s join QR code for a fundraiser, payment campaign, or
+          event. Camera frames are used on the device to read the code. We do
+          not store photos or video from that scan.
+        </p>
+
         <h2 className="text-lg font-semibold text-hh-dark">Device Contacts</h2>
         <p>
           The mobile app may request access to contacts so participants can choose who to
