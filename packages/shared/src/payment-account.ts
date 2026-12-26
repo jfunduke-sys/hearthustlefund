@@ -3,6 +3,7 @@ import {
   CAMPAIGN_CALENDAR_TIME_ZONE,
   type CampaignWindowPhase,
 } from "./campaign-window";
+import { getEventDisplayStatus } from "./event-status";
 
 export const PAYMENT_COLLECTION_AGREEMENT_ESIGN_CONSENT =
   "By typing my full legal name and checking this box, I agree this is my electronic signature; I am authorized to sign this Payment Collection Services Agreement on behalf of my organization; this is not a charitable fundraising agreement; and my electronic signature is as legally binding as a handwritten one under the U.S. E-SIGN Act and applicable law.";
@@ -50,9 +51,24 @@ export function paymentCampaignAcceptsNewPayments(input: {
   status: PaymentCampaignStatus | string;
   startDate?: string | null;
   endDate?: string | null;
+  kind?: string | null;
+  eventDate?: string | null;
+  eventStartTime?: string | null;
+  eventFinishTime?: string | null;
   now?: Date;
 }): boolean {
   if (input.status !== "open") return false;
+  if (String(input.kind ?? "").toLowerCase() === "event") {
+    return (
+      getEventDisplayStatus({
+        status: input.status,
+        eventDate: input.eventDate,
+        eventStartTime: input.eventStartTime,
+        eventFinishTime: input.eventFinishTime,
+        now: input.now,
+      }) !== "closed"
+    );
+  }
   return (
     getPaymentCampaignWindowPhase(
       input.startDate,

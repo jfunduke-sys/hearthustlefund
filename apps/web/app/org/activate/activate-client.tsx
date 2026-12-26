@@ -24,7 +24,7 @@ export default function ActivatePaymentAccountClient() {
     setLoading(true);
     try {
       await activatePaymentAccount({ code });
-      router.replace("/org/payments");
+      router.replace("/organizer");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not activate.");

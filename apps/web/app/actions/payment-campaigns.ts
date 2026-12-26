@@ -12,6 +12,7 @@ import {
   computePayoutOptions,
   isPayoutMethod,
   paymentCampaignShouldAutoClose,
+  eventShouldAutoClose,
   paymentCampaignKind,
   type PaymentCampaignKind,
   type PayoutMethod,
@@ -68,6 +69,14 @@ function parseOptionalYmd(raw: string | null | undefined): string | null {
   return m ? m[1] : null;
 }
 
+function parseOptionalTime(raw: string | null | undefined): string | null {
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+  const m = s.match(/^(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) throw new Error("Enter a valid time.");
+  return `${m[1]}:${m[2]}:${m[3] ?? "00"}`;
+}
+
 function parseOptionalMaxTickets(raw: unknown): number | null {
   if (raw == null || raw === "") return null;
   const n = Number(raw);
@@ -91,6 +100,8 @@ async function requireUser() {
 
 function revalidate() {
   revalidatePath("/org/payments");
+  revalidatePath("/org/events");
+  revalidatePath("/org/payouts");
   revalidatePath("/organizer");
 }
 
@@ -171,6 +182,10 @@ export async function createPaymentCampaign(input: {
   freeEvent?: boolean;
   /** Optional event capacity. Null means no cap. */
   maxTickets?: number | null;
+  /** Required for events. Calendar date of the event. */
+  eventDate?: string | null;
+  eventStartTime?: string | null;
+  eventFinishTime?: string | null;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -187,10 +202,25 @@ export async function createPaymentCampaign(input: {
     input.freeEvent === true
   );
 
-  const startDate = parseOptionalYmd(input.startDate);
-  const endDate = parseOptionalYmd(input.endDate);
+  const startDate = kind === "event" ? null : parseOptionalYmd(input.startDate);
+  const endDate = kind === "event" ? null : parseOptionalYmd(input.endDate);
   if (startDate && endDate && endDate < startDate) {
     throw new Error("End date must be on or after the start date.");
+  }
+  const eventDate = kind === "event" ? parseOptionalYmd(input.eventDate) : null;
+  if (kind === "event" && !eventDate) {
+    throw new Error("Enter the event date.");
+  }
+  const eventStartTime =
+    kind === "event" ? parseOptionalTime(input.eventStartTime) : null;
+  const eventFinishTime =
+    kind === "event" ? parseOptionalTime(input.eventFinishTime) : null;
+  if (
+    eventStartTime &&
+    eventFinishTime &&
+    eventFinishTime <= eventStartTime
+  ) {
+    throw new Error("Finish time must be after the start time.");
   }
 
   const coEmails = parseCoOrganizerEmails(
@@ -232,6 +262,9 @@ export async function createPaymentCampaign(input: {
   if (kind === "event") {
     const maxTickets = parseOptionalMaxTickets(input.maxTickets);
     if (maxTickets != null) baseInsert.max_tickets = maxTickets;
+    baseInsert.event_date = eventDate;
+    if (eventStartTime) baseInsert.event_start_time = eventStartTime;
+    if (eventFinishTime) baseInsert.event_finish_time = eventFinishTime;
   }
   if (lightShowJoinCode) {
     baseInsert.light_show_join_code = lightShowJoinCode;
@@ -413,6 +446,9 @@ export async function updatePaymentCampaign(input: {
   payerCoversEpf?: boolean;
   freeEvent?: boolean;
   maxTickets?: number | null;
+  eventDate?: string | null;
+  eventStartTime?: string | null;
+  eventFinishTime?: string | null;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -422,12 +458,6 @@ export async function updatePaymentCampaign(input: {
   const title = input.title.trim();
   if (title.length < 1) throw new Error("Enter a campaign name.");
 
-  const startDate = parseOptionalYmd(input.startDate);
-  const endDate = parseOptionalYmd(input.endDate);
-  if (startDate && endDate && endDate < startDate) {
-    throw new Error("End date must be on or after the start date.");
-  }
-
   const admin = createAdminClient();
   const { data: existingCampaign } = await admin
     .from("payment_campaigns")
@@ -436,12 +466,37 @@ export async function updatePaymentCampaign(input: {
     .eq("payment_account_id", input.paymentAccountId)
     .maybeSingle();
   const kind = paymentCampaignKind(existingCampaign?.kind);
+  const startDate = kind === "event" ? null : parseOptionalYmd(input.startDate);
+  const endDate = kind === "event" ? null : parseOptionalYmd(input.endDate);
+  if (startDate && endDate && endDate < startDate) {
+    throw new Error("End date must be on or after the start date.");
+  }
+  const eventDate = kind === "event" ? parseOptionalYmd(input.eventDate) : null;
+  if (kind === "event" && !eventDate) {
+    throw new Error("Enter the event date.");
+  }
+  const eventStartTime =
+    kind === "event" ? parseOptionalTime(input.eventStartTime) : null;
+  const eventFinishTime =
+    kind === "event" ? parseOptionalTime(input.eventFinishTime) : null;
+  if (
+    eventStartTime &&
+    eventFinishTime &&
+    eventFinishTime <= eventStartTime
+  ) {
+    throw new Error("Finish time must be after the start time.");
+  }
   const patch: Record<string, unknown> = {
     title,
     description: input.description?.trim() || null,
     start_date: startDate,
     end_date: endDate,
   };
+  if (kind === "event") {
+    patch.event_date = eventDate;
+    patch.event_start_time = eventStartTime;
+    patch.event_finish_time = eventFinishTime;
+  }
   if (input.activityName !== undefined) {
     patch.activity_name = input.activityName?.trim() || null;
   }
@@ -645,23 +700,33 @@ export async function invitePaymentCampaignCoOrganizers(input: {
   };
 }
 
-/** Auto-close open campaigns whose optional end date has passed (Central). */
+/** Auto-close open payment campaigns past end date, and events past finish. */
 export async function syncExpiredPaymentCampaigns(paymentAccountId: string) {
   const admin = createAdminClient();
   const { data: rows } = await admin
     .from("payment_campaigns")
-    .select("id, status, end_date")
+    .select(
+      "id, status, end_date, kind, event_date, event_start_time, event_finish_time"
+    )
     .eq("payment_account_id", paymentAccountId)
-    .eq("status", "open")
-    .not("end_date", "is", null);
+    .eq("status", "open");
   const now = new Date();
-  const toClose = (rows ?? []).filter((r) =>
-    paymentCampaignShouldAutoClose(
+  const toClose = (rows ?? []).filter((r) => {
+    if (paymentCampaignKind(r.kind) === "event") {
+      return eventShouldAutoClose({
+        status: r.status as string,
+        eventDate: (r.event_date as string | null) ?? null,
+        eventStartTime: (r.event_start_time as string | null) ?? null,
+        eventFinishTime: (r.event_finish_time as string | null) ?? null,
+        now,
+      });
+    }
+    return paymentCampaignShouldAutoClose(
       r.status as string,
       r.end_date as string | null,
       now
-    )
-  );
+    );
+  });
   if (toClose.length === 0) return { closed: 0 };
   const ids = toClose.map((r) => r.id as string);
   const { error } = await admin
@@ -713,6 +778,35 @@ export async function reopenPaymentCampaign(input: {
     throw new Error("Only the account admin can reopen a payment campaign.");
   }
   const admin = createAdminClient();
+  const { data: existing } = await admin
+    .from("payment_campaigns")
+    .select("kind, event_date, event_start_time, event_finish_time, end_date")
+    .eq("id", input.campaignId)
+    .eq("payment_account_id", input.paymentAccountId)
+    .maybeSingle();
+  if (paymentCampaignKind(existing?.kind) === "event") {
+    if (
+      eventShouldAutoClose({
+        status: "open",
+        eventDate: (existing?.event_date as string | null) ?? null,
+        eventStartTime: (existing?.event_start_time as string | null) ?? null,
+        eventFinishTime: (existing?.event_finish_time as string | null) ?? null,
+      })
+    ) {
+      throw new Error(
+        "This event date or finish time has passed. Update the event date or finish time before reopening."
+      );
+    }
+  } else if (
+    paymentCampaignShouldAutoClose(
+      "open",
+      (existing?.end_date as string | null) ?? null
+    )
+  ) {
+    throw new Error(
+      "This campaign end date has passed. Update the end date before reopening."
+    );
+  }
   const { error } = await admin
     .from("payment_campaigns")
     .update({
@@ -1115,8 +1209,8 @@ export async function startPaymentAccountConnectOnboarding(
 
   const link = await stripe.accountLinks.create({
     account: connectId,
-    refresh_url: `${base}/org/payments?connect=refresh`,
-    return_url: `${base}/org/payments?connect=return`,
+    refresh_url: `${base}/org/payouts?connect=refresh`,
+    return_url: `${base}/org/payouts?connect=return`,
     type: "account_onboarding",
   });
 

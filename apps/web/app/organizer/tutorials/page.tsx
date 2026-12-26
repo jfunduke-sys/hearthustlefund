@@ -1,0 +1,464 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+const sections = [
+  { id: "start", label: "Start here" },
+  { id: "dashboard", label: "Organizer Dashboard" },
+  { id: "payments", label: "Payment Campaigns" },
+  { id: "single-links", label: "Single payment links" },
+  { id: "events", label: "Events" },
+  { id: "check-in", label: "Door check-in" },
+  { id: "comp", label: "Comp tickets" },
+  { id: "light-show", label: "Light show" },
+  { id: "fundraisers", label: "Fundraisers" },
+  { id: "payouts", label: "Payouts" },
+  { id: "co-organizers", label: "Co-organizers" },
+  { id: "app", label: "Participant app" },
+  { id: "status", label: "Status meanings" },
+];
+
+export default async function OrganizerTutorialsPage() {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/coach/login?next=/organizer/tutorials");
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="bg-hh-dark text-white">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
+              Organizer help
+            </p>
+            <h1 className="text-2xl font-extrabold">Tutorials</h1>
+            <p className="mt-1 text-sm text-white/80">
+              Step-by-step instructions for payment campaigns, events,
+              fundraisers, payouts, check-in, and the light show.
+            </p>
+          </div>
+          <Link
+            href="/organizer"
+            className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
+          >
+            ← Organizer Home
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto grid max-w-5xl gap-8 px-4 py-8 lg:grid-cols-[220px_1fr]">
+        <nav className="h-fit rounded-xl border bg-white p-4 lg:sticky lg:top-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            On this page
+          </p>
+          <ul className="mt-3 space-y-2 text-sm">
+            {sections.map((s) => (
+              <li key={s.id}>
+                <a
+                  href={`#${s.id}`}
+                  className="text-hh-primary underline-offset-2 hover:underline"
+                >
+                  {s.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="space-y-8">
+          <section id="start" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">Start here</h2>
+            <p className="mt-2 text-sm text-slate-700">
+              Heart &amp; Hustle keeps three kinds of money and activity
+              separate. Use the matching section so families, athletes, and
+              your books stay clear.
+            </p>
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">
+              <li>
+                <strong>Payment Campaigns</strong> collect dues, fees, trip
+                payments, and other program payments. This is not fundraising.
+              </li>
+              <li>
+                <strong>Events</strong> sell tickets or run a free event, then
+                scan admit codes at the door.
+              </li>
+              <li>
+                <strong>Fundraisers</strong> collect charitable donations after
+                Heart &amp; Hustle approves the request and issues an HH code.
+              </li>
+            </ul>
+            <p className="mt-3 text-sm text-slate-700">
+              Organizers create and manage these on the website. Participants
+              can pay, join, and keep tickets in the Heart &amp; Hustle app.
+            </p>
+          </section>
+
+          <section id="dashboard" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">
+              Organizer Dashboard
+            </h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>Sign in and open the Organizer Dashboard.</li>
+              <li>
+                You will see Payment Campaigns, Events, and Fundraisers, each
+                with a status badge.
+              </li>
+              <li>
+                Click a name to open that campaign or event management page.
+              </li>
+              <li>
+                To start something new, use Create New Payment Campaign, Create
+                New Event, or Create New Fundraiser next to that section.
+              </li>
+              <li>
+                Account holds logo, payouts, payment-account setup, fundraiser
+                requests, and these tutorials.
+              </li>
+            </ol>
+          </section>
+
+          <section id="payments" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">
+              Payment Campaigns
+            </h2>
+            <p className="mt-2 text-sm text-slate-700">
+              Use a payment campaign when several people owe the same amount,
+              such as team dues or a field trip.
+            </p>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>
+                On the dashboard, click Create New Payment Campaign. Or open
+                Payment Campaigns from Account, then Create New Payment
+                Campaign.
+              </li>
+              <li>Enter the campaign name and the amount due per participant.</li>
+              <li>
+                Optional: add a team or activity name, description, start date,
+                end date, and co-organizer emails.
+              </li>
+              <li>
+                Leave checkout processing on unless your organization wants the
+                fee taken from the amount due.
+              </li>
+              <li>Click Create Payment Campaign.</li>
+              <li>
+                Copy the Participant Join Link or Join Code and share it with
+                families. Each person gets a personal pay link for the preset
+                amount.
+              </li>
+              <li>
+                Watch who has paid on the campaign page. Download CSV if you
+                need a spreadsheet.
+              </li>
+              <li>
+                When collection is finished, click Close Campaign. Closed
+                campaigns stop accepting new payments. You can Reopen if you
+                closed it too soon. If the end date has passed, update the end
+                date before reopening.
+              </li>
+            </ol>
+            <p className="mt-3 text-sm text-slate-700">
+              Optional start and end dates use Central Time. A start date opens
+              at 12:01am Central. An end date stays open through 11:59pm
+              Central, then the campaign closes. Status is Open or Closed.
+            </p>
+          </section>
+
+          <section id="single-links" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">
+              Single payment links
+            </h2>
+            <p className="mt-2 text-sm text-slate-700">
+              Use a single payment link for one payer and a custom amount. This
+              is not a multi-participant campaign.
+            </p>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>Open Payment Campaigns from the dashboard or Account menu.</li>
+              <li>Scroll to Create a Single Payment Link.</li>
+              <li>Choose the type, enter a title and amount, and add a payer name if you want.</li>
+              <li>Check the sales-tax acknowledgment, then Create Pay Link.</li>
+              <li>Copy the link, open it, or print the flyer / QR code.</li>
+              <li>Cancel an unpaid link from the Single Payment Links list if you no longer need it.</li>
+            </ol>
+          </section>
+
+          <section id="events" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">Events</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>On the dashboard, click Create New Event.</li>
+              <li>
+                Enter the event name, ticket price, and required event date.
+                Start time and finish time are optional.
+              </li>
+              <li>
+                Turn on Free Event if guests should get an admit code without
+                paying.
+              </li>
+              <li>
+                Optional: set a ticket limit, description, team or activity
+                name, and co-organizer emails for door staff.
+              </li>
+              <li>Click Create Event.</li>
+              <li>
+                Share the Ticket Join Link or QR code. Ticket sales start when
+                you share the code. There is no separate sales start or end
+                date.
+              </li>
+              <li>
+                Paid guests pay, then receive an admit code. Free-event guests
+                receive an admit code when they join.
+              </li>
+              <li>
+                Sales and joining stop when the event is Closed. You can close
+                it yourself, or it closes after the finish time. If you leave
+                finish time blank, it stays Active through 11:59pm Central on
+                the event date, then closes. To reopen after that, update the
+                event date or finish time first.
+              </li>
+            </ol>
+            <p className="mt-3 text-sm text-slate-700">
+              Event status uses Central Time:
+            </p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
+              <li>
+                <strong>Open</strong> — before the event date, or on the event
+                date before the optional start time. Tickets can still be sold.
+              </li>
+              <li>
+                <strong>Active</strong> — on the event date, from the start
+                time or midnight through the finish time or 11:59pm Central.
+              </li>
+              <li>
+                <strong>Closed</strong> — after the finish time, after the
+                event date, or after you close the event.
+              </li>
+            </ul>
+          </section>
+
+          <section id="check-in" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">
+              Door check-in
+            </h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>Open the event, then click Door Check-in.</li>
+              <li>Enter the entrance name and scanner name.</li>
+              <li>
+                Use a laptop, MacBook, iPad, tablet, or phone. Tap Use Camera
+                if you are scanning with the device camera, or type / scan the
+                admit code.
+              </li>
+              <li>
+                A valid unused ticket checks the guest in. A used, refunded, or
+                unknown code shows Do Not Admit.
+              </li>
+              <li>
+                After a valid scan, the guest ticket page can show a Join the
+                light show link if the light show is on.
+              </li>
+              <li>
+                Invite co-organizers if more than one entrance needs a scanner.
+              </li>
+            </ol>
+          </section>
+
+          <section id="comp" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">Comp tickets</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>Open the event management page.</li>
+              <li>
+                In Comp Tickets, enter a guest name and email, or paste a list.
+              </li>
+              <li>
+                Each guest receives a complimentary admit code by email. They
+                do not pay.
+              </li>
+              <li>You can resend or revoke a comp ticket from the same list.</li>
+            </ol>
+          </section>
+
+          <section id="light-show" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">Light show</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>Open the event and turn the light show toggle on.</li>
+              <li>
+                Guests who already have tickets can use the Join the light show
+                link on the ticket. After check-in, that link is also on the
+                confirmation page.
+              </li>
+              <li>
+                Guests must agree to the flashing-light warning before they
+                join.
+              </li>
+              <li>
+                Before the show, the announcer should read: “Before we get
+                started, a quick safety announcement: This light show features
+                flashing lights and rapid changes in lighting. Anyone with
+                photosensitive epilepsy or sensitivity to flashing lights
+                should avoid viewing this portion of the show. Please move to a
+                safe viewing area before we begin. Thank you, and enjoy the
+                show!”
+              </li>
+              <li>
+                Open light show controls. Choose Hold On, Slow Blink, Medium
+                Blink, Quick Blink, Beat Flash, Heartbeat, or Blackout / Stop.
+              </li>
+              <li>
+                One Start / Stop button runs the show. Use it again to stop.
+                You can run more than one show during the event on the same
+                guest link.
+              </li>
+            </ol>
+            <h3 className="mt-4 font-semibold text-hh-dark">Beat Flash</h3>
+            <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>
+                Best practice: play the music and run Beat Flash on the same
+                laptop or MacBook, using Chrome.
+              </li>
+              <li>
+                Choose Computer audio, turn the listener on, and share the
+                music tab with Share tab audio, or share the screen with Share
+                system audio.
+              </li>
+              <li>
+                Leave the light show page open. You can switch to the music
+                tab. Do not stop sharing.
+              </li>
+              <li>Tap Start, wait 3 seconds, then start the music.</li>
+              <li>
+                The first few beats may be off while Beat Flash finds the song.
+              </li>
+              <li>
+                If you are on Safari, an iPad, or a phone, use Microphone
+                instead. Only one organizer device can have the beat microphone
+                on.
+              </li>
+            </ol>
+          </section>
+
+          <section id="fundraisers" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">Fundraisers</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>
+                If you do not have an approved HH code yet, open Account and
+                choose Request a Fundraiser. Heart &amp; Hustle reviews the
+                request.
+              </li>
+              <li>
+                After approval, click Create New Fundraiser on the dashboard
+                and enter the HH code.
+              </li>
+              <li>
+                Complete the fundraiser setup, then share the donation link
+                with supporters.
+              </li>
+              <li>
+                Open the fundraiser from the dashboard to see donations and
+                manage the campaign. Fundraising stays separate from payment
+                campaigns and events.
+              </li>
+              <li>
+                Optional 5% Support, when offered, applies only to fundraising.
+              </li>
+            </ol>
+          </section>
+
+          <section id="payouts" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">Payouts</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>
+                Open Account, then Payouts. Set up bank transfer once if you
+                want electronic payouts. Check payouts work without Stripe
+                setup.
+              </li>
+              <li>
+                Open the payment campaign or event that has a current net
+                balance.
+              </li>
+              <li>Click Get Payout and choose Check or Bank Transfer.</li>
+              <li>
+                Each campaign or event pays out its own current net only. It
+                does not take money from other campaigns, and it does not pay
+                out fundraising.
+              </li>
+              <li>
+                Fundraiser payouts stay on the fundraiser dashboard.
+              </li>
+            </ol>
+          </section>
+
+          <section id="co-organizers" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">
+              Co-organizers
+            </h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>
+                Add co-organizer emails when you create a campaign or event, or
+                invite them later from the management page.
+              </li>
+              <li>
+                Each invite is for that campaign or event only. Co-organizers
+                can view payments, share links, and help with check-in.
+              </li>
+              <li>
+                Only the account admin can create campaigns, edit settings,
+                close or reopen, request payouts, or set up bank transfer.
+              </li>
+            </ol>
+          </section>
+
+          <section id="app" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">
+              Participant app
+            </h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
+              <li>
+                Participants download the Heart &amp; Hustle app from the App
+                Store or Google Play.
+              </li>
+              <li>
+                After they create an account, they can enter a join code or
+                scan a QR code to join a payment campaign, buy an event ticket,
+                or join a fundraiser.
+              </li>
+              <li>
+                Tickets, payments, and fundraising stay in one place in the
+                app. Organizer setup and management stay on the website.
+              </li>
+            </ol>
+          </section>
+
+          <section id="status" className="rounded-xl border bg-white p-5">
+            <h2 className="text-lg font-semibold text-hh-dark">
+              Status meanings
+            </h2>
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">
+              <li>
+                <strong>Payment campaign Open</strong> — accepting payments,
+                unless an optional start date has not arrived.
+              </li>
+              <li>
+                <strong>Payment campaign Closed</strong> — no new payments.
+              </li>
+              <li>
+                <strong>Event Open</strong> — before the event, tickets can
+                still be sold.
+              </li>
+              <li>
+                <strong>Event Active</strong> — the event is happening.
+              </li>
+              <li>
+                <strong>Event Closed</strong> — joining and ticket sales have
+                stopped.
+              </li>
+            </ul>
+            <p className="mt-3 text-sm text-slate-700">
+              Dates and times use Central Time (America/Chicago).
+            </p>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

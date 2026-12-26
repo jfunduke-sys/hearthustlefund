@@ -9,6 +9,8 @@ import {
   HH_PRODUCT_PROGRAM_PAYMENT,
   computeProgramPaymentCheckout,
   paymentCampaignAcceptsNewPayments,
+  paymentCampaignShouldAutoClose,
+  eventShouldAutoClose,
   type CheckoutPaymentMethod,
   type FeePaymentMode,
 } from "@heart-and-hustle/shared";
@@ -80,7 +82,9 @@ export async function POST(request: Request) {
     if (bill.payment_campaign_id) {
       const { data: campaign, error: campErr } = await admin
         .from("payment_campaigns")
-        .select("id, status, start_date, end_date, payer_covers_epf")
+        .select(
+          "id, status, start_date, end_date, payer_covers_epf, kind, event_date, event_start_time, event_finish_time"
+        )
         .eq("id", bill.payment_campaign_id)
         .maybeSingle();
       if (campErr?.message?.includes("payer_covers_epf")) {
@@ -110,16 +114,33 @@ export async function POST(request: Request) {
             status: campaign.status as string,
             startDate: campaign.start_date as string | null,
             endDate: campaign.end_date as string | null,
+            kind: (campaign as { kind?: string | null }).kind,
+            eventDate: (campaign as { event_date?: string | null }).event_date,
+            eventStartTime: (campaign as { event_start_time?: string | null })
+              .event_start_time,
+            eventFinishTime: (campaign as { event_finish_time?: string | null })
+              .event_finish_time,
           })
         ) {
-          if (
-            campaign.status === "open" &&
-            campaign.end_date &&
-            !paymentCampaignAcceptsNewPayments({
-              status: "open",
-              endDate: campaign.end_date as string,
-            })
-          ) {
+          const kind = (campaign as { kind?: string | null }).kind;
+          const shouldClose =
+            kind === "event"
+              ? eventShouldAutoClose({
+                  status: campaign.status as string,
+                  eventDate: (campaign as { event_date?: string | null })
+                    .event_date,
+                  eventStartTime: (
+                    campaign as { event_start_time?: string | null }
+                  ).event_start_time,
+                  eventFinishTime: (
+                    campaign as { event_finish_time?: string | null }
+                  ).event_finish_time,
+                })
+              : paymentCampaignShouldAutoClose(
+                  campaign.status as string,
+                  campaign.end_date as string | null
+                );
+          if (shouldClose) {
             await admin
               .from("payment_campaigns")
               .update({

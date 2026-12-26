@@ -61,7 +61,7 @@ export default function CoachLoginInner() {
 
   async function finishPaymentActivation(code: string) {
     await activatePaymentAccount({ code });
-    window.location.assign("/org/payments");
+    window.location.assign("/organizer");
   }
 
   async function onSignIn(e: React.FormEvent<HTMLFormElement>) {
@@ -169,7 +169,7 @@ export default function CoachLoginInner() {
           email: actEmail.trim(),
           password: actPassword,
           options: {
-            emailRedirectTo: `${origin}/org/payments`,
+            emailRedirectTo: `${origin}/organizer`,
           },
         });
 
@@ -222,7 +222,7 @@ export default function CoachLoginInner() {
           raw.includes("Server Components render") ||
           raw.includes("digest")
         ) {
-          window.location.assign("/org/payments");
+          window.location.assign("/organizer");
           return;
         }
         setActivationError(raw);

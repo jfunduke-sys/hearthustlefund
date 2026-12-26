@@ -5,6 +5,10 @@ import {
   paymentCampaignAcceptsNewPayments,
   paymentCampaignShouldAutoClose,
 } from "./payment-account";
+import {
+  eventShouldAutoClose,
+  getEventDisplayStatus,
+} from "./event-status";
 
 test("no dates means always active while open", () => {
   assert.equal(getPaymentCampaignWindowPhase(null, null), "active");
@@ -44,5 +48,81 @@ test("end date inclusive that calendar day; after closes", () => {
   assert.equal(
     paymentCampaignShouldAutoClose("open", "2026-04-15", afterEnd),
     true
+  );
+});
+
+test("event is open before the event date and accepts ticket sales", () => {
+  const now = new Date("2026-04-10T17:00:00.000Z");
+  assert.equal(
+    getEventDisplayStatus({
+      status: "open",
+      eventDate: "2026-04-12",
+      now,
+    }),
+    "open"
+  );
+  assert.equal(
+    paymentCampaignAcceptsNewPayments({
+      status: "open",
+      kind: "event",
+      eventDate: "2026-04-12",
+      now,
+    }),
+    true
+  );
+});
+
+test("event is active on the event date and closes after finish time", () => {
+  const during = new Date("2026-04-12T20:00:00.000Z"); // 3pm Central
+  assert.equal(
+    getEventDisplayStatus({
+      status: "open",
+      eventDate: "2026-04-12",
+      eventStartTime: "14:00",
+      eventFinishTime: "16:00",
+      now: during,
+    }),
+    "active"
+  );
+  const afterFinish = new Date("2026-04-12T21:30:00.000Z"); // 4:30pm Central
+  assert.equal(
+    getEventDisplayStatus({
+      status: "open",
+      eventDate: "2026-04-12",
+      eventStartTime: "14:00",
+      eventFinishTime: "16:00",
+      now: afterFinish,
+    }),
+    "closed"
+  );
+  assert.equal(
+    eventShouldAutoClose({
+      status: "open",
+      eventDate: "2026-04-12",
+      eventFinishTime: "16:00",
+      now: afterFinish,
+    }),
+    true
+  );
+});
+
+test("event with no finish time stays active through 11:59pm Central", () => {
+  const late = new Date("2026-04-13T04:59:00.000Z"); // 11:59pm Central on Apr 12
+  assert.equal(
+    getEventDisplayStatus({
+      status: "open",
+      eventDate: "2026-04-12",
+      now: late,
+    }),
+    "active"
+  );
+  const nextDay = new Date("2026-04-13T05:00:00.000Z"); // midnight Central Apr 13
+  assert.equal(
+    getEventDisplayStatus({
+      status: "open",
+      eventDate: "2026-04-12",
+      now: nextDay,
+    }),
+    "closed"
   );
 });

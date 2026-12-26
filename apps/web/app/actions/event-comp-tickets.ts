@@ -62,7 +62,9 @@ export async function addEventCompTickets(input: {
   const admin = createAdminClient();
   const { data: campaign } = await admin
     .from("payment_campaigns")
-    .select("id, title, status, start_date, end_date, created_by, amount_due, kind")
+    .select(
+      "id, title, status, start_date, end_date, created_by, amount_due, kind, event_date, event_start_time, event_finish_time"
+    )
     .eq("id", input.campaignId)
     .maybeSingle();
   if (!campaign) throw new Error("Event not found.");
@@ -71,6 +73,12 @@ export async function addEventCompTickets(input: {
       status: campaign.status as string,
       startDate: campaign.start_date as string | null,
       endDate: campaign.end_date as string | null,
+      kind: campaign.kind as string | null,
+      eventDate: (campaign as { event_date?: string | null }).event_date,
+      eventStartTime: (campaign as { event_start_time?: string | null })
+        .event_start_time,
+      eventFinishTime: (campaign as { event_finish_time?: string | null })
+        .event_finish_time,
     })
   ) {
     throw new Error("This event is closed or outside its dates.");

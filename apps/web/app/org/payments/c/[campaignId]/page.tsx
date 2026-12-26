@@ -38,8 +38,8 @@ export default async function OrgPaymentCampaignPage({
           You don&apos;t have a payment account yet.
         </p>
         <p className="mt-4">
-          <Link href="/org/payments" className="text-hh-primary underline">
-            Back to Payments
+          <Link href="/organizer" className="text-hh-primary underline">
+            Back to Organizer Dashboard
           </Link>
         </p>
       </div>
@@ -62,6 +62,9 @@ export default async function OrgPaymentCampaignPage({
     max_tickets?: number | null;
     light_show_join_code?: string | null;
     light_show_enabled?: boolean | null;
+    event_date?: string | null;
+    event_start_time?: string | null;
+    event_finish_time?: string | null;
     last_payout_amount: number | null;
     last_payout_at: string | null;
     closed_at: string | null;
@@ -69,7 +72,7 @@ export default async function OrgPaymentCampaignPage({
   };
 
   const fullSelect =
-    "id, title, description, activity_name, amount_due, status, start_date, end_date, logo_url, payer_covers_epf, join_code, kind, max_tickets, light_show_join_code, light_show_enabled, last_payout_amount, last_payout_at, closed_at, payment_account_id";
+    "id, title, description, activity_name, amount_due, status, start_date, end_date, logo_url, payer_covers_epf, join_code, kind, max_tickets, light_show_join_code, light_show_enabled, event_date, event_start_time, event_finish_time, last_payout_amount, last_payout_at, closed_at, payment_account_id";
   const midSelect =
     "id, title, description, status, start_date, end_date, logo_url, payer_covers_epf, join_code, last_payout_amount, last_payout_at, closed_at, payment_account_id";
   const baseSelect =
@@ -92,7 +95,10 @@ export default async function OrgPaymentCampaignPage({
       full.error.message.includes("payer_covers_epf") ||
       full.error.message.includes("kind") ||
       full.error.message.includes("max_tickets") ||
-      full.error.message.includes("light_show")
+      full.error.message.includes("light_show") ||
+      full.error.message.includes("event_date") ||
+      full.error.message.includes("event_start_time") ||
+      full.error.message.includes("event_finish_time")
     ) {
       const mid = await admin
         .from("payment_campaigns")
@@ -638,6 +644,11 @@ export default async function OrgPaymentCampaignPage({
         lightShowJoinCode:
           (campaign.light_show_join_code as string | null | undefined) ?? null,
         lightShowEnabled: campaign.light_show_enabled === true,
+        eventDate: (campaign.event_date as string | null | undefined) ?? null,
+        eventStartTime:
+          (campaign.event_start_time as string | null | undefined) ?? null,
+        eventFinishTime:
+          (campaign.event_finish_time as string | null | undefined) ?? null,
         accountAdmin,
         coOrganizers,
         pendingInvites,

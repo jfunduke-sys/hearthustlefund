@@ -18,4 +18,5 @@ export * from "./payout-options";
 export * from "./payment-account-match";
 export * from "./payment-setup-code";
 export * from "./event-ticket";
+export * from "./event-status";
 export * from "./us-states";

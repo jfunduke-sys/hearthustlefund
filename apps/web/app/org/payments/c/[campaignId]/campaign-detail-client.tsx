@@ -5,11 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   formatAdmitCodeDisplay,
+  formatEventSchedule,
   formatShortUsDateRange,
+  getEventDisplayStatus,
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
   type PayoutMethod,
 } from "@heart-and-hustle/shared";
+import { StatusBadge } from "@/components/status-badge";
 import { createClient } from "@/lib/supabase/client";
 import {
   closePaymentCampaign,
@@ -60,6 +63,9 @@ type Campaign = {
   maxTickets?: number | null;
   lightShowJoinCode?: string | null;
   lightShowEnabled?: boolean;
+  eventDate?: string | null;
+  eventStartTime?: string | null;
+  eventFinishTime?: string | null;
   accountAdmin: {
     name: string | null;
     email: string | null;
@@ -156,6 +162,13 @@ export default function CampaignDetailClient({
   const [editMaxTickets, setEditMaxTickets] = useState(
     campaign.maxTickets != null ? String(campaign.maxTickets) : ""
   );
+  const [editEventDate, setEditEventDate] = useState(campaign.eventDate ?? "");
+  const [editEventStartTime, setEditEventStartTime] = useState(
+    (campaign.eventStartTime ?? "").slice(0, 5)
+  );
+  const [editEventFinishTime, setEditEventFinishTime] = useState(
+    (campaign.eventFinishTime ?? "").slice(0, 5)
+  );
   const [shareEmails, setShareEmails] = useState("");
   const [payoutOpen, setPayoutOpen] = useState(false);
   const [logoErr, setLogoErr] = useState<string | null>(null);
@@ -194,6 +207,9 @@ export default function CampaignDetailClient({
     setEditMaxTickets(
       campaign.maxTickets != null ? String(campaign.maxTickets) : ""
     );
+    setEditEventDate(campaign.eventDate ?? "");
+    setEditEventStartTime((campaign.eventStartTime ?? "").slice(0, 5));
+    setEditEventFinishTime((campaign.eventFinishTime ?? "").slice(0, 5));
   }, [
     campaign.id,
     campaign.title,
@@ -205,7 +221,21 @@ export default function CampaignDetailClient({
     campaign.payerCoversEpf,
     campaign.kind,
     campaign.maxTickets,
+    campaign.eventDate,
+    campaign.eventStartTime,
+    campaign.eventFinishTime,
   ]);
+
+  const isEvent = campaign.kind === "event";
+  const displayStatus = isEvent
+    ? getEventDisplayStatus({
+        status: campaign.status,
+        eventDate: campaign.eventDate,
+        eventStartTime: campaign.eventStartTime,
+        eventFinishTime: campaign.eventFinishTime,
+      })
+    : campaign.status;
+  const listHref = isEvent ? "/org/events" : "/org/payments";
 
   function payUrl(token: string) {
     return `${appBase}/pay/${encodeURIComponent(token)}`;
@@ -250,7 +280,7 @@ export default function CampaignDetailClient({
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
-              Payment campaign
+              {isEvent ? "Event" : "Payment campaign"}
             </p>
             <h1 className="text-2xl font-extrabold">{campaign.title}</h1>
             {campaign.activityName ? (
@@ -266,10 +296,10 @@ export default function CampaignDetailClient({
             </p>
           </div>
           <Link
-            href="/org/payments"
+            href={listHref}
             className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
           >
-            ← All Campaigns
+            {isEvent ? "← All Events" : "← Payment Campaigns"}
           </Link>
         </div>
       </header>
@@ -278,15 +308,23 @@ export default function CampaignDetailClient({
         <section className="rounded-xl border bg-white p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-sm text-slate-600">
-                Campaign total ${campaign.campaignTotal.toFixed(2)} · Current
-                net ${campaign.netBalance.toFixed(2)}
-                {campaign.status === "closed" ? " · Closed" : ""}
+              <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                <StatusBadge status={displayStatus} />
+                <span>
+                  Campaign total ${campaign.campaignTotal.toFixed(2)} · Current
+                  net ${campaign.netBalance.toFixed(2)}
+                </span>
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {campaign.startDate || campaign.endDate
-                  ? formatShortUsDateRange(campaign.startDate, campaign.endDate)
-                  : "No start/end dates"}
+                {isEvent
+                  ? formatEventSchedule({
+                      eventDate: campaign.eventDate,
+                      eventStartTime: campaign.eventStartTime,
+                      eventFinishTime: campaign.eventFinishTime,
+                    })
+                  : campaign.startDate || campaign.endDate
+                    ? formatShortUsDateRange(campaign.startDate, campaign.endDate)
+                    : "No start/end dates"}
               </p>
               {campaign.description ? (
                 <p className="mt-2 text-sm text-slate-700">
@@ -1124,26 +1162,62 @@ export default function CampaignDetailClient({
                   </p>
                 </div>
               ) : null}
-              <div className="grid gap-2 sm:grid-cols-2">
-                <div>
-                  <Label>Start date (optional)</Label>
-                  <Input
-                    className="mt-1"
-                    type="date"
-                    value={editStartDate}
-                    onChange={(e) => setEditStartDate(e.target.value)}
-                  />
+              {isEvent ? (
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div>
+                    <Label>Event date</Label>
+                    <Input
+                      className="mt-1"
+                      type="date"
+                      value={editEventDate}
+                      onChange={(e) => setEditEventDate(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Start time (optional)</Label>
+                    <Input
+                      className="mt-1"
+                      type="time"
+                      value={editEventStartTime}
+                      onChange={(e) => setEditEventStartTime(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Finish time (optional)</Label>
+                    <Input
+                      className="mt-1"
+                      type="time"
+                      value={editEventFinishTime}
+                      onChange={(e) => setEditEventFinishTime(e.target.value)}
+                    />
+                    <p className="mt-1 text-xs text-slate-500">
+                      If blank, the event stays Active through 11:59pm Central,
+                      then closes.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <Label>End date (optional)</Label>
-                  <Input
-                    className="mt-1"
-                    type="date"
-                    value={editEndDate}
-                    onChange={(e) => setEditEndDate(e.target.value)}
-                  />
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <Label>Start date (optional)</Label>
+                    <Input
+                      className="mt-1"
+                      type="date"
+                      value={editStartDate}
+                      onChange={(e) => setEditStartDate(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label>End date (optional)</Label>
+                    <Input
+                      className="mt-1"
+                      type="date"
+                      value={editEndDate}
+                      onChange={(e) => setEditEndDate(e.target.value)}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
               {!(campaign.kind === "event" && editFreeEvent) ? (
               <ToggleSwitch
                 id="epf-edit-campaign"
@@ -1190,8 +1264,15 @@ export default function CampaignDetailClient({
                             ? Number(editMaxTickets)
                             : null
                           : undefined,
-                      startDate: editStartDate || null,
-                      endDate: editEndDate || null,
+                      startDate: isEvent ? null : editStartDate || null,
+                      endDate: isEvent ? null : editEndDate || null,
+                      eventDate: isEvent ? editEventDate || null : null,
+                      eventStartTime: isEvent
+                        ? editEventStartTime || null
+                        : null,
+                      eventFinishTime: isEvent
+                        ? editEventFinishTime || null
+                        : null,
                       payerCoversEpf: editPayerCoversEpf,
                     });
                     router.refresh();

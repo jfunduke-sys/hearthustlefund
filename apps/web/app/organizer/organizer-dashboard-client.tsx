@@ -10,24 +10,23 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  formatShortUsDateRange,
-  type PaymentCampaignStatus,
-} from "@heart-and-hustle/shared";
+import { formatShortUsDateRange } from "@heart-and-hustle/shared";
 import { createClient } from "@/lib/supabase/client";
 import { setPaymentAccountOrganizationLogo } from "@/app/actions/payment-accounts";
 import { BRAND } from "@/lib/brand";
+import { StatusBadge } from "@/components/status-badge";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const MAX_LOGO_MB = 5;
 
-type PaymentCampaignRow = {
+type CampaignRow = {
   id: string;
   title: string;
   activityName: string | null;
-  status: PaymentCampaignStatus;
+  status: string;
   startDate: string | null;
   endDate: string | null;
+  scheduleLabel: string | null;
   campaignTotal: number;
   netBalance: number;
   lastPayoutAmount: number | null;
@@ -52,8 +51,8 @@ export default function OrganizerDashboardClient({
   canEditLogo,
   logoUrl,
   ownsPaymentAccount,
-  newPaymentHref,
   paymentCampaigns,
+  events,
   fundraiserRows,
 }: {
   schoolName: string;
@@ -62,8 +61,8 @@ export default function OrganizerDashboardClient({
   canEditLogo: boolean;
   logoUrl: string | null;
   ownsPaymentAccount: boolean;
-  newPaymentHref: string;
-  paymentCampaigns: PaymentCampaignRow[];
+  paymentCampaigns: CampaignRow[];
+  events: CampaignRow[];
   fundraiserRows: FundraiserRow[];
 }) {
   const router = useRouter();
@@ -161,6 +160,13 @@ export default function OrganizerDashboardClient({
   const menuItemClass =
     "block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50";
 
+  const paymentCreateHref = ownsPaymentAccount
+    ? "/org/payments/new"
+    : "/request-payments";
+  const eventCreateHref = ownsPaymentAccount
+    ? "/org/events/new"
+    : "/request-payments";
+
   return (
     <div className="min-h-screen bg-[#f4f3f0] text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -252,14 +258,32 @@ export default function OrganizerDashboardClient({
                   </>
                 ) : null}
                 {ownsPaymentAccount ? (
-                  <Link
-                    href="/org/payments"
-                    role="menuitem"
-                    className={menuItemClass}
-                    onClick={closeMenu}
-                  >
-                    Manage Payment Account
-                  </Link>
+                  <>
+                    <Link
+                      href="/org/payments"
+                      role="menuitem"
+                      className={menuItemClass}
+                      onClick={closeMenu}
+                    >
+                      Payment Campaigns
+                    </Link>
+                    <Link
+                      href="/org/events"
+                      role="menuitem"
+                      className={menuItemClass}
+                      onClick={closeMenu}
+                    >
+                      Events
+                    </Link>
+                    <Link
+                      href="/org/payouts"
+                      role="menuitem"
+                      className={menuItemClass}
+                      onClick={closeMenu}
+                    >
+                      Payouts
+                    </Link>
+                  </>
                 ) : (
                   <Link
                     href="/org/activate"
@@ -280,6 +304,14 @@ export default function OrganizerDashboardClient({
                     Request Payment Collection
                   </Link>
                 ) : null}
+                <Link
+                  href="/organizer/tutorials"
+                  role="menuitem"
+                  className={menuItemClass}
+                  onClick={closeMenu}
+                >
+                  Tutorials
+                </Link>
                 <p className="mt-1 border-y border-slate-100 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-slate-400">
                   Fundraising
                 </p>
@@ -343,104 +375,44 @@ export default function OrganizerDashboardClient({
       </header>
 
       <main className="mx-auto max-w-7xl space-y-12 px-6 py-10 sm:px-8">
-        <section>
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Payment Collection
-              </h2>
-            </div>
-            <Link
-              href={newPaymentHref}
-              className="inline-flex items-center bg-hh-primary px-3.5 py-2 text-sm font-medium text-white hover:bg-hh-primary/90"
-            >
-              New Payment Collection
-            </Link>
-          </div>
+        <p className="max-w-3xl text-sm text-slate-600">
+          Open a campaign or event to manage it. Need help? Use{" "}
+          <Link
+            href="/organizer/tutorials"
+            className="font-medium text-hh-primary underline"
+          >
+            Tutorials
+          </Link>{" "}
+          in the Account menu for step-by-step instructions.
+        </p>
 
-          <div className="overflow-x-auto border border-slate-200 bg-white">
-            <table className="w-full min-w-[920px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                  <th className="px-4 py-3 font-medium">Campaign</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Participants</th>
-                  <th className="px-4 py-3 font-medium">Co-Organizers</th>
-                  <th className="px-4 py-3 font-medium">Dates</th>
-                  <th className="px-4 py-3 font-medium">Total</th>
-                  <th className="px-4 py-3 font-medium">Net</th>
-                  <th className="px-4 py-3 font-medium">Last Payout</th>
-                  <th className="px-4 py-3 font-medium"> </th>
-                </tr>
-              </thead>
-              <tbody>
-                {paymentCampaigns.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="px-4 py-8 text-slate-500">
-                      {ownsPaymentAccount
-                        ? "No payment campaigns yet. Create one to get started."
-                        : "No payment account yet. Use Account to activate a code or request payment collection."}
-                    </td>
-                  </tr>
-                ) : (
-                  paymentCampaigns.map((c) => (
-                    <tr
-                      key={c.id}
-                      className="border-t border-slate-100 hover:bg-slate-50/80"
-                    >
-                      <td className="px-4 py-3.5">
-                        <Link
-                          href={`/org/payments/c/${encodeURIComponent(c.id)}`}
-                          className="font-medium text-slate-900 hover:text-hh-primary"
-                        >
-                          {c.title}
-                        </Link>
-                        {c.activityName ? (
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            {c.activityName}
-                          </p>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3.5 capitalize text-slate-700">
-                        {c.status}
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums text-slate-700">
-                        {c.participantCount}
-                      </td>
-                      <td className="max-w-[12rem] truncate px-4 py-3.5 text-xs text-slate-600">
-                        {c.coOrganizersLabel}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
-                        {formatShortUsDateRange(c.startDate, c.endDate)}
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums text-slate-800">
-                        ${c.campaignTotal.toFixed(2)}
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums text-slate-800">
-                        {c.status === "closed" && c.netBalance <= 0
-                          ? "—"
-                          : `$${c.netBalance.toFixed(2)}`}
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums text-xs text-slate-600">
-                        {c.lastPayoutAmount != null
-                          ? `$${c.lastPayoutAmount.toFixed(2)}`
-                          : "—"}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <a
-                          className="text-xs font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-hh-primary"
-                          href={`/api/org/payment-campaign-export?campaignId=${encodeURIComponent(c.id)}`}
-                        >
-                          CSV
-                        </a>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <CampaignSection
+          title="Payment Campaigns"
+          description="Dues, fees, trips, and other program payments. Separate from events and fundraising."
+          createHref={paymentCreateHref}
+          createLabel="Create New Payment Campaign"
+          emptyText={
+            ownsPaymentAccount
+              ? "No payment campaigns yet. Create one to get started."
+              : "No payment account yet. Use Account to activate a code or request payment collection."
+          }
+          rows={paymentCampaigns}
+          dateHeader="Dates"
+        />
+
+        <CampaignSection
+          title="Events"
+          description="Ticketed or free events with door check-in. Status is Open, Active, or Closed."
+          createHref={eventCreateHref}
+          createLabel="Create New Event"
+          emptyText={
+            ownsPaymentAccount
+              ? "No events yet. Create one to sell tickets or run a free event."
+              : "No payment account yet. Use Account to activate a code or request payment collection."
+          }
+          rows={events}
+          dateHeader="When"
+        />
 
         <section>
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-4">
@@ -449,16 +421,16 @@ export default function OrganizerDashboardClient({
                 Fundraisers
               </h2>
               <p className="mt-1 max-w-2xl text-sm text-slate-600">
-                Charitable donation campaigns. Separate from payment collection.
-                New fundraiser requests must be approved by Heart &amp; Hustle.
-                Approved Fundraisers will receive an approved HH code.
+                Charitable donation campaigns. Separate from payment collection
+                and events. New fundraiser requests must be approved by Heart
+                &amp; Hustle. Approved fundraisers receive an HH code.
               </p>
             </div>
             <Link
               href="/coach/new-fundraiser"
               className="inline-flex items-center bg-hh-primary px-3.5 py-2 text-sm font-medium text-white hover:bg-hh-primary/90"
             >
-              New Fundraiser
+              Create New Fundraiser
             </Link>
           </div>
 
@@ -476,8 +448,8 @@ export default function OrganizerDashboardClient({
                 {fundraiserRows.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-4 py-8 text-slate-500">
-                      No fundraisers yet. Use New Fundraiser with your approved
-                      HH code, or Request a Fundraiser from Account.
+                      No fundraisers yet. Use Create New Fundraiser with your
+                      approved HH code, or Request a Fundraiser from Account.
                     </td>
                   </tr>
                 ) : (
@@ -503,8 +475,8 @@ export default function OrganizerDashboardClient({
                             </p>
                           ) : null}
                         </td>
-                        <td className="px-4 py-3.5 capitalize text-slate-700">
-                          {f.status}
+                        <td className="px-4 py-3.5">
+                          <StatusBadge status={f.status} />
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
                           {formatShortUsDateRange(f.startDate, f.endDate)}
@@ -522,5 +494,122 @@ export default function OrganizerDashboardClient({
         </section>
       </main>
     </div>
+  );
+}
+
+function CampaignSection({
+  title,
+  description,
+  createHref,
+  createLabel,
+  emptyText,
+  rows,
+  dateHeader,
+}: {
+  title: string;
+  description: string;
+  createHref: string;
+  createLabel: string;
+  emptyText: string;
+  rows: CampaignRow[];
+  dateHeader: string;
+}) {
+  return (
+    <section>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-4">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+          <p className="mt-1 max-w-2xl text-sm text-slate-600">{description}</p>
+        </div>
+        <Link
+          href={createHref}
+          className="inline-flex items-center bg-hh-primary px-3.5 py-2 text-sm font-medium text-white hover:bg-hh-primary/90"
+        >
+          {createLabel}
+        </Link>
+      </div>
+
+      <div className="overflow-x-auto border border-slate-200 bg-white">
+        <table className="w-full min-w-[920px] text-left text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-medium uppercase tracking-wide text-slate-500">
+              <th className="px-4 py-3 font-medium">Name</th>
+              <th className="px-4 py-3 font-medium">Status</th>
+              <th className="px-4 py-3 font-medium">Participants</th>
+              <th className="px-4 py-3 font-medium">Co-Organizers</th>
+              <th className="px-4 py-3 font-medium">{dateHeader}</th>
+              <th className="px-4 py-3 font-medium">Total</th>
+              <th className="px-4 py-3 font-medium">Net</th>
+              <th className="px-4 py-3 font-medium">Last Payout</th>
+              <th className="px-4 py-3 font-medium"> </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="px-4 py-8 text-slate-500">
+                  {emptyText}
+                </td>
+              </tr>
+            ) : (
+              rows.map((c) => (
+                <tr
+                  key={c.id}
+                  className="border-t border-slate-100 hover:bg-slate-50/80"
+                >
+                  <td className="px-4 py-3.5">
+                    <Link
+                      href={`/org/payments/c/${encodeURIComponent(c.id)}`}
+                      className="font-medium text-slate-900 hover:text-hh-primary"
+                    >
+                      {c.title}
+                    </Link>
+                    {c.activityName ? (
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        {c.activityName}
+                      </p>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <StatusBadge status={c.status} />
+                  </td>
+                  <td className="px-4 py-3.5 tabular-nums text-slate-700">
+                    {c.participantCount}
+                  </td>
+                  <td className="max-w-[12rem] truncate px-4 py-3.5 text-xs text-slate-600">
+                    {c.coOrganizersLabel}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
+                    {c.scheduleLabel ??
+                      formatShortUsDateRange(c.startDate, c.endDate)}
+                  </td>
+                  <td className="px-4 py-3.5 tabular-nums text-slate-800">
+                    ${c.campaignTotal.toFixed(2)}
+                  </td>
+                  <td className="px-4 py-3.5 tabular-nums text-slate-800">
+                    {c.status === "closed" && c.netBalance <= 0
+                      ? "—"
+                      : `$${c.netBalance.toFixed(2)}`}
+                  </td>
+                  <td className="px-4 py-3.5 tabular-nums text-xs text-slate-600">
+                    {c.lastPayoutAmount != null
+                      ? `$${c.lastPayoutAmount.toFixed(2)}`
+                      : "—"}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <a
+                      className="text-xs font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-hh-primary"
+                      href={`/api/org/payment-campaign-export?campaignId=${encodeURIComponent(c.id)}`}
+                    >
+                      CSV
+                    </a>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

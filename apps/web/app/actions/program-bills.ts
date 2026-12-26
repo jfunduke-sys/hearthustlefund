@@ -248,7 +248,9 @@ export async function createProgramBill(input: {
 
     const { data: campaign, error: campErr } = await admin
       .from("payment_campaigns")
-      .select("id, status, payment_account_id, start_date, end_date")
+      .select(
+        "id, status, payment_account_id, start_date, end_date, kind, event_date, event_start_time, event_finish_time"
+      )
       .eq("id", input.paymentCampaignId)
       .eq("payment_account_id", input.paymentAccountId)
       .maybeSingle();
@@ -268,6 +270,12 @@ export async function createProgramBill(input: {
         status: campaign.status as string,
         startDate: campaign.start_date as string | null,
         endDate: campaign.end_date as string | null,
+        kind: (campaign as { kind?: string | null }).kind,
+        eventDate: (campaign as { event_date?: string | null }).event_date,
+        eventStartTime: (campaign as { event_start_time?: string | null })
+          .event_start_time,
+        eventFinishTime: (campaign as { event_finish_time?: string | null })
+          .event_finish_time,
       })
     ) {
       if (campaign.status !== "open") {

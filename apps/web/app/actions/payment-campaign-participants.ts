@@ -63,7 +63,7 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
 
   const admin = createAdminClient();
   const campaignSelect =
-    "id, title, status, start_date, end_date, payment_account_id, join_code, created_by, amount_due, kind";
+    "id, title, status, start_date, end_date, payment_account_id, join_code, created_by, amount_due, kind, event_date, event_start_time, event_finish_time";
   type JoinCampaignRow = {
     id: string;
     title: string;
@@ -75,6 +75,9 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
     created_by: string;
     amount_due: number | null;
     kind?: string | null;
+    event_date?: string | null;
+    event_start_time?: string | null;
+    event_finish_time?: string | null;
   };
   let campaign: JoinCampaignRow | null = null;
   let campErr: { message?: string } | null = null;
@@ -114,6 +117,12 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
       status: campaign.status as string,
       startDate: campaign.start_date as string | null,
       endDate: campaign.end_date as string | null,
+      kind: (campaign as { kind?: string | null }).kind,
+      eventDate: (campaign as { event_date?: string | null }).event_date,
+      eventStartTime: (campaign as { event_start_time?: string | null })
+        .event_start_time,
+      eventFinishTime: (campaign as { event_finish_time?: string | null })
+        .event_finish_time,
     })
   ) {
     throw new Error(
@@ -445,6 +454,9 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
     join_code: string | null;
     amount_due: number | null;
     kind?: string | null;
+    event_date?: string | null;
+    event_start_time?: string | null;
+    event_finish_time?: string | null;
   };
   let campaign: LookupCampaignRow | null = null;
   let campErr: { message?: string } | null = null;
@@ -452,7 +464,7 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
     const first = await admin
       .from("payment_campaigns")
       .select(
-        "id, title, status, start_date, end_date, payment_account_id, join_code, amount_due, kind"
+        "id, title, status, start_date, end_date, payment_account_id, join_code, amount_due, kind, event_date, event_start_time, event_finish_time"
       )
       .eq("join_code", code)
       .maybeSingle();
@@ -485,6 +497,12 @@ export async function lookupPaymentCampaignByJoinCode(joinCode: string) {
       status: campaign.status as string,
       startDate: campaign.start_date as string | null,
       endDate: campaign.end_date as string | null,
+      kind: (campaign as { kind?: string | null }).kind,
+      eventDate: (campaign as { event_date?: string | null }).event_date,
+      eventStartTime: (campaign as { event_start_time?: string | null })
+        .event_start_time,
+      eventFinishTime: (campaign as { event_finish_time?: string | null })
+        .event_finish_time,
     })
   ) {
     return {
