@@ -331,7 +331,9 @@ export default async function OrganizerTutorialsPage() {
               </li>
               <li>
                 Guests must agree to the flashing-light warning before they
-                join.
+                join. Your organization is responsible for the light show,
+                including warnings, announcements, and any issues related to
+                flashing lights, as stated in the Organization Agreement.
               </li>
               <li>
                 Before the show, the announcer should read: “Before we get

@@ -2,7 +2,7 @@ import { BRAND } from "@/lib/brand";
 import { SALES_TAX_ORG_RESPONSIBILITY } from "@heart-and-hustle/shared";
 
 /** Bump when the document body text changes. */
-export const PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION = "3" as const;
+export const PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION = "4" as const;
 
 export function PaymentCollectionAgreementBody() {
   return (
@@ -75,10 +75,12 @@ export function PaymentCollectionAgreementBody() {
           Organization Account. A payment campaign stays open or closed as the
           account admin sets it, subject to any optional start and end dates.
           An event requires an event date. Ticket sales start when Organization
-          shares the event join code and stop when the event is closed. Each
-          campaign or event pays out only its own current net balance. Closed
-          and paid-out campaigns and events move to the organization&apos;s past
-          records and remain available as a CSV download.
+          shares the event join code and stop when the event is closed. An
+          event may include an optional light show that flashes guest phone
+          lights. Each campaign or event pays out only its own current net
+          balance. Closed and paid-out campaigns and events move to the
+          organization&apos;s past records and remain available as a CSV
+          download.
         </p>
       </section>
       <section>
@@ -95,7 +97,42 @@ export function PaymentCollectionAgreementBody() {
         </p>
       </section>
       <section>
-        <h3 className="text-base font-semibold text-hh-dark">7. RECORDS</h3>
+        <h3 className="text-base font-semibold text-hh-dark">
+          7. LIGHT SHOW AND FLASHING LIGHTS
+        </h3>
+        <p className="mt-2">
+          Company may offer an optional event light show, including flashlight
+          sequences, Beat Flash, and other flashing or rapidly changing lights
+          on guest devices. Use of the light show is Organization&apos;s
+          decision. Organization is solely and fully responsible for whether
+          and how the light show is used, for the venue and audience, for
+          required warnings and announcements, and for the safety of guests,
+          participants, staff, volunteers, and any other person who may view
+          the lights.
+        </p>
+        <p className="mt-2">
+          Flashing lights can trigger seizures or other harm in people with
+          photosensitive epilepsy or sensitivity to flashing lights.
+          Organization shall give a clear warning before the light show,
+          including the safety announcement Company provides, and shall comply
+          with applicable law and with school, venue, and organization
+          policies.
+        </p>
+        <p className="mt-2">
+          Organization agrees that Company is not responsible for any injury,
+          seizure, medical event, property damage, claim, loss, cost, or other
+          issue arising out of or related to the light show or flashing lights.
+          Organization shall defend, indemnify, and hold harmless Company and
+          its officers, directors, employees, contractors, and agents from and
+          against any such claims, including claims by guests, participants,
+          parents or guardians, schools, venues, or other third parties.
+          Organization&apos;s responsibility under this Section is complete,
+          including where a guest accepted an in-app warning or where Company
+          provided software, warnings, or suggested announcement language.
+        </p>
+      </section>
+      <section>
+        <h3 className="text-base font-semibold text-hh-dark">8. RECORDS</h3>
         <p className="mt-2">
           Payment and event records are stored separately from fundraising
           donations. Company may delay payout pending fraud, chargebacks, or
