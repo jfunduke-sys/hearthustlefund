@@ -28,7 +28,7 @@ const PAYMENT_STEPS: Step[] = [
   {
     title: "Register Your Organization",
     summary:
-      "Create a Main Organizer account — or submit a payment-collection request — and sign the Payment Collection Services Agreement.",
+      "Create a Main Organizer account — or submit a payment-collection request — and sign the Organization Agreement.",
     detail:
       "Heart & Hustle reviews every registration. After approval, we email a PP- setup code to the Main Organizer contact you listed. Fundraising is not signed here; it uses a separate agreement when you request a campaign.",
   },

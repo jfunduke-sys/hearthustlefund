@@ -53,12 +53,14 @@ export function PaymentOpsAdmin({
   mode = "campaigns",
   campaignStatus,
   accountStatus,
+  hideCreate = false,
 }: {
   accounts: AdminPaymentAccountRow[];
   campaigns: AdminPaymentCampaignRow[];
   mode?: "campaigns" | "accounts";
   campaignStatus?: "open" | "closed";
   accountStatus?: "active" | "closed";
+  hideCreate?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -125,7 +127,7 @@ export function PaymentOpsAdmin({
         </h2>
         <p className="mt-1 text-sm text-slate-600">
           {mode === "accounts"
-            ? "Assist organization setup, Connect payouts, members, and account status."
+            ? "Assist organization setup, Connect payouts, members, and account status. Open Assist to create a payment campaign, event, or fundraiser."
             : "Create, edit, close, reopen, or payout payment campaigns for an organization."}
         </p>
         {err ? <p className="mt-2 text-sm text-red-600">{err}</p> : null}
@@ -133,6 +135,7 @@ export function PaymentOpsAdmin({
       </div>
 
       {mode === "campaigns" &&
+      !hideCreate &&
       campaignStatus !== "closed" &&
       accounts.some((a) => a.status === "active") ? (
         <section className="rounded-lg border bg-white p-4">
@@ -255,6 +258,13 @@ export function PaymentOpsAdmin({
                       <Button size="sm" variant="outline" asChild>
                         <Link href={`/admin/organizations/${a.id}`}>Assist</Link>
                       </Button>
+                      {a.status === "active" ? (
+                        <Button size="sm" variant="outline" asChild>
+                          <Link href={`/admin/organizations/${a.id}#create`}>
+                            Create
+                          </Link>
+                        </Button>
+                      ) : null}
                       {a.stripe_connect_account_id ? (
                         <Button
                           size="sm"

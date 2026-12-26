@@ -82,8 +82,8 @@ export default function RegisterOrganizationPage() {
         </p>
         <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-snug text-slate-600 sm:space-y-1.5">
           <li>
-            Payment Collection Services Agreement is signed here (required for
-            the Organization Account).
+            Organization Agreement is signed here (required for the
+            Organization Account).
           </li>
           <li>
             Fundraising uses a separate agreement — signed only when you request
@@ -221,11 +221,12 @@ export default function RegisterOrganizationPage() {
 
             <div className="rounded-xl border bg-white p-4">
               <h2 className="font-semibold text-hh-dark">
-                Payment Collection Services Agreement
+                Organization Agreement
               </h2>
               <p className="mt-1 text-xs text-slate-500">
                 Required to open the Organization Account for payment
-                collection. Fundraising agreements are not signed on this form.
+                campaigns and events. Fundraising agreements are not signed on
+                this form.
               </p>
               <div className="mt-3 max-h-64 overflow-y-auto pr-2">
                 <PaymentCollectionAgreementBody />

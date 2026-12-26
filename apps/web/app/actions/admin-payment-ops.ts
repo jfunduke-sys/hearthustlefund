@@ -330,15 +330,29 @@ export async function adminCreatePaymentCampaign(input: {
   title: string;
   description?: string | null;
   amountDue: number;
+  activityName?: string | null;
+  kind?: "payment" | "event" | null;
+  freeEvent?: boolean;
+  eventDate?: string | null;
+  eventStartTime?: string | null;
+  eventFinishTime?: string | null;
+  maxTickets?: number | null;
 }) {
   const user = await assertSuperAdmin();
   const title = input.title.trim();
   if (title.length < 1) throw new Error("Enter a campaign name.");
-  const amountDue = Number(input.amountDue);
-  if (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS) {
+  const kind = input.kind === "event" ? "event" : "payment";
+  const freeEvent = kind === "event" && input.freeEvent === true;
+  const amountDue = freeEvent ? 0 : Number(input.amountDue);
+  if (!freeEvent && (!Number.isFinite(amountDue) || amountDue < MIN_DONATION_DOLLARS)) {
     throw new Error(
       `Enter the amount due per participant (at least $${MIN_DONATION_DOLLARS}).`
     );
+  }
+  const eventDate =
+    kind === "event" ? String(input.eventDate ?? "").trim().slice(0, 10) : null;
+  if (kind === "event" && !/^\d{4}-\d{2}-\d{2}$/.test(eventDate ?? "")) {
+    throw new Error("Enter the event date.");
   }
 
   const admin = createAdminClient();
@@ -358,6 +372,15 @@ export async function adminCreatePaymentCampaign(input: {
   } catch {
     joinCode = null;
   }
+  let lightShowJoinCode: string | null = null;
+  if (kind === "event") {
+    try {
+      const { allocateLightShowJoinCode } = await import("@/lib/event-tickets");
+      lightShowJoinCode = await allocateLightShowJoinCode(admin);
+    } catch {
+      lightShowJoinCode = null;
+    }
+  }
 
   const insert: Record<string, unknown> = {
     payment_account_id: input.paymentAccountId,
@@ -367,7 +390,29 @@ export async function adminCreatePaymentCampaign(input: {
     payer_covers_epf: true,
     status: "open",
     created_by: user.id,
+    kind,
   };
+  if (input.activityName?.trim()) insert.activity_name = input.activityName.trim();
+  if (kind === "event") {
+    insert.event_date = eventDate;
+    if (input.eventStartTime?.trim()) {
+      insert.event_start_time = input.eventStartTime.trim();
+    }
+    if (input.eventFinishTime?.trim()) {
+      insert.event_finish_time = input.eventFinishTime.trim();
+    }
+    if (
+      input.maxTickets != null &&
+      Number.isFinite(Number(input.maxTickets)) &&
+      Number(input.maxTickets) > 0
+    ) {
+      insert.max_tickets = Math.round(Number(input.maxTickets));
+    }
+    if (lightShowJoinCode) {
+      insert.light_show_join_code = lightShowJoinCode;
+      insert.light_show_enabled = false;
+    }
+  }
   if (joinCode) insert.join_code = joinCode;
 
   const first = await admin
@@ -390,12 +435,14 @@ export async function adminCreatePaymentCampaign(input: {
         throw new Error(retry.error?.message ?? "Could not create campaign.");
       }
       revalidateAdminPayments();
+      revalidatePath(`/admin/organizations/${input.paymentAccountId}`);
       return { id: retry.data.id as string };
     }
     throw new Error(first.error.message);
   }
   if (!first.data) throw new Error("Could not create campaign.");
   revalidateAdminPayments();
+  revalidatePath(`/admin/organizations/${input.paymentAccountId}`);
   return { id: first.data.id as string };
 }
 

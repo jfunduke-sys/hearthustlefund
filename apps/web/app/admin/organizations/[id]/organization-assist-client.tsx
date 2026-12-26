@@ -19,11 +19,16 @@ import {
   type AdminPaymentAccountRow,
   type AdminPaymentCampaignRow,
 } from "../../payment-ops-admin";
+import OrganizationCreateForms, {
+  type OrgCreatePrefill,
+} from "./organization-create-forms";
 
 type MemberRow = {
   id: string;
   email: string | null;
   role: string;
+  firstName: string | null;
+  lastName: string | null;
 };
 
 export default function OrganizationAssistClient({
@@ -33,6 +38,8 @@ export default function OrganizationAssistClient({
   adminAssistNote,
   members,
   campaigns,
+  prefill,
+  invites,
 }: {
   account: AdminPaymentAccountRow;
   schoolState: string;
@@ -40,6 +47,14 @@ export default function OrganizationAssistClient({
   adminAssistNote: string;
   members: MemberRow[];
   campaigns: AdminPaymentCampaignRow[];
+  prefill: OrgCreatePrefill;
+  invites: {
+    id: string;
+    sport_club_activity: string;
+    admin_email: string;
+    status: string;
+    created_at: string;
+  }[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -273,24 +288,49 @@ export default function OrganizationAssistClient({
               <p className="text-sm text-slate-500">No members on this account.</p>
             ) : (
               <ul className="divide-y rounded-md border">
-                {members.map((m) => (
-                  <li
-                    key={m.id}
-                    className="flex items-center justify-between px-3 py-2 text-sm"
-                  >
-                    <span>{m.email ?? "—"}</span>
-                    <span className="capitalize text-slate-500">{m.role}</span>
-                  </li>
-                ))}
+                {members.map((m) => {
+                  const name = `${m.firstName ?? ""} ${m.lastName ?? ""}`.trim();
+                  return (
+                    <li
+                      key={m.id}
+                      className="flex items-center justify-between px-3 py-2 text-sm"
+                    >
+                      {m.email ? (
+                        <Link
+                          href={`/admin/organizations/${account.id}/members/${m.id}`}
+                          className="text-hh-primary underline-offset-2 hover:underline"
+                        >
+                          {m.email}
+                          {name ? (
+                            <span className="ml-2 text-slate-500">{name}</span>
+                          ) : null}
+                        </Link>
+                      ) : (
+                        <span>—</span>
+                      )}
+                      <span className="capitalize text-slate-500">{m.role}</span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </CardContent>
         </Card>
 
+        {account.status === "active" ? (
+          <OrganizationCreateForms prefill={prefill} invites={invites} />
+        ) : (
+          <p className="text-sm text-slate-600">
+            Payment campaigns, events, and fundraisers can be created when this
+            organization is active.
+          </p>
+        )}
+
         <PaymentOpsAdmin
           accounts={[account]}
           campaigns={campaigns}
           mode="campaigns"
+          hideCreate
         />
       </main>
     </div>

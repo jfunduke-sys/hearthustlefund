@@ -64,7 +64,7 @@ function validate(input: PaymentRequestInput): string | null {
     return "Confirm that your organization—not Heart & Hustle—is responsible for any sales tax.";
   }
   if (!clean(input.signer_name))
-    return "Type your full legal name to sign the Payment Collection Services Agreement.";
+    return "Type your full legal name to sign the Organization Agreement.";
   if (!clean(input.signer_title))
     return "Enter your title/role (e.g. Athletic Director, Treasurer).";
   return null;
@@ -142,7 +142,7 @@ export async function submitPaymentCollectionRequest(
   const noteParts = [input.notes?.trim() || ""].filter(Boolean);
   if (source === "organization_registration") {
     noteParts.unshift(
-      "Source: Organization registration (Main Organizer). Payment Collection Services Agreement signed at intake. Fundraising agreements are separate and signed when a fundraiser is requested."
+      "Source: Organization registration (Main Organizer). Organization Agreement signed at intake. Fundraising agreements are separate and signed when a fundraiser is requested."
     );
   } else {
     noteParts.unshift("Source: Payment collection request.");

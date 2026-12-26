@@ -6,7 +6,7 @@ import {
 import { getEventDisplayStatus } from "./event-status";
 
 export const PAYMENT_COLLECTION_AGREEMENT_ESIGN_CONSENT =
-  "By typing my full legal name and checking this box, I agree this is my electronic signature; I am authorized to sign this Payment Collection Services Agreement on behalf of my organization; this is not a charitable fundraising agreement; and my electronic signature is as legally binding as a handwritten one under the U.S. E-SIGN Act and applicable law.";
+  "By typing my full legal name and checking this box, I agree this is my electronic signature; I am authorized to sign this Organization Agreement on behalf of my organization; this is not a charitable fundraising agreement; and my electronic signature is as legally binding as a handwritten one under the U.S. E-SIGN Act and applicable law.";
 
 export type PaymentAccountMemberRole = "owner" | "co_organizer";
 

@@ -143,8 +143,8 @@ export function PaymentRequestsAdmin({
             : "Payment Collection Requests"}
       </h2>
       <p className="text-sm text-slate-600">
-        These requests use the commercial agreement, not the Illinois fundraising
-        FSA. Approving issues a PP- code and emails instructions from
+        These requests use the Organization Agreement, not the Illinois
+        Fundraiser Agreement. Approving issues a PP- code and emails instructions from
         no-reply@hearthustlefund.com when Resend is configured. Duplicate
         school/district matches are blocked unless you invite onto the existing
         account or explicitly approve anyway.

@@ -73,7 +73,7 @@ export default function RequestPaymentsPage() {
         </h1>
         <p className="mt-2 text-slate-600">
           Individual request for invoices, dues, and payment campaigns. You sign
-          the Payment Collection Services Agreement here. After Heart &amp;
+          the Organization Agreement here. After Heart &amp;
           Hustle approves, the contact email receives a PP- setup code and
           becomes the account admin.
         </p>
@@ -183,7 +183,7 @@ export default function RequestPaymentsPage() {
 
             <div className="rounded-xl border bg-white p-4">
               <h2 className="font-semibold text-hh-dark">
-                Payment Collection Services Agreement
+                Organization Agreement
               </h2>
               <div className="mt-3 max-h-64 overflow-y-auto pr-2">
                 <PaymentCollectionAgreementBody />
