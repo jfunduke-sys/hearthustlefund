@@ -11,6 +11,10 @@ import {
 import { getPrimaryLivePaymentMembership } from "@/lib/payment-account-membership";
 import { isActiveProgramPayment } from "@/lib/active-program-payments";
 import { syncExpiredPaymentCampaigns } from "@/app/actions/payment-campaigns";
+import {
+  campaignIsArchived,
+  campaignNeedsPayout,
+} from "@/lib/campaign-archive";
 import OrgEventsClient from "./org-events-client";
 
 export default async function OrgEventsPage() {
@@ -185,8 +189,9 @@ export default async function OrgEventsPage() {
       lastPayoutAmount: bal.lastPayoutAmount,
       participantCount: participantCountByCampaign[c.id] ?? 0,
       coOrganizersLabel: "—",
+      needsPayout: campaignNeedsPayout(c.status, bal.netBalance),
     };
-  });
+  }).filter((c) => !campaignIsArchived(c.dbStatus, c.netBalance));
 
   return (
     <OrgEventsClient

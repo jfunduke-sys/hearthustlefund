@@ -13,6 +13,12 @@ import OrganizerDashboardClient from "./organizer-dashboard-client";
 import { listLivePaymentMemberships } from "@/lib/payment-account-membership";
 import { collectedAmountsByCampaign } from "@/lib/active-program-payments";
 import { syncExpiredPaymentCampaigns } from "@/app/actions/payment-campaigns";
+import {
+  campaignIsArchived,
+  campaignNeedsPayout,
+  fundraiserIsArchived,
+  fundraiserNeedsPayout,
+} from "@/lib/campaign-archive";
 
 export default async function OrganizerHubPage() {
   const supabase = createClient();
@@ -332,36 +338,67 @@ export default async function OrganizerHubPage() {
       participantCount: participantCountByCampaign[c.id] ?? 0,
       coOrganizersLabel: coLabels.length > 0 ? coLabels.join(", ") : "—",
       kind,
+      dbStatus: (c.status === "closed" ? "closed" : "open") as "open" | "closed",
+      needsPayout: campaignNeedsPayout(c.status, bal.netBalance),
+      archived: campaignIsArchived(c.status, bal.netBalance),
     };
   });
 
-  const paymentCampaigns = mapped.filter((c) => c.kind !== "event");
-  const events = mapped.filter((c) => c.kind === "event");
+  const paymentCampaigns = mapped.filter(
+    (c) => c.kind !== "event" && !c.archived
+  );
+  const events = mapped.filter((c) => c.kind === "event" && !c.archived);
 
   const fundraiserList = fundraisers ?? [];
   const fundraiserIds = fundraiserList.map((f) => f.id as string);
   const raisedByFundraiser: Record<string, number> = {};
+  const paidOutByFundraiser: Record<string, number> = {};
   if (fundraiserIds.length > 0) {
-    const { data: donationRows } = await admin
-      .from("donations")
-      .select("fundraiser_id, amount")
-      .in("fundraiser_id", fundraiserIds);
+    const [{ data: donationRows }, { data: fundraiserPayoutRows }] =
+      await Promise.all([
+        admin
+          .from("donations")
+          .select("fundraiser_id, amount")
+          .in("fundraiser_id", fundraiserIds),
+        admin
+          .from("fundraiser_payouts")
+          .select("fundraiser_id, amount, status")
+          .in("fundraiser_id", fundraiserIds)
+          .in("status", ["pending", "paid"]),
+      ]);
     for (const d of donationRows ?? []) {
       const id = d.fundraiser_id as string;
       raisedByFundraiser[id] =
         (raisedByFundraiser[id] ?? 0) + Number(d.amount || 0);
     }
+    for (const p of fundraiserPayoutRows ?? []) {
+      const id = p.fundraiser_id as string;
+      paidOutByFundraiser[id] =
+        (paidOutByFundraiser[id] ?? 0) + Number(p.amount || 0);
+    }
   }
 
-  const fundraiserRows = fundraiserList.map((f) => ({
-    id: f.id as string,
-    teamName: f.team_name as string,
-    schoolName: f.school_name as string,
-    status: f.status as string,
-    startDate: (f.start_date as string | null) ?? null,
-    endDate: (f.end_date as string | null) ?? null,
-    raised: raisedByFundraiser[f.id as string] ?? 0,
-  }));
+  const fundraiserRows = fundraiserList
+    .map((f) => {
+      const raised = raisedByFundraiser[f.id as string] ?? 0;
+      const paidOut = paidOutByFundraiser[f.id as string] ?? 0;
+      const netBalance = Math.round((raised - paidOut) * 100) / 100;
+      const status = f.status as string;
+      const endDate = (f.end_date as string | null) ?? null;
+      return {
+        id: f.id as string,
+        teamName: f.team_name as string,
+        schoolName: f.school_name as string,
+        status,
+        startDate: (f.start_date as string | null) ?? null,
+        endDate,
+        raised,
+        netBalance,
+        needsPayout: fundraiserNeedsPayout(status, endDate, netBalance),
+        archived: fundraiserIsArchived(status, endDate, netBalance),
+      };
+    })
+    .filter((f) => !f.archived);
 
   return (
     <OrganizerDashboardClient

@@ -113,7 +113,8 @@ export default async function OrganizerTutorialsPage() {
                 New Event, or Create New Fundraiser next to that section.
               </li>
               <li>
-                Account holds logo, payouts, payment-account setup, fundraiser
+                Account holds logo, payouts, past payment campaigns, past
+                events, past fundraisers, payment-account setup, fundraiser
                 requests, and these tutorials.
               </li>
             </ol>
@@ -157,6 +158,15 @@ export default async function OrganizerTutorialsPage() {
                 campaigns stop accepting new payments. You can Reopen if you
                 closed it too soon. If the end date has passed, update the end
                 date before reopening.
+              </li>
+              <li>
+                If a closed campaign still has money waiting, it stays on the
+                dashboard with Payout needed. Open it and choose Get Payout.
+              </li>
+              <li>
+                After it is closed and paid out, it moves to Account → Past
+                Payment Campaigns. Search that list by name, team/activity,
+                date, or co-organizer. It only has a CSV download.
               </li>
             </ol>
             <p className="mt-3 text-sm text-slate-700">
@@ -216,11 +226,21 @@ export default async function OrganizerTutorialsPage() {
                 door.
               </li>
               <li>
-                Sales and joining stop when the event is Closed. You can close
-                it yourself, or it closes after the finish time. If you leave
-                finish time blank, it stays Active through 11:59pm Central on
-                the event date, then closes. To reopen after that, update the
-                event date or finish time first.
+                Sales and joining stop when the event is Closed. Click End
+                Event to close it yourself, or it closes after the finish time.
+                If you leave finish time blank, it stays Active through 11:59pm
+                Central on the event date, then closes. To reopen after that,
+                update the event date or finish time first.
+              </li>
+              <li>
+                Copy QR Code copies the ticket QR or the light show QR. You do
+                not need to download the image.
+              </li>
+              <li>
+                If a closed event still has ticket money waiting, it stays on
+                the dashboard with Payout needed. After payout, it moves to
+                Account → Past Events. Search that list by name, team/activity,
+                event date, or co-organizer. It only has a CSV download.
               </li>
             </ol>
             <p className="mt-3 text-sm text-slate-700">
@@ -367,6 +387,12 @@ export default async function OrganizerTutorialsPage() {
               <li>
                 Optional 5% Support, when offered, applies only to fundraising.
               </li>
+              <li>
+                If a fundraiser has ended and still has money waiting, it stays
+                on the dashboard with Payout needed. After it is closed and
+                paid out, it moves to Account → Past Fundraisers. Search that
+                list by name, team/club, or date. It only has a CSV download.
+              </li>
             </ol>
           </section>
 
@@ -377,6 +403,10 @@ export default async function OrganizerTutorialsPage() {
                 Open Account, then Payouts. Set up bank transfer once if you
                 want electronic payouts. Check payouts work without Stripe
                 setup.
+              </li>
+              <li>
+                Closed campaigns and events that still have money are marked
+                Payout needed on the Organizer Dashboard.
               </li>
               <li>
                 Open the payment campaign or event that has a current net

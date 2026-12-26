@@ -63,6 +63,7 @@ type CampaignRow = {
   pendingInvites: { email: string }[];
   latestPayLinkToken: string | null;
   kind?: "payment" | "event";
+  needsPayout?: boolean;
 };
 
 export default function OrgPaymentsClient({
@@ -223,7 +224,10 @@ export default function OrgPaymentsClient({
                       ...c.pendingInvites.map((i) => `${i.email} (pending)`),
                     ];
                     return (
-                      <tr key={c.id} className="border-t">
+                      <tr
+                        key={c.id}
+                        className={`border-t ${c.needsPayout ? "bg-amber-50" : ""}`}
+                      >
                         <td className="px-2 py-2">
                           <Link
                             href={campaignHref(c.id)}
@@ -238,7 +242,14 @@ export default function OrgPaymentsClient({
                           ) : null}
                         </td>
                         <td className="px-2 py-2">
-                          <StatusBadge status={c.status} />
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusBadge status={c.status} />
+                            {c.needsPayout ? (
+                              <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                                Payout needed
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="px-2 py-2 tabular-nums">
                           {c.participantCount}

@@ -37,9 +37,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import LightShowController from "./light-show/light-show-controller";
-
-const MAX_LOGO_BYTES = 5 * 1024 * 1024;
-const MAX_LOGO_MB = 5;
+import { CopyQrButton } from "@/components/copy-qr-button";
+import {
+  MAX_CAMPAIGN_LOGO_BYTES,
+  MAX_CAMPAIGN_LOGO_MB,
+} from "@/lib/campaign-logo";
+import { campaignIsArchived } from "@/lib/campaign-archive";
 
 type Campaign = {
   id: string;
@@ -250,6 +253,7 @@ export default function CampaignDetailClient({
       })
     : campaign.status;
   const listHref = isEvent ? "/org/events" : "/org/payments";
+  const archived = campaignIsArchived(campaign.status, campaign.netBalance);
 
   function payUrl(token: string) {
     return `${appBase}/pay/${encodeURIComponent(token)}`;
@@ -286,6 +290,43 @@ export default function CampaignDetailClient({
         setLogoErr(e instanceof Error ? e.message : "Could not update logo.");
       }
     });
+  }
+
+  if (archived) {
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <header className="bg-hh-dark text-white">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-6">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
+                Past {isEvent ? "event" : "payment campaign"}
+              </p>
+              <h1 className="text-2xl font-extrabold">{campaign.title}</h1>
+            </div>
+            <Link
+              href={isEvent ? "/organizer/past/events" : "/organizer/past/payments"}
+              className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
+            >
+              {isEvent ? "← Past Events" : "← Past Payment Campaigns"}
+            </Link>
+          </div>
+        </header>
+        <main className="mx-auto max-w-3xl px-4 py-8">
+          <section className="rounded-xl border bg-white p-5">
+            <p className="text-sm text-slate-600">
+              This {isEvent ? "event" : "campaign"} is closed and paid out.
+              Download the CSV if you need the records.
+            </p>
+            <a
+              className="mt-4 inline-flex items-center rounded-md bg-hh-primary px-3 py-2 text-sm font-semibold text-white hover:bg-hh-primary/90"
+              href={`/api/org/payment-campaign-export?campaignId=${encodeURIComponent(campaign.id)}`}
+            >
+              Download CSV
+            </a>
+          </section>
+        </main>
+      </div>
+    );
   }
 
   return (
@@ -381,11 +422,11 @@ export default function CampaignDetailClient({
                         campaignId: campaign.id,
                       });
                       router.refresh();
-                      return "Campaign closed.";
+                      return isEvent ? "Event ended." : "Campaign closed.";
                     })
                   }
                 >
-                  Close Campaign
+                  {isEvent ? "End Event" : "Close Campaign"}
                 </Button>
               ) : null}
               {isAdmin && campaign.status === "closed" ? (
@@ -399,11 +440,11 @@ export default function CampaignDetailClient({
                         campaignId: campaign.id,
                       });
                       router.refresh();
-                      return "Campaign reopened.";
+                      return isEvent ? "Event reopened." : "Campaign reopened.";
                     })
                   }
                 >
-                  Reopen Campaign
+                  {isEvent ? "Reopen Event" : "Reopen Campaign"}
                 </Button>
               ) : null}
             </div>
@@ -575,17 +616,9 @@ export default function CampaignDetailClient({
                     Display this QR or share it so participants can join from
                     the Heart & Hustle app or their phone camera.
                   </p>
-                  <a
-                    href={`/api/qr?url=${encodeURIComponent(joinUrl(campaign.joinCode))}`}
-                    download={
-                      campaign.kind === "event"
-                        ? "event-ticket-join-qr.png"
-                        : "payment-campaign-join-qr.png"
-                    }
-                    className="inline-block font-medium text-hh-primary underline-offset-2 hover:underline"
-                  >
-                    Download QR
-                  </a>
+                  <CopyQrButton
+                    qrSrc={`/api/qr?url=${encodeURIComponent(joinUrl(campaign.joinCode))}`}
+                  />
                 </div>
               </div>
             </div>
@@ -1448,10 +1481,12 @@ export default function CampaignDetailClient({
         ) : null}
 
         <section className="rounded-xl border bg-white p-5">
-          <h2 className="font-semibold text-hh-dark">Campaign Logo</h2>
+          <h2 className="font-semibold text-hh-dark">
+            {isEvent ? "Event Logo" : "Campaign Logo"}
+          </h2>
           <p className="mt-1 text-xs text-slate-600">
             Optional. Shown on pay links and flyers. PNG, JPG, or WebP up to{" "}
-            {MAX_LOGO_MB} MB.
+            {MAX_CAMPAIGN_LOGO_MB} MB. AI-created event images are accepted.
           </p>
           {campaign.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -1477,9 +1512,9 @@ export default function CampaignDetailClient({
                   if (!file.type.startsWith("image/")) {
                     throw new Error("Choose an image file (PNG, JPG, or WebP).");
                   }
-                  if (file.size > MAX_LOGO_BYTES) {
+                  if (file.size > MAX_CAMPAIGN_LOGO_BYTES) {
                     throw new Error(
-                      `Logo must be ${MAX_LOGO_MB} MB or smaller. Try a compressed PNG or JPG.`
+                      `Logo must be ${MAX_CAMPAIGN_LOGO_MB} MB or smaller.`
                     );
                   }
                   const supabase = createClient();
@@ -1505,7 +1540,7 @@ export default function CampaignDetailClient({
                     logoUrl: pub.publicUrl,
                   });
                   router.refresh();
-                  return "Campaign Logo updated.";
+                  return isEvent ? "Event Logo updated." : "Campaign Logo updated.";
                 });
               }}
             />
@@ -1521,7 +1556,9 @@ export default function CampaignDetailClient({
                       logoUrl: null,
                     });
                     router.refresh();
-                    return "Campaign Logo removed.";
+                    return isEvent
+                      ? "Event Logo removed."
+                      : "Campaign Logo removed.";
                   })
                 }
               >

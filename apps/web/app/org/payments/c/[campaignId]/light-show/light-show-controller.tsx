@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+import { CopyQrButton } from "@/components/copy-qr-button";
 import { createClient } from "@/lib/supabase/client";
 import {
   LIGHT_SHOW_PRESETS,
@@ -460,18 +461,21 @@ export default function LightShowController({
                 />
                 <div className="space-y-2">
                   <p className="break-all font-mono text-xs text-slate-600">{showUrl}</p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() =>
-                      void navigator.clipboard.writeText(showUrl).then(() => {
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 2000);
-                      })
-                    }
-                  >
-                    {copied ? "Copied" : "Copy show link"}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() =>
+                        void navigator.clipboard.writeText(showUrl).then(() => {
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 2000);
+                        })
+                      }
+                    >
+                      {copied ? "Copied" : "Copy show link"}
+                    </Button>
+                    <CopyQrButton qrSrc={qrSrc} />
+                  </div>
                 </div>
               </div>
             ) : null}

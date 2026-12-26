@@ -32,6 +32,7 @@ type CampaignRow = {
   lastPayoutAmount: number | null;
   participantCount: number;
   coOrganizersLabel: string;
+  needsPayout?: boolean;
 };
 
 type FundraiserRow = {
@@ -42,6 +43,8 @@ type FundraiserRow = {
   startDate: string | null;
   endDate: string | null;
   raised: number;
+  netBalance?: number;
+  needsPayout?: boolean;
 };
 
 export default function OrganizerDashboardClient({
@@ -294,6 +297,34 @@ export default function OrganizerDashboardClient({
                     Activate Payment-Collection Code
                   </Link>
                 )}
+                {paymentAccountId ? (
+                  <>
+                    <Link
+                      href="/organizer/past/payments"
+                      role="menuitem"
+                      className={menuItemClass}
+                      onClick={closeMenu}
+                    >
+                      Past Payment Campaigns
+                    </Link>
+                    <Link
+                      href="/organizer/past/events"
+                      role="menuitem"
+                      className={menuItemClass}
+                      onClick={closeMenu}
+                    >
+                      Past Events
+                    </Link>
+                  </>
+                ) : null}
+                <Link
+                  href="/organizer/past/fundraisers"
+                  role="menuitem"
+                  className={menuItemClass}
+                  onClick={closeMenu}
+                >
+                  Past Fundraisers
+                </Link>
                 {!ownsPaymentAccount ? (
                   <Link
                     href="/request-payments"
@@ -386,6 +417,54 @@ export default function OrganizerDashboardClient({
           in the Account menu for step-by-step instructions.
         </p>
 
+        {paymentCampaigns.some((c) => c.needsPayout) ||
+        events.some((c) => c.needsPayout) ||
+        fundraiserRows.some((f) => f.needsPayout) ? (
+          <section className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
+            <p className="text-sm font-semibold text-amber-950">
+              Payout needed
+            </p>
+            <p className="mt-1 text-sm text-amber-900">
+              These closed campaigns, events, or fundraisers still have money
+              waiting to be paid out. Open each one and choose Get Payout.
+            </p>
+            <ul className="mt-2 space-y-1 text-sm">
+              {[...paymentCampaigns, ...events]
+                .filter((c) => c.needsPayout)
+                .map((c) => (
+                  <li key={c.id}>
+                    <Link
+                      href={`/org/payments/c/${encodeURIComponent(c.id)}`}
+                      className="font-medium text-amber-950 underline"
+                    >
+                      {c.title}
+                    </Link>
+                    <span className="text-amber-900">
+                      {" "}
+                      · ${c.netBalance.toFixed(2)} ready
+                    </span>
+                  </li>
+                ))}
+              {fundraiserRows
+                .filter((f) => f.needsPayout)
+                .map((f) => (
+                  <li key={f.id}>
+                    <Link
+                      href="/coach/dashboard"
+                      className="font-medium text-amber-950 underline"
+                    >
+                      {f.teamName}
+                    </Link>
+                    <span className="text-amber-900">
+                      {" "}
+                      · ${(f.netBalance ?? 0).toFixed(2)} ready
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        ) : null}
+
         <CampaignSection
           title="Payment Campaigns"
           description="Dues, fees, trips, and other program payments. Separate from events and fundraising."
@@ -460,7 +539,9 @@ export default function OrganizerDashboardClient({
                     return (
                       <tr
                         key={f.id}
-                        className="border-t border-slate-100 hover:bg-slate-50/80"
+                        className={`border-t border-slate-100 hover:bg-slate-50/80 ${
+                          f.needsPayout ? "bg-amber-50" : ""
+                        }`}
                       >
                         <td className="px-4 py-3.5">
                           <Link
@@ -476,7 +557,14 @@ export default function OrganizerDashboardClient({
                           ) : null}
                         </td>
                         <td className="px-4 py-3.5">
-                          <StatusBadge status={f.status} />
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusBadge status={f.status} />
+                            {f.needsPayout ? (
+                              <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                                Payout needed
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
                           {formatShortUsDateRange(f.startDate, f.endDate)}
@@ -555,7 +643,9 @@ function CampaignSection({
               rows.map((c) => (
                 <tr
                   key={c.id}
-                  className="border-t border-slate-100 hover:bg-slate-50/80"
+                  className={`border-t border-slate-100 hover:bg-slate-50/80 ${
+                    c.needsPayout ? "bg-amber-50" : ""
+                  }`}
                 >
                   <td className="px-4 py-3.5">
                     <Link
@@ -571,7 +661,14 @@ function CampaignSection({
                     ) : null}
                   </td>
                   <td className="px-4 py-3.5">
-                    <StatusBadge status={c.status} />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={c.status} />
+                      {c.needsPayout ? (
+                        <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                          Payout needed
+                        </span>
+                      ) : null}
+                    </div>
                   </td>
                   <td className="px-4 py-3.5 tabular-nums text-slate-700">
                     {c.participantCount}

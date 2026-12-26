@@ -28,6 +28,7 @@ type EventRow = {
   participantCount: number;
   coOrganizersLabel: string;
   dbStatus: "open" | "closed";
+  needsPayout?: boolean;
 };
 
 export default function OrgEventsClient({
@@ -141,7 +142,10 @@ export default function OrgEventsClient({
                   </tr>
                 ) : (
                   events.map((c) => (
-                    <tr key={c.id} className="border-t">
+                    <tr
+                      key={c.id}
+                      className={`border-t ${c.needsPayout ? "bg-amber-50" : ""}`}
+                    >
                       <td className="px-2 py-2">
                         <Link
                           href={`/org/payments/c/${encodeURIComponent(c.id)}`}
@@ -156,7 +160,14 @@ export default function OrgEventsClient({
                         ) : null}
                       </td>
                       <td className="px-2 py-2">
-                        <StatusBadge status={c.status} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge status={c.status} />
+                          {c.needsPayout ? (
+                            <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                              Payout needed
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="px-2 py-2 tabular-nums">
                         {c.participantCount}
@@ -201,11 +212,11 @@ export default function OrgEventsClient({
                                     paymentAccountId,
                                     campaignId: c.id,
                                   });
-                                  return "Event closed.";
+                                  return "Event ended.";
                                 })
                               }
                             >
-                              Close
+                              End Event
                             </button>
                           ) : null}
                           {isAdmin && c.dbStatus === "closed" ? (

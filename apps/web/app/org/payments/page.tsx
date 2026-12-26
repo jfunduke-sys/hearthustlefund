@@ -17,6 +17,10 @@ import {
 } from "@/app/actions/payment-campaigns";
 import { getPrimaryLivePaymentMembership } from "@/lib/payment-account-membership";
 import { isActiveProgramPayment } from "@/lib/active-program-payments";
+import {
+  campaignIsArchived,
+  campaignNeedsPayout,
+} from "@/lib/campaign-archive";
 
 export default async function OrgPaymentsPage({
   searchParams,
@@ -334,8 +338,9 @@ export default async function OrgPaymentsPage({
       coOrganizers: coOrgsByCampaign[c.id] ?? [],
       pendingInvites: pendingByCampaign[c.id] ?? [],
       latestPayLinkToken: latestPayLinkByCampaign[c.id] ?? null,
+      needsPayout: campaignNeedsPayout(c.status, bal.netBalance),
     };
-  });
+  }).filter((c) => !campaignIsArchived(c.status, c.netBalance));
 
   const base = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "";
 

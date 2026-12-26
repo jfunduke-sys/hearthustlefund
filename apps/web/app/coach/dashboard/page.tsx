@@ -10,6 +10,7 @@ import type { Athlete, Donation, Fundraiser } from "@heart-and-hustle/shared";
 import { ensureFundraiserJoinCode } from "@/lib/join-code";
 import { ensureCoachParticipantAthlete } from "@/app/actions/coach";
 import { getFundraiserPayoutBalance } from "@/app/actions/fundraiser-payouts";
+import { fundraiserIsArchived } from "@/lib/campaign-archive";
 
 const DONATIONS_PAGE_SIZE = 100;
 
@@ -38,9 +39,41 @@ export default async function CoachDashboardPage({
     .order("created_at", { ascending: false });
 
   const list = (fundraisers ?? []) as Fundraiser[];
+  const archiveFlags = await Promise.all(
+    list.map(async (f) => {
+      const bal = await getFundraiserPayoutBalance(f.id);
+      return {
+        fundraiser: f,
+        archived: fundraiserIsArchived(f.status, f.end_date, bal.netBalance),
+      };
+    })
+  );
+  const openFundraisers = archiveFlags
+    .filter((row) => !row.archived)
+    .map((row) => row.fundraiser);
 
   const activeRaw =
-    list.find((f) => f.status === "active") ?? list[0] ?? null;
+    openFundraisers.find((f) => f.status === "active") ??
+    openFundraisers[0] ??
+    null;
+
+  if (!activeRaw && list.length > 0) {
+    return (
+      <div className="min-h-screen bg-slate-50 px-4 py-16 text-center">
+        <h1 className="text-2xl font-semibold text-hh-dark">Past Fundraisers</h1>
+        <p className="mt-2 text-slate-600">
+          Closed and paid-out fundraisers are kept in Account. Download the CSV
+          if you need the records.
+        </p>
+        <Link
+          href="/organizer/past/fundraisers"
+          className="mt-6 inline-block rounded-md bg-hh-primary px-4 py-2 text-white"
+        >
+          Open Past Fundraisers
+        </Link>
+      </div>
+    );
+  }
 
   if (!activeRaw) {
     return (
