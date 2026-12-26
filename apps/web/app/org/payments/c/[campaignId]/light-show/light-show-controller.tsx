@@ -531,8 +531,8 @@ export default function LightShowController({
                 not listen for the beat.
               </p>
               <p className="mt-2 text-sm text-slate-700">
-                Tap Start, wait 3 seconds, then start the music. The first few
-                beats may be off while Beat Flash finds the song.
+                Tap Start, wait 3 seconds, then start the music. Beat Flash
+                usually finds the song within a couple of seconds.
               </p>
               {computerAudioAvailable ? (
                 <div className="mt-3 grid grid-cols-2 gap-2">
@@ -677,8 +677,8 @@ export default function LightShowController({
                 </li>
                 <li>Tap Start, wait 3 seconds, then start the music.</li>
                 <li>
-                  The first few beats may be off while Beat Flash finds the
-                  song. After that it should match.
+                  Beat Flash usually finds the song within a couple of seconds.
+                  After that it should match.
                 </li>
               </ol>
             </section>

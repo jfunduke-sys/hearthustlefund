@@ -96,6 +96,19 @@ type Campaign = {
     checkedInAt: string | null;
     station: string | null;
   }[];
+  eventTickets?: {
+    id: string;
+    holderName: string;
+    email: string | null;
+    admitCode: string;
+    status: string;
+    checkedInAt: string | null;
+    ticketType: "purchased" | "free" | "comp";
+    participantId: string | null;
+    paymentId: string | null;
+    canRefund: boolean;
+    refunded: boolean;
+  }[];
 };
 
 type PaymentRow = {
@@ -110,6 +123,7 @@ type PaymentRow = {
   createdAt: string | null;
   billToken: string | null;
   billTitle: string | null;
+  participantId?: string | null;
   refundedAt: string | null;
   canRefund: boolean;
 };
@@ -724,6 +738,149 @@ export default function CampaignDetailClient({
 
         {campaign.kind === "event" ? (
           <section className="rounded-xl border bg-white p-5">
+            <details>
+              <summary className="cursor-pointer font-semibold text-hh-dark">
+                Ticket holders ({campaign.eventTickets?.length ?? 0})
+              </summary>
+              <p className="mt-2 text-sm text-slate-600">
+                Everyone who has a ticket for this event, including purchased,
+                free, and comp tickets.
+              </p>
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="px-2 py-2">Name</th>
+                      <th className="px-2 py-2">Type</th>
+                      <th className="px-2 py-2">Admit code</th>
+                      <th className="px-2 py-2">Status</th>
+                      <th className="px-2 py-2">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(campaign.eventTickets ?? []).length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-2 py-4 text-slate-500">
+                          No tickets have been issued yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      (campaign.eventTickets ?? []).map((ticket) => (
+                        <tr key={ticket.id} className="border-t align-top">
+                          <td className="px-2 py-2">
+                            <p className="font-medium text-hh-dark">
+                              {ticket.holderName}
+                            </p>
+                            {ticket.email ? (
+                              <p className="text-xs text-slate-500">
+                                {ticket.email}
+                              </p>
+                            ) : null}
+                          </td>
+                          <td className="px-2 py-2 capitalize text-slate-700">
+                            {ticket.ticketType === "comp"
+                              ? "Comp"
+                              : ticket.ticketType === "free"
+                                ? "Free"
+                                : "Purchased"}
+                          </td>
+                          <td className="px-2 py-2 font-mono text-xs">
+                            {formatAdmitCodeDisplay(ticket.admitCode)}
+                          </td>
+                          <td className="px-2 py-2 text-slate-600">
+                            {ticket.refunded
+                              ? "Refunded"
+                              : ticket.status === "checked_in"
+                                ? "Checked in"
+                                : "Issued"}
+                          </td>
+                          <td className="px-2 py-2">
+                            <div className="flex flex-wrap gap-2">
+                              {ticket.ticketType === "purchased" &&
+                              ticket.participantId &&
+                              ticket.email &&
+                              !ticket.refunded ? (
+                                <button
+                                  type="button"
+                                  className="text-hh-primary underline"
+                                  disabled={pending}
+                                  onClick={() =>
+                                    run(async () =>
+                                      resendPaidEventTicket({
+                                        campaignId: campaign.id,
+                                        participantId: ticket.participantId!,
+                                      })
+                                    )
+                                  }
+                                >
+                                  Resend ticket
+                                </button>
+                              ) : null}
+                              {isAdmin &&
+                              ticket.ticketType === "purchased" &&
+                              ticket.paymentId &&
+                              !ticket.refunded ? (
+                                ticket.canRefund ? (
+                                  <button
+                                    type="button"
+                                    className="text-hh-primary underline"
+                                    disabled={pending}
+                                    onClick={() => {
+                                      if (
+                                        !window.confirm(
+                                          "Refund this ticket payment? The full amount charged will be returned to the payer."
+                                        )
+                                      ) {
+                                        return;
+                                      }
+                                      setMsg(null);
+                                      setErr(null);
+                                      start(async () => {
+                                        try {
+                                          await refundProgramPayment({
+                                            paymentAccountId,
+                                            campaignId: campaign.id,
+                                            paymentId: ticket.paymentId!,
+                                          });
+                                          setMsg(
+                                            "Refund issued. The full amount charged was returned to the payer."
+                                          );
+                                          router.refresh();
+                                        } catch (e: unknown) {
+                                          setErr(
+                                            e instanceof Error
+                                              ? e.message
+                                              : "Refund failed."
+                                          );
+                                        }
+                                      });
+                                    }}
+                                  >
+                                    Refund
+                                  </button>
+                                ) : (
+                                  <span
+                                    className="text-xs text-slate-500"
+                                    title="Issue the refund yourself outside Heart & Hustle after funds were paid out"
+                                  >
+                                    Refund after payout
+                                  </span>
+                                )
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+        ) : null}
+
+        {campaign.kind === "event" ? (
+          <section className="rounded-xl border bg-white p-5">
             <details open={(campaign.checkedInTickets?.length ?? 0) <= 12}>
               <summary className="cursor-pointer font-semibold text-hh-dark">
                 Checked in ({campaign.checkedInTickets?.length ?? 0})
@@ -776,6 +933,7 @@ export default function CampaignDetailClient({
           </section>
         ) : null}
 
+        {campaign.kind !== "event" ? (
         <section className="rounded-xl border bg-white p-5">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
@@ -922,7 +1080,9 @@ export default function CampaignDetailClient({
             </table>
           </div>
         </section>
+        ) : null}
 
+        {campaign.kind !== "event" ? (
         <section className="rounded-xl border bg-white p-5">
           <h2 className="font-semibold text-hh-dark">Payments</h2>
           <p className="mt-1 text-sm text-slate-600">
@@ -1070,6 +1230,7 @@ export default function CampaignDetailClient({
             </table>
           </div>
         </section>
+        ) : null}
 
         {isAdmin ? (
           <section className="rounded-xl border bg-white p-5">

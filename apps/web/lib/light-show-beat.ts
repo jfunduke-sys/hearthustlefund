@@ -74,8 +74,8 @@ const MIN_BPM = 40;
 const MAX_BPM = 180;
 const HOP_MS = 12;
 const ODF_SECONDS = 3.5;
-const TEMPO_MIN_MS = 1600;
-const TEMPO_UPDATE_MS = 400;
+const TEMPO_MIN_MS = 1200;
+const TEMPO_UPDATE_MS = 250;
 const DETECT_LATENCY_MS = 28;
 const FLUX_WINDOW = 40;
 const HIGH_SENSITIVITY_K = 1.02;
@@ -421,7 +421,7 @@ export function createLiveBeatTracker(input: {
       const odfLimit = Math.round((ODF_SECONDS * 1000) / Math.max(8, hopMs));
       if (odf.length > odfLimit) odf.shift();
 
-      if (now - lastTempoAt >= TEMPO_UPDATE_MS) {
+      if (!lockedBpm || now - lastTempoAt >= TEMPO_UPDATE_MS) {
         lastTempoAt = now;
         lockFromOdf(now);
       }

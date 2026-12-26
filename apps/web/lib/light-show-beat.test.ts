@@ -58,6 +58,14 @@ describe("tempo prior", () => {
     assert.ok(Math.abs((tempo?.bpm ?? 0) - 120) < 4);
   });
 
+  it("can lock from about 1.3 seconds of beats", () => {
+    const hopMs = 12;
+    const odf = pulseOdf(120, hopMs, 1.3);
+    const tempo = estimateTempoFromOdf(odf, hopMs);
+    assert.ok(tempo);
+    assert.ok(Math.abs((tempo?.bpm ?? 0) - 120) < 5);
+  });
+
   it("estimates beat phase from the onset train", () => {
     const hopMs = 12;
     const phaseHops = 7;
@@ -95,6 +103,24 @@ describe("live beat tracker", () => {
       for (const hit of emitted) hits.push({ at: now, playAt: hit.playAtServerMs });
     }
     assert.ok(tracker.lockedBpm() > 110 && tracker.lockedBpm() < 130);
+    const earlyTracker = createLiveBeatTracker({
+      source: "computer",
+      hopMs,
+      clockOffsetMs: () => 0,
+      detectLatencyMs: 0,
+    });
+    for (let now = 0; now <= 1800; now += hopMs) {
+      const onBeat = now % period < hopMs || period - (now % period) < hopMs;
+      earlyTracker.pushHop(now, {
+        flux: onBeat ? 1 : 0.03,
+        bassFlux: onBeat ? 0.8 : 0.01,
+        rms: 0.08,
+      });
+    }
+    assert.ok(
+      earlyTracker.lockedBpm() > 110 && earlyTracker.lockedBpm() < 130,
+      "tracker should lock within about two seconds"
+    );
     const lockedHits = hits.filter((hit) => hit.at >= 4000);
     assert.ok(lockedHits.length >= 6);
     for (const hit of lockedHits) {

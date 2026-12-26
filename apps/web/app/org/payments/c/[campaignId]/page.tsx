@@ -202,10 +202,12 @@ export default async function OrgPaymentCampaignPage({
         .eq("role", "owner"),
       admin
         .from("event_tickets")
-        .select("id, holder_name, admit_code, checked_in_at, checked_in_station")
+        .select(
+          "id, holder_name, admit_code, status, checked_in_at, checked_in_station, payment_campaign_participant_id, program_payment_id, issued_at"
+        )
         .eq("payment_campaign_id", campaignId)
-        .eq("status", "checked_in")
-        .order("checked_in_at", { ascending: false }),
+        .neq("status", "void")
+        .order("issued_at", { ascending: true }),
     ]);
 
   async function resolvePersonName(
@@ -592,6 +594,7 @@ export default async function OrgPaymentCampaignPage({
       createdAt: (p.created_at as string) ?? null,
       billToken: bill?.token ?? null,
       billTitle: bill?.title ?? null,
+      participantId: pid ?? null,
       refundedAt,
       canRefund: canRefundProgramPayment({
         amount,
@@ -653,15 +656,55 @@ export default async function OrgPaymentCampaignPage({
         coOrganizers,
         pendingInvites,
         participants,
-        checkedInTickets: (checkedInRes.error ? [] : checkedInRes.data ?? []).map(
-          (row) => ({
+        eventTickets: (checkedInRes.error ? [] : checkedInRes.data ?? []).map(
+          (row) => {
+            const participantId =
+              (row.payment_campaign_participant_id as string | null) ?? null;
+            const participant = participants.find((p) => p.id === participantId);
+            const paymentId =
+              (row.program_payment_id as string | null | undefined) ?? null;
+            const payment =
+              payments.find((p) => p.id === paymentId) ??
+              payments.find(
+                (p) => participantId && p.participantId === participantId
+              ) ??
+              null;
+            const complimentary = Boolean(participant?.complimentary);
+            const freeEventTicket =
+              campaign.kind === "event" && Number(campaign.amount_due) === 0;
+            return {
+              id: row.id as string,
+              holderName: (row.holder_name as string) || "Guest",
+              email: participant?.email ?? null,
+              admitCode: row.admit_code as string,
+              status: (row.status as string) || "issued",
+              checkedInAt: (row.checked_in_at as string | null) ?? null,
+              ticketType: complimentary
+                ? ("comp" as const)
+                : freeEventTicket
+                  ? ("free" as const)
+                  : ("purchased" as const),
+              participantId,
+              paymentId: payment?.id ?? paymentId,
+              canRefund: Boolean(payment?.canRefund),
+              refunded: Boolean(payment?.refundedAt),
+            };
+          }
+        ),
+        checkedInTickets: (checkedInRes.error ? [] : checkedInRes.data ?? [])
+          .filter((row) => row.status === "checked_in")
+          .sort((a, b) => {
+            const aAt = String(a.checked_in_at ?? "");
+            const bAt = String(b.checked_in_at ?? "");
+            return bAt.localeCompare(aAt);
+          })
+          .map((row) => ({
             id: row.id as string,
             holderName: (row.holder_name as string) || "Guest",
             admitCode: row.admit_code as string,
             checkedInAt: (row.checked_in_at as string | null) ?? null,
             station: (row.checked_in_station as string | null) ?? null,
-          })
-        ),
+          })),
       }}
       payments={payments}
     />

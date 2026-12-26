@@ -211,6 +211,11 @@ export default async function OrganizerTutorialsPage() {
                 receive an admit code when they join.
               </li>
               <li>
+                Open Ticket holders to see everyone with a purchased, free, or
+                comp ticket. Checked in lists guests already admitted at the
+                door.
+              </li>
+              <li>
                 Sales and joining stop when the event is Closed. You can close
                 it yourself, or it closes after the finish time. If you leave
                 finish time blank, it stays Active through 11:59pm Central on
@@ -327,7 +332,8 @@ export default async function OrganizerTutorialsPage() {
               </li>
               <li>Tap Start, wait 3 seconds, then start the music.</li>
               <li>
-                The first few beats may be off while Beat Flash finds the song.
+                Beat Flash usually finds the song within a couple of seconds.
+                The first few beats may still be off while it locks.
               </li>
               <li>
                 If you are on Safari, an iPad, or a phone, use Microphone
