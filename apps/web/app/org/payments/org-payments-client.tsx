@@ -27,6 +27,7 @@ import {
   createStandaloneProgramBill,
 } from "@/app/actions/program-bills";
 import { PayoutChooser } from "@/components/payout-chooser";
+import { redirectToStripeConnect } from "@/lib/connect-onboarding";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -626,13 +627,13 @@ export default function OrgPaymentsClient({
         }
         connectReady={connect.payoutsEnabled}
         pending={pending}
+        error={payoutFor ? err : null}
         onSetupConnect={() =>
-          run(async () => {
-            const res =
-              await startPaymentAccountConnectOnboarding(paymentAccountId);
-            window.location.assign(res.url);
-            return "Redirecting to Stripe…";
-          })
+          run(async () =>
+            redirectToStripeConnect(() =>
+              startPaymentAccountConnectOnboarding(paymentAccountId)
+            )
+          )
         }
         onChoose={(method: PayoutMethod) => {
           const campaign = payoutFor;

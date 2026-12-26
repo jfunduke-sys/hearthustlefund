@@ -43,6 +43,7 @@ import {
   MAX_CAMPAIGN_LOGO_MB,
 } from "@/lib/campaign-logo";
 import { campaignIsArchived } from "@/lib/campaign-archive";
+import { redirectToStripeConnect } from "@/lib/connect-onboarding";
 
 type Campaign = {
   id: string;
@@ -1671,13 +1672,13 @@ export default function CampaignDetailClient({
         title={`Get Payout · ${campaign.title}`}
         connectReady={connect.payoutsEnabled}
         pending={pending}
+        error={payoutOpen ? err : null}
         onSetupConnect={() =>
-          run(async () => {
-            const res =
-              await startPaymentAccountConnectOnboarding(paymentAccountId);
-            window.location.assign(res.url);
-            return "Redirecting to Stripe…";
-          })
+          run(async () =>
+            redirectToStripeConnect(() =>
+              startPaymentAccountConnectOnboarding(paymentAccountId)
+            )
+          )
         }
         onChoose={(method: PayoutMethod) => {
           setPayoutOpen(false);

@@ -192,59 +192,69 @@ export async function requestFundraiserPayout(input: {
   }
 }
 
-export async function startFundraiserConnectOnboarding(fundraiserId: string) {
-  const user = await requireCoach();
-  const sk = process.env.STRIPE_SECRET_KEY;
-  if (!sk) throw new Error("Stripe is not configured.");
-  const base =
-    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-    "http://localhost:3000";
+export async function startFundraiserConnectOnboarding(
+  fundraiserId: string
+): Promise<{ url: string } | { error: string }> {
+  try {
+    const user = await requireCoach();
+    const sk = process.env.STRIPE_SECRET_KEY;
+    if (!sk) return { error: "Stripe is not configured." };
+    const base =
+      process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+      "https://www.hearthustlefund.com";
 
-  const admin = createAdminClient();
-  const { data: fundraiser } = await admin
-    .from("fundraisers")
-    .select("id, coach_id, school_name, team_name, stripe_connect_account_id")
-    .eq("id", fundraiserId)
-    .maybeSingle();
-  if (!fundraiser || fundraiser.coach_id !== user.id) {
-    throw new Error("Fundraiser not found.");
-  }
-
-  const stripe = new Stripe(sk);
-  let connectId = fundraiser.stripe_connect_account_id as string | null;
-  if (!connectId) {
-    const created = await stripe.accounts.create({
-      type: "express",
-      country: "US",
-      email: user.email ?? undefined,
-      business_profile: {
-        name: `${fundraiser.team_name} · ${fundraiser.school_name}`,
-        product_description: "School / team fundraising disbursements",
-      },
-      capabilities: {
-        transfers: { requested: true },
-      },
-      metadata: {
-        fundraiser_id: fundraiserId,
-        hh_product: "fundraiser",
-      },
-    });
-    connectId = created.id;
-    await admin
+    const admin = createAdminClient();
+    const { data: fundraiser } = await admin
       .from("fundraisers")
-      .update({ stripe_connect_account_id: connectId })
-      .eq("id", fundraiserId);
+      .select("id, coach_id, school_name, team_name, stripe_connect_account_id")
+      .eq("id", fundraiserId)
+      .maybeSingle();
+    if (!fundraiser || fundraiser.coach_id !== user.id) {
+      return { error: "Fundraiser not found." };
+    }
+
+    const stripe = new Stripe(sk);
+    let connectId = fundraiser.stripe_connect_account_id as string | null;
+    if (!connectId) {
+      const created = await stripe.accounts.create({
+        type: "express",
+        country: "US",
+        email: user.email ?? undefined,
+        business_profile: {
+          name: `${fundraiser.team_name} · ${fundraiser.school_name}`,
+          product_description: "School / team fundraising disbursements",
+        },
+        capabilities: {
+          card_payments: { requested: true },
+          transfers: { requested: true },
+        },
+        metadata: {
+          fundraiser_id: fundraiserId,
+          hh_product: "fundraiser",
+        },
+      });
+      connectId = created.id;
+      const { error: saveError } = await admin
+        .from("fundraisers")
+        .update({ stripe_connect_account_id: connectId })
+        .eq("id", fundraiserId);
+      if (saveError) return { error: saveError.message };
+    }
+
+    const link = await stripe.accountLinks.create({
+      account: connectId,
+      refresh_url: `${base}/coach/dashboard?connect=refresh`,
+      return_url: `${base}/coach/dashboard?connect=return`,
+      type: "account_onboarding",
+    });
+    if (!link.url) return { error: "Stripe did not return a setup link." };
+    return { url: link.url };
+  } catch (e) {
+    const message =
+      e instanceof Error ? e.message : "Could not start Stripe setup.";
+    console.error("Fundraiser Connect onboarding failed:", message);
+    return { error: message };
   }
-
-  const link = await stripe.accountLinks.create({
-    account: connectId,
-    refresh_url: `${base}/coach/dashboard?connect=refresh`,
-    return_url: `${base}/coach/dashboard?connect=return`,
-    type: "account_onboarding",
-  });
-
-  revalidateFundraiser(fundraiserId);
-  return { url: link.url };
 }
 
 /** SuperAdmin: mark a pending fundraiser check as mailed. */

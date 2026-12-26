@@ -15,6 +15,7 @@ import {
 } from "@/app/actions/payment-campaigns";
 import { PayoutChooser } from "@/components/payout-chooser";
 import { StatusBadge } from "@/components/status-badge";
+import { redirectToStripeConnect } from "@/lib/connect-onboarding";
 
 type EventRow = {
   id: string;
@@ -260,13 +261,13 @@ export default function OrgEventsClient({
         title={payoutFor ? `Get Payout · ${payoutFor.title}` : "Get Payout"}
         connectReady={connect.payoutsEnabled}
         pending={pending}
+        error={payoutFor ? err : null}
         onSetupConnect={() =>
-          run(async () => {
-            const res =
-              await startPaymentAccountConnectOnboarding(paymentAccountId);
-            window.location.assign(res.url);
-            return "Redirecting to Stripe…";
-          })
+          run(async () =>
+            redirectToStripeConnect(() =>
+              startPaymentAccountConnectOnboarding(paymentAccountId)
+            )
+          )
         }
         onChoose={(method: PayoutMethod) => {
           const campaign = payoutFor;

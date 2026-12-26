@@ -10,6 +10,7 @@ import {
 } from "@/app/actions/fundraiser-payouts";
 import { PayoutChooser } from "@/components/payout-chooser";
 import { Button } from "@/components/ui/button";
+import { redirectToStripeConnect } from "@/lib/connect-onboarding";
 
 export function CoachPayoutCard({
   fundraiserId,
@@ -81,11 +82,11 @@ export function CoachPayoutCard({
             variant="secondary"
             disabled={pending}
             onClick={() =>
-              run(async () => {
-                const res = await startFundraiserConnectOnboarding(fundraiserId);
-                window.location.assign(res.url);
-                return "Redirecting to Stripe…";
-              })
+              run(async () =>
+                redirectToStripeConnect(() =>
+                  startFundraiserConnectOnboarding(fundraiserId)
+                )
+              )
             }
           >
             {hasConnectAccount
@@ -123,12 +124,13 @@ export function CoachPayoutCard({
         grossAmount={available}
         connectReady={connectReady}
         pending={pending}
+        error={open ? err : null}
         onSetupConnect={() =>
-          run(async () => {
-            const res = await startFundraiserConnectOnboarding(fundraiserId);
-            window.location.assign(res.url);
-            return "Redirecting to Stripe…";
-          })
+          run(async () =>
+            redirectToStripeConnect(() =>
+              startFundraiserConnectOnboarding(fundraiserId)
+            )
+          )
         }
         onChoose={(method: PayoutMethod) => {
           setOpen(false);

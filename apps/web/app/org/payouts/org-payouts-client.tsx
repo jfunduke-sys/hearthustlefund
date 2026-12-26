@@ -8,6 +8,7 @@ import {
   startPaymentAccountConnectOnboarding,
 } from "@/app/actions/payment-campaigns";
 import { Button } from "@/components/ui/button";
+import { redirectToStripeConnect } from "@/lib/connect-onboarding";
 
 export default function OrgPayoutsClient({
   paymentAccountId,
@@ -121,14 +122,11 @@ export default function OrgPayoutsClient({
                   className="bg-hh-primary text-white"
                   disabled={pending}
                   onClick={() =>
-                    run(async () => {
-                      const res =
-                        await startPaymentAccountConnectOnboarding(
-                          paymentAccountId
-                        );
-                      window.location.assign(res.url);
-                      return "Redirecting to Stripe…";
-                    })
+                    run(async () =>
+                      redirectToStripeConnect(() =>
+                        startPaymentAccountConnectOnboarding(paymentAccountId)
+                      )
+                    )
                   }
                 >
                   {connect.accountId

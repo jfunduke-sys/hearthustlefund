@@ -1158,64 +1158,72 @@ export async function requestCampaignPayout(input: {
 
 export async function startPaymentAccountConnectOnboarding(
   paymentAccountId: string
-) {
-  const user = await requireUser();
-  const membership = await assertMember(paymentAccountId, user.id);
-  if (membership.role !== "owner") {
-    throw new Error("Only the account admin can connect Stripe.");
-  }
-  const sk = process.env.STRIPE_SECRET_KEY;
-  if (!sk) throw new Error("Stripe is not configured.");
-  const base =
-    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-    "http://localhost:3000";
+): Promise<{ url: string } | { error: string }> {
+  try {
+    const user = await requireUser();
+    const membership = await assertMember(paymentAccountId, user.id);
+    if (membership.role !== "owner") {
+      return { error: "Only the account admin can connect Stripe." };
+    }
+    const sk = process.env.STRIPE_SECRET_KEY;
+    if (!sk) return { error: "Stripe is not configured." };
+    const base = appBaseUrl();
 
-  const admin = createAdminClient();
-  const { data: account } = await admin
-    .from("payment_accounts")
-    .select(
-      "id, organization_name, stripe_connect_account_id, school_state"
-    )
-    .eq("id", paymentAccountId)
-    .maybeSingle();
-  if (!account) throw new Error("Payment account not found.");
-
-  const stripe = new Stripe(sk);
-  let connectId = account.stripe_connect_account_id as string | null;
-  if (!connectId) {
-    const created = await stripe.accounts.create({
-      type: "express",
-      country: "US",
-      email: user.email ?? undefined,
-      business_profile: {
-        name: account.organization_name,
-        product_description:
-          "Organization program payments (not charitable donations)",
-      },
-      capabilities: {
-        transfers: { requested: true },
-      },
-      metadata: {
-        payment_account_id: paymentAccountId,
-        hh_product: "program_payment",
-      },
-    });
-    connectId = created.id;
-    await admin
+    const admin = createAdminClient();
+    const { data: account } = await admin
       .from("payment_accounts")
-      .update({ stripe_connect_account_id: connectId })
-      .eq("id", paymentAccountId);
+      .select(
+        "id, organization_name, stripe_connect_account_id, school_state"
+      )
+      .eq("id", paymentAccountId)
+      .maybeSingle();
+    if (!account) return { error: "Payment account not found." };
+
+    const stripe = new Stripe(sk);
+    let connectId = account.stripe_connect_account_id as string | null;
+    if (!connectId) {
+      const created = await stripe.accounts.create({
+        type: "express",
+        country: "US",
+        email: user.email ?? undefined,
+        business_profile: {
+          name: account.organization_name,
+          product_description:
+            "Organization program payments (not charitable donations)",
+        },
+        capabilities: {
+          card_payments: { requested: true },
+          transfers: { requested: true },
+        },
+        metadata: {
+          payment_account_id: paymentAccountId,
+          hh_product: "program_payment",
+        },
+      });
+      connectId = created.id;
+      const { error: saveError } = await admin
+        .from("payment_accounts")
+        .update({ stripe_connect_account_id: connectId })
+        .eq("id", paymentAccountId);
+      if (saveError) return { error: saveError.message };
+    }
+
+    const link = await stripe.accountLinks.create({
+      account: connectId,
+      refresh_url: `${base}/org/payouts?connect=refresh`,
+      return_url: `${base}/org/payouts?connect=return`,
+      type: "account_onboarding",
+    });
+    if (!link.url) return { error: "Stripe did not return a setup link." };
+    // Client navigates to Stripe. Do not revalidatePath here — that can
+    // swallow the returned URL behind a production Server Components digest.
+    return { url: link.url };
+  } catch (e) {
+    const message =
+      e instanceof Error ? e.message : "Could not start Stripe setup.";
+    console.error("Payment Connect onboarding failed:", message);
+    return { error: message };
   }
-
-  const link = await stripe.accountLinks.create({
-    account: connectId,
-    refresh_url: `${base}/org/payouts?connect=refresh`,
-    return_url: `${base}/org/payouts?connect=return`,
-    type: "account_onboarding",
-  });
-
-  revalidate();
-  return { url: link.url };
 }
 
 export async function refreshPaymentAccountConnectStatus(

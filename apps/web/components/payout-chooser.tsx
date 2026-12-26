@@ -24,6 +24,7 @@ export type PayoutChooserProps = {
   pending?: boolean;
   onChoose: (method: PayoutMethod) => void;
   onSetupConnect?: () => void;
+  error?: string | null;
 };
 
 /**
@@ -39,6 +40,7 @@ export function PayoutChooser({
   pending,
   onChoose,
   onSetupConnect,
+  error,
 }: PayoutChooserProps) {
   const quote = computePayoutOptions(grossAmount);
   const disabled = pending || quote.grossAmount <= 0;
@@ -73,6 +75,7 @@ export function PayoutChooser({
                 <p className="text-sm text-emerald-700">{quote.check.feeLabel}</p>
               </div>
               <Button
+                type="button"
                 disabled={disabled}
                 variant="secondary"
                 onClick={() => onChoose("check")}
@@ -100,21 +103,31 @@ export function PayoutChooser({
                 ) : null}
               </div>
               {connectReady ? (
-                <Button disabled={disabled} onClick={() => onChoose("connect")}>
+                <Button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onChoose("connect")}
+                >
                   Send to bank
                 </Button>
               ) : (
                 <Button
+                  type="button"
                   disabled={pending}
                   variant="secondary"
                   onClick={() => onSetupConnect?.()}
                 >
-                  Set up Stripe
+                  {pending ? "Opening Stripe…" : "Set up Stripe"}
                 </Button>
               )}
             </div>
           </div>
         </div>
+        {error ? (
+          <p className="text-sm text-red-600" role="alert">
+            {error}
+          </p>
+        ) : null}
       </DialogContent>
     </Dialog>
   );
