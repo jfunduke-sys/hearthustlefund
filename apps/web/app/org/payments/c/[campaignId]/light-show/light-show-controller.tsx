@@ -419,11 +419,16 @@ export default function LightShowController({
         <p className="mt-1 text-sm text-slate-700">
           Before the first flashlight sequence, read this aloud:
         </p>
-        <p className="mt-2 rounded-xl bg-white px-3 py-3 text-sm font-medium text-slate-900">
-          This event will use flashing phone lights. If you have photosensitive
-          epilepsy or are sensitive to flashing lights, please look away, cover
-          one eye, or leave the room. If you feel unwell, look away and get help.
-        </p>
+        <div className="mt-2 space-y-2 rounded-xl bg-white px-3 py-3 text-sm font-medium text-slate-900">
+          <p>
+            Before we get started, a quick safety announcement: This light show
+            features flashing lights and rapid changes in lighting. Anyone with
+            photosensitive epilepsy or sensitivity to flashing lights should
+            avoid viewing this portion of the show. Please move to a safe
+            viewing area before we begin.
+          </p>
+          <p>Thank you, and enjoy the show!</p>
+        </div>
       </section>
 
       <section className="rounded-2xl bg-white p-4 text-slate-900">
