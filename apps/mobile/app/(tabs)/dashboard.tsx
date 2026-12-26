@@ -694,6 +694,9 @@ export default function DashboardScreen() {
             />
           ) : null}
         </View>
+        <Pressable onPress={() => router.push("/")}>
+          <Text style={styles.joinAnother}>Join another campaign</Text>
+        </Pressable>
         {celebrationLine ? (
           <Text style={styles.celebration}>{celebrationLine}</Text>
         ) : null}
@@ -1354,6 +1357,13 @@ const styles = StyleSheet.create({
   },
   greet: { fontSize: 24, fontWeight: "800", color: "#1A1A2E" },
   sub: { fontSize: 15, color: "#64748b", marginTop: 4 },
+  joinAnother: {
+    marginTop: 10,
+    marginBottom: 4,
+    color: "#C0392B",
+    fontWeight: "700",
+    fontSize: 14,
+  },
   card: {
     backgroundColor: "#fff",
     borderRadius: 12,

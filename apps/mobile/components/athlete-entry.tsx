@@ -17,10 +17,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getApiBase, supabase } from "../lib/supabase";
 import { assertPostSignInAccess } from "../lib/participant-campaign-access";
 import { maybeOfferBiometricUnlock } from "../lib/biometric-unlock";
+import { getSessionUser } from "../lib/auth-user";
+import { getPostAuthHrefForCurrentUser } from "../lib/post-auth-route";
 import {
   lookupPaymentCampaign,
   type PaymentCampaignLookup,
 } from "../lib/payment-campaign";
+import {
+  isJoinLinkInput,
+  parseJoinPayload,
+} from "../lib/join-link";
+import JoinQrScanner from "./join-qr-scanner";
 import {
   TEAM_JOIN_CHARSET,
   TEAM_JOIN_CODE_LENGTH,
@@ -38,13 +45,6 @@ type Fr = {
   school_logo_url: string | null;
   team_logo_url: string | null;
 };
-
-function toApiJoinSegment(code: string): string {
-  if (isLegacyNumericJoinCode(code)) {
-    return code.replace(/\D/g, "").slice(0, 6);
-  }
-  return normalizeTeamJoinCode(code);
-}
 
 function canLookup(code: string): boolean {
   return isValidTeamJoinCodeFormat(code) || isLegacyNumericJoinCode(code);
@@ -64,57 +64,6 @@ function uniqueLogoUrls(fr: Fr): string[] {
   return out;
 }
 
-function parseJoinDeepLink(url: string | null): {
-  code?: string;
-  slug?: string;
-  preferPayment?: boolean;
-} {
-  if (!url) return {};
-  const u = url.replace(/^heartandhustle:\/\//i, "https://");
-  try {
-    const parsed = new URL(u);
-    const hostPath = `${parsed.hostname}${parsed.pathname}`.replace(
-      /^\/+/,
-      "/"
-    );
-    // heartandhustle://pay-join?code=… or https://…/pay/join/CODE
-    const isPayJoin =
-      parsed.hostname === "pay-join" ||
-      hostPath.startsWith("/pay/join/") ||
-      parsed.pathname.startsWith("/pay/join/");
-    const q = parsed.searchParams.get("code");
-    if (q) {
-      const n = normalizeTeamJoinCode(q);
-      if (isValidTeamJoinCodeFormat(n) || isLegacyNumericJoinCode(q)) {
-        return { code: toApiJoinSegment(q), preferPayment: isPayJoin };
-      }
-    }
-    const parts = parsed.pathname.split("/").filter(Boolean);
-    // Custom scheme: heartandhustle://pay-join/CODE → hostname pay-join
-    if (parsed.hostname === "pay-join" && parts[0]) {
-      const seg = parts[0];
-      if (isValidTeamJoinCodeFormat(seg) || isLegacyNumericJoinCode(seg)) {
-        return { code: toApiJoinSegment(seg), preferPayment: true };
-      }
-    }
-    if (parts[0] === "pay" && parts[1] === "join" && parts[2]) {
-      const seg = parts[2];
-      if (isValidTeamJoinCodeFormat(seg) || isLegacyNumericJoinCode(seg)) {
-        return { code: toApiJoinSegment(seg), preferPayment: true };
-      }
-    }
-    if (parts[0] === "join" && parts[1]) {
-      const seg = parts[1];
-      if (isValidTeamJoinCodeFormat(seg) || isLegacyNumericJoinCode(seg)) {
-        return { code: toApiJoinSegment(seg) };
-      }
-      return { slug: seg };
-    }
-  } catch {
-    /* ignore */
-  }
-  return {};
-}
 
 type Props = {
   initialTab?: "join" | "signin";
@@ -147,6 +96,8 @@ export default function AthleteEntry({
   const [fundraiser, setFundraiser] = useState<Fr | null>(null);
   const [paymentCampaign, setPaymentCampaign] =
     useState<PaymentCampaignLookup | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const signInEmailRef = useRef<TextInput>(null);
   const signInPasswordRef = useRef<TextInput>(null);
   const preferPaymentRef = useRef(preferPayment);
@@ -188,8 +139,12 @@ export default function AthleteEntry({
   }, [initialTab]);
 
   useEffect(() => {
+    void getSessionUser().then((user) => setSignedIn(Boolean(user)));
+  }, []);
+
+  useEffect(() => {
     async function fromUrl(url: string | null) {
-      const { code: c, slug, preferPayment } = parseJoinDeepLink(url);
+      const { code: c, slug, preferPayment } = parseJoinPayload(url);
       if (c) {
         setTab("join");
         setCode(c);
@@ -218,49 +173,79 @@ export default function AthleteEntry({
     return () => sub.remove();
   }, [fetchFundraiser]);
 
-  async function lookup() {
+  async function lookup(raw = code) {
     setError(null);
     setFundraiser(null);
     setPaymentCampaign(null);
-    if (!canLookup(code)) {
+    const parsed = parseJoinPayload(raw);
+    if (parsed.slug) {
+      setLoading(true);
+      try {
+        const fr = await fetchFundraiser(parsed.slug);
+        setFundraiser(fr);
+      } catch (e: unknown) {
+        setError(
+          e instanceof Error
+            ? e.message
+            : "Could not open that join link. Check with your coach or organizer."
+        );
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+    const segment = parsed.code ?? "";
+    if (!canLookup(segment)) {
       setError(
-        `Enter the ${TEAM_JOIN_CODE_LENGTH}-character code from your coach or organizer (letters & numbers).`
+        `Enter the ${TEAM_JOIN_CODE_LENGTH}-character code, paste a join link, or scan the organizer QR code.`
       );
       return;
     }
     setLoading(true);
-    const segment = toApiJoinSegment(code);
-    const preferPayment = preferPaymentRef.current;
+    const preferPayment = parsed.preferPayment === true || preferPaymentRef.current;
     preferPaymentRef.current = false;
+    const lookupErrorMessage = (primary: unknown, secondary: unknown) => {
+      const first = primary instanceof Error ? primary.message : "";
+      const second = secondary instanceof Error ? secondary.message : "";
+      const generic = (msg: string) =>
+        !msg || /^not found\.?$/i.test(msg) || /not found/i.test(msg);
+      if (first && !generic(first)) return first;
+      if (second && !generic(second)) return second;
+      return first || second || "Code not found. Check with your coach or organizer.";
+    };
     try {
       if (preferPayment) {
+        let payErr: unknown;
         try {
           const pay = await lookupPaymentCampaign(segment);
           setPaymentCampaign(pay);
           return;
-        } catch {
-          /* fall through to fundraiser */
+        } catch (e: unknown) {
+          payErr = e;
         }
-        const fr = await fetchFundraiser(segment);
-        setFundraiser(fr);
+        try {
+          const fr = await fetchFundraiser(segment);
+          setFundraiser(fr);
+        } catch (frErr: unknown) {
+          setError(lookupErrorMessage(payErr, frErr));
+        }
         return;
       }
 
+      let frErr: unknown;
       try {
         const fr = await fetchFundraiser(segment);
         setFundraiser(fr);
         return;
-      } catch {
-        /* try payment campaign */
+      } catch (e: unknown) {
+        frErr = e;
       }
-      const pay = await lookupPaymentCampaign(segment);
-      setPaymentCampaign(pay);
-    } catch (e: unknown) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Code not found. Check with your coach or organizer."
-      );
+      try {
+        const pay = await lookupPaymentCampaign(segment);
+        setPaymentCampaign(pay);
+      } catch (payErr: unknown) {
+        setError(lookupErrorMessage(payErr, frErr));
+      }
     } finally {
       setLoading(false);
     }
@@ -375,6 +360,10 @@ export default function AthleteEntry({
     setFundraiser(null);
     setPaymentCampaign(null);
     setError(null);
+    if (isJoinLinkInput(t)) {
+      setCode(t.trim());
+      return;
+    }
     const u = t.toUpperCase().replace(/[^A-Z0-9]/g, "");
     const digitsOnly = u.replace(/\D/g, "");
     if (digitsOnly.length === u.length && u.length <= 6) {
@@ -386,6 +375,14 @@ export default function AthleteEntry({
       if (TEAM_JOIN_CHARSET.includes(c)) out += c;
     }
     setCode(out);
+  }
+
+  function onScanned(payload: string) {
+    setScannerOpen(false);
+    const parsed = parseJoinPayload(payload);
+    if (parsed.code) setCode(parsed.code);
+    else setCode(payload);
+    void lookup(payload);
   }
 
   function clearTeamChoice() {
@@ -411,6 +408,18 @@ export default function AthleteEntry({
         <Image source={APP_LOGO} style={styles.appLogo} resizeMode="contain" />
         <Text style={styles.title}>Heart & Hustle</Text>
         <Text style={styles.sub}>Fundraising & payment campaigns</Text>
+        {signedIn ? (
+          <Pressable
+            style={styles.linkBtn}
+            onPress={() => {
+              void getPostAuthHrefForCurrentUser().then((href) =>
+                router.replace(href)
+              );
+            }}
+          >
+            <Text style={styles.linkBtnText}>Back to my campaigns</Text>
+          </Pressable>
+        ) : null}
 
         <View style={styles.segment}>
           <Pressable
@@ -440,18 +449,21 @@ export default function AthleteEntry({
             {!fundraiser && !paymentCampaign ? (
               <>
                 <Text style={styles.hint}>
-                  Enter the 7-character code from your coach or organizer. We
-                  detect whether it is a fundraising team or a payment campaign,
-                  then you create your account to get your personal link.
+                  Enter the 7-character code, paste a join link, or scan the
+                  organizer QR code. We detect whether it is a fundraiser,
+                  payment campaign, or event.
                 </Text>
-                <Text style={styles.label}>Join Code</Text>
+                <Text style={styles.label}>Join Code or Link</Text>
                 <TextInput
                   value={code}
                   onChangeText={onChangeCode}
-                  autoCapitalize="characters"
+                  autoCapitalize="none"
                   autoCorrect={false}
                   placeholder={Array(TEAM_JOIN_CODE_LENGTH).fill("•").join("")}
-                  style={styles.codeInput}
+                  style={[
+                    styles.codeInput,
+                    isJoinLinkInput(code) ? styles.linkInput : null,
+                  ]}
                 />
                 <Pressable
                   style={styles.btnDark}
@@ -463,6 +475,13 @@ export default function AthleteEntry({
                   ) : (
                     <Text style={styles.btnText}>Continue</Text>
                   )}
+                </Pressable>
+                <Pressable
+                  style={styles.btnOutline}
+                  onPress={() => setScannerOpen(true)}
+                  disabled={loading}
+                >
+                  <Text style={styles.btnOutlineText}>Scan QR code</Text>
                 </Pressable>
                 {error ? <Text style={styles.err}>{error}</Text> : null}
               </>
@@ -484,11 +503,17 @@ export default function AthleteEntry({
                     : `Amount due: $${paymentCampaign.amountDue.toFixed(2)}`}
                 </Text>
                 <Text style={styles.createHint}>
-                  {paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
-                    ? "Create your account to get your free ticket and admit code."
-                    : paymentCampaign.kind === "event"
-                      ? "Create your account, then pay for the ticket. The admit code is issued after payment."
-                      : "Create your account to get your personal pay link and QR."}
+                  {signedIn
+                    ? paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
+                      ? "Join with your current account to get your free ticket and admit code."
+                      : paymentCampaign.kind === "event"
+                        ? "Join with your current account, then pay for the ticket. The admit code is issued after payment."
+                        : "Join with your current account to get your personal pay link and QR."
+                    : paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
+                      ? "Create your account to get your free ticket and admit code."
+                      : paymentCampaign.kind === "event"
+                        ? "Create your account, then pay for the ticket. The admit code is issued after payment."
+                        : "Create your account to get your personal pay link and QR."}
                 </Text>
                 <Pressable
                   style={styles.btnPrimary}
@@ -506,7 +531,9 @@ export default function AthleteEntry({
                     })
                   }
                 >
-                  <Text style={styles.btnText}>Create Account</Text>
+                  <Text style={styles.btnText}>
+                    {signedIn ? "Join campaign" : "Create Account"}
+                  </Text>
                 </Pressable>
                 <Pressable
                   style={styles.linkBtn}
@@ -538,7 +565,9 @@ export default function AthleteEntry({
                   </View>
                 ) : null}
                 <Text style={styles.createHint}>
-                  Create your account to join this fundraiser.
+                  {signedIn
+                    ? "Join this fundraiser with your current account."
+                    : "Create your account to join this fundraiser."}
                 </Text>
                 <Pressable
                   style={styles.btnPrimary}
@@ -553,7 +582,9 @@ export default function AthleteEntry({
                     })
                   }
                 >
-                  <Text style={styles.btnText}>Create Account</Text>
+                  <Text style={styles.btnText}>
+                    {signedIn ? "Join fundraiser" : "Create Account"}
+                  </Text>
                 </Pressable>
                 <Pressable
                   style={styles.linkBtn}
@@ -725,6 +756,11 @@ export default function AthleteEntry({
           </View>
         )}
       </ScrollView>
+      <JoinQrScanner
+        visible={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onScanned={onScanned}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -787,6 +823,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     color: "#1A1A2E",
   },
+  linkInput: {
+    fontSize: 14,
+    fontWeight: "600",
+    letterSpacing: 0,
+  },
   input: {
     borderWidth: 1,
     borderColor: "#cbd5e1",
@@ -811,6 +852,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   btnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  btnOutline: {
+    marginTop: 10,
+    borderWidth: 1.5,
+    borderColor: "#1A1A2E",
+    paddingVertical: 13,
+    borderRadius: 12,
+    alignItems: "center",
+    backgroundColor: "#fff",
+  },
+  btnOutlineText: { color: "#1A1A2E", fontWeight: "700", fontSize: 16 },
   err: { color: "#b91c1c", marginTop: 12, fontSize: 14 },
   forgotWrap: { marginTop: 10, alignSelf: "flex-end" },
   forgotText: {

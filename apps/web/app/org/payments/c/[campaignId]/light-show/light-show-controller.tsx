@@ -414,6 +414,18 @@ export default function LightShowController({
 
   return (
     <div className={compact ? "space-y-4" : "mx-auto max-w-4xl space-y-4 px-4 py-5"}>
+      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-slate-900">
+        <h2 className="font-semibold">Read this to the crowd</h2>
+        <p className="mt-1 text-sm text-slate-700">
+          Before the first flashlight sequence, read this aloud:
+        </p>
+        <p className="mt-2 rounded-xl bg-white px-3 py-3 text-sm font-medium text-slate-900">
+          This event will use flashing phone lights. If you have photosensitive
+          epilepsy or are sensitive to flashing lights, please look away, cover
+          one eye, or leave the room. If you feel unwell, look away and get help.
+        </p>
+      </section>
+
       <section className="rounded-2xl bg-white p-4 text-slate-900">
         <ToggleSwitch
           id={`light-show-enabled-${campaignId}`}

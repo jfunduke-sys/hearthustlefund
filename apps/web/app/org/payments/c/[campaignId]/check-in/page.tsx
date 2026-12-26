@@ -53,15 +53,15 @@ export default async function EventCheckInPage({
   ]);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-slate-950 text-white">
+    <div className="flex min-h-dvh flex-col bg-slate-950 text-white">
       <header className="shrink-0 border-b border-white/10 bg-slate-950">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2">
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-300">
               Door check-in
             </p>
-            <h1 className="text-lg font-bold">{access.campaignTitle}</h1>
-            <p className="text-xs text-slate-400">
+            <h1 className="truncate text-lg font-bold">{access.campaignTitle}</h1>
+            <p className="truncate text-xs text-slate-400">
               {access.programName} · {access.organizationName}
             </p>
           </div>

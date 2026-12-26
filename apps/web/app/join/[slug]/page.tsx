@@ -9,7 +9,7 @@ import type { Fundraiser } from "@heart-and-hustle/shared";
 import { loadActiveFundraiserByJoinSegment } from "@/lib/fundraiser-join-lookup";
 import { ensureFundraiserJoinCode } from "@/lib/join-code";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isSiteIndexable } from "@/lib/site-config";
+import { getSiteUrl, isSiteIndexable } from "@/lib/site-config";
 import { AppStoreLinks } from "@/components/app-store-links";
 
 export async function generateMetadata({
@@ -46,6 +46,8 @@ export default async function JoinTeamLandingPage({
   const admin = createAdminClient();
   const joinCode = await ensureFundraiserJoinCode(admin, fr.id, fr.join_code);
   const fundraiser = { ...fr, join_code: joinCode } as Fundraiser;
+  const joinPageUrl = `${getSiteUrl()}/join/${encodeURIComponent(params.slug)}`;
+  const joinQrSrc = `/api/qr?url=${encodeURIComponent(joinPageUrl)}`;
 
   return (
     <div className="relative min-h-screen overflow-hidden">
@@ -114,8 +116,23 @@ export default async function JoinTeamLandingPage({
             </p>
           </div>
 
+          <div className="mt-6 flex flex-col items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={joinQrSrc}
+              alt="QR code for this fundraiser join page"
+              width={220}
+              height={220}
+              className="rounded-lg border border-slate-200 bg-white"
+            />
+            <p className="text-center text-xs text-slate-600">
+              Scan this QR in the {PLATFORM.shortName} app, or paste the join
+              link, to join this fundraiser.
+            </p>
+          </div>
+
           <div className="mt-6 flex flex-col gap-3">
-            <AppStoreLinks description="Download the app, tap Team code, and enter the code above. Keep fundraising, tickets, events, and payments in one place." />
+            <AppStoreLinks description="Download the app, tap Team code, then enter the code, paste the join link, or scan the QR. Keep fundraising, tickets, events, and payments in one place." />
             <Button
               asChild
               size="lg"

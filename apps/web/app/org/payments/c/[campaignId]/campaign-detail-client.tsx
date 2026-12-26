@@ -500,34 +500,42 @@ export default function CampaignDetailClient({
                   Open
                 </a>
               </div>
-              {campaign.kind === "event" ? (
-                <div className="mt-4 flex flex-wrap items-start gap-4">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/qr?url=${encodeURIComponent(joinUrl(campaign.joinCode))}`}
-                    alt="QR code for the event ticket join link"
-                    width={220}
-                    height={220}
-                    className="rounded-lg border border-slate-200 bg-white"
-                  />
-                  <div className="space-y-2 text-sm text-slate-600">
-                    <p className="font-medium text-hh-dark">
-                      Scan to open the ticket join page
-                    </p>
-                    <p>
-                      Display this QR at the event or on a flyer so guests can
-                      join from their phone.
-                    </p>
-                    <a
-                      href={`/api/qr?url=${encodeURIComponent(joinUrl(campaign.joinCode))}`}
-                      download="event-ticket-join-qr.png"
-                      className="inline-block font-medium text-hh-primary underline-offset-2 hover:underline"
-                    >
-                      Download QR
-                    </a>
-                  </div>
+              <div className="mt-4 flex flex-wrap items-start gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`/api/qr?url=${encodeURIComponent(joinUrl(campaign.joinCode))}`}
+                  alt={
+                    campaign.kind === "event"
+                      ? "QR code for the event ticket join link"
+                      : "QR code for the payment campaign join link"
+                  }
+                  width={220}
+                  height={220}
+                  className="rounded-lg border border-slate-200 bg-white"
+                />
+                <div className="space-y-2 text-sm text-slate-600">
+                  <p className="font-medium text-hh-dark">
+                    {campaign.kind === "event"
+                      ? "Scan to open the ticket join page"
+                      : "Scan to open the payment join page"}
+                  </p>
+                  <p>
+                    Display this QR or share it so participants can join from
+                    the Heart & Hustle app or their phone camera.
+                  </p>
+                  <a
+                    href={`/api/qr?url=${encodeURIComponent(joinUrl(campaign.joinCode))}`}
+                    download={
+                      campaign.kind === "event"
+                        ? "event-ticket-join-qr.png"
+                        : "payment-campaign-join-qr.png"
+                    }
+                    className="inline-block font-medium text-hh-primary underline-offset-2 hover:underline"
+                  >
+                    Download QR
+                  </a>
                 </div>
-              ) : null}
+              </div>
             </div>
           ) : (
             <Button

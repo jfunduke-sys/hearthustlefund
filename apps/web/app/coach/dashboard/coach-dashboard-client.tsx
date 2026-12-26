@@ -198,6 +198,7 @@ export default function CoachDashboardClient({
   const [donorAboutStatus, setDonorAboutStatus] = useState<string | null>(null);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [joinCodeCopied, setJoinCodeCopied] = useState(false);
+  const [joinPageUrl, setJoinPageUrl] = useState("");
   const [accountOpen, setAccountOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -232,6 +233,16 @@ export default function CoachDashboardClient({
       (groupsSetup?.groups?.length ?? 0) > 0;
     setCampaignStructureExpanded(!hasEstablishedGroups);
   }, [fundraiser.id, fundraiser.uses_campaign_groups, groupsSetup?.groups?.length]);
+  useEffect(() => {
+    const code = fundraiser.join_code?.trim() ?? "";
+    if (!code) {
+      setJoinPageUrl("");
+      return;
+    }
+    setJoinPageUrl(
+      `${window.location.origin}/join/${encodeURIComponent(code)}`
+    );
+  }, [fundraiser.join_code]);
   const baseUrl =
     typeof window !== "undefined"
       ? window.location.origin
@@ -983,16 +994,28 @@ More tips will show inside the app once you're in. Thanks!`;
                   not use this code.
                 </p>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="shrink-0 border-white/30 bg-white/95 text-hh-dark hover:bg-white"
-                disabled={!joinCode}
-                onClick={() => void copyJoinCodeOnly()}
-              >
-                {joinCodeCopied ? "Copied!" : "Copy code"}
-              </Button>
+              <div className="flex flex-col items-start gap-3 sm:items-end">
+                {joinPageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={`/api/qr?url=${encodeURIComponent(joinPageUrl)}`}
+                    alt="QR code for the team join page"
+                    width={132}
+                    height={132}
+                    className="rounded-lg border border-white/20 bg-white"
+                  />
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="shrink-0 border-white/30 bg-white/95 text-hh-dark hover:bg-white"
+                  disabled={!joinCode}
+                  onClick={() => void copyJoinCodeOnly()}
+                >
+                  {joinCodeCopied ? "Copied!" : "Copy code"}
+                </Button>
+              </div>
             </div>
           </div>
 

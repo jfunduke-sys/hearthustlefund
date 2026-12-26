@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -21,6 +21,13 @@ import {
 import { getApiBase, supabase } from "../lib/supabase";
 import { getPostAuthHrefForCurrentUser } from "../lib/post-auth-route";
 import { maybeOfferBiometricUnlock } from "../lib/biometric-unlock";
+import { getSessionUser } from "../lib/auth-user";
+import { joinFundraiserAuthenticated } from "../lib/fundraiser-join";
+import {
+  fetchAthleteViaWebApi,
+  fetchLatestAthleteForUser,
+} from "../lib/athlete-profile";
+import { fetchPaymentMemberships } from "../lib/payment-campaign";
 
 function first(v: string | string[] | undefined) {
   if (Array.isArray(v)) return v[0];
@@ -46,6 +53,7 @@ export default function SetupScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [alreadySignedIn, setAlreadySignedIn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,27 +61,81 @@ export default function SetupScreen() {
   const jerseyRef = useRef<TextInput>(null);
   const emailRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    void (async () => {
+      const user = await getSessionUser();
+      setAlreadySignedIn(Boolean(user));
+      if (!user) return;
+      const { athlete } = await fetchLatestAthleteForUser(user.id);
+      if (typeof athlete?.full_name === "string" && athlete.full_name.trim()) {
+        setFullName(athlete.full_name.trim());
+        return;
+      }
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess.session?.access_token;
+      if (!token) return;
+      const api = await fetchAthleteViaWebApi(token);
+      if (typeof api.athlete?.full_name === "string" && api.athlete.full_name.trim()) {
+        setFullName(api.athlete.full_name.trim());
+        return;
+      }
+      try {
+        const memberships = await fetchPaymentMemberships(token);
+        const name = memberships[0]?.fullName?.trim();
+        if (name) setFullName(name);
+      } catch {
+        /* name can be typed */
+      }
+    })();
+  }, []);
+
   async function onSubmit() {
     setError(null);
     if (!fundraiserId || !teamName) {
       setError("Missing fundraiser. Go back and join again.");
       return;
     }
-    if (!fullName.trim() || !email.trim()) {
-      setError("Please enter your full name and email.");
+    if (!fullName.trim()) {
+      setError("Please enter your full name.");
       return;
     }
-    if (password.length < 8) {
-      setError(NEW_PASSWORD_REQUIREMENT_COPY);
-      return;
-    }
-    if (!ageConfirmed) {
-      setError(PARTICIPANT_AGE_ATTESTATION_REQUIRED_ERROR);
-      return;
+    if (!alreadySignedIn) {
+      if (!email.trim()) {
+        setError("Please enter your full name and email.");
+        return;
+      }
+      if (password.length < 8) {
+        setError(NEW_PASSWORD_REQUIREMENT_COPY);
+        return;
+      }
+      if (!ageConfirmed) {
+        setError(PARTICIPANT_AGE_ATTESTATION_REQUIRED_ERROR);
+        return;
+      }
     }
     Keyboard.dismiss();
     setLoading(true);
     try {
+      if (alreadySignedIn) {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session?.access_token) {
+          throw new Error("Session expired. Sign in again, then join.");
+        }
+        await joinFundraiserAuthenticated({
+          accessToken: session.access_token,
+          fundraiserId,
+          fullName: fullName.trim(),
+          teamName,
+          jerseyNumber: jersey.trim() || null,
+        });
+        await maybeOfferBiometricUnlock();
+        router.replace(await getPostAuthHrefForCurrentUser());
+        return;
+      }
+
       const base = getApiBase();
       const loginEmail = email.trim().toLowerCase();
 
@@ -192,64 +254,76 @@ export default function SetupScreen() {
           textContentType="none"
           returnKeyType="next"
           blurOnSubmit={false}
-          onSubmitEditing={() => emailRef.current?.focus()}
+          onSubmitEditing={() =>
+            alreadySignedIn ? void onSubmit() : emailRef.current?.focus()
+          }
         />
-        <Text style={styles.label}>Email (account)</Text>
-        <TextInput
-          ref={emailRef}
-          style={styles.input}
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          keyboardType="email-address"
-          autoComplete="email"
-          textContentType="emailAddress"
-          returnKeyType="next"
-          blurOnSubmit={false}
-          onSubmitEditing={() => passwordRef.current?.focus()}
-        />
-        <Text style={styles.label}>Password</Text>
-        <Text style={styles.fieldHint}>{NEW_PASSWORD_REQUIREMENT_COPY}</Text>
-        <TextInput
-          ref={passwordRef}
-          style={styles.input}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete="new-password"
-          textContentType="newPassword"
-          returnKeyType="done"
-          blurOnSubmit={false}
-          onSubmitEditing={() => void onSubmit()}
-        />
-
-        <Text style={[styles.fieldHint, styles.afterPasswordHint]}>
-          After you&apos;re in, optional fundraiser reminder texts are under
-          Dashboard → Your Contact Info (separate from creating your account).
-        </Text>
-
-        <Pressable
-          style={styles.ageCheckRow}
-          onPress={() => setAgeConfirmed((v) => !v)}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: ageConfirmed }}
-        >
-          <View
-            style={[styles.ageCheckBox, ageConfirmed && styles.ageCheckBoxOn]}
-          >
-            {ageConfirmed ? <Text style={styles.ageCheckMark}>✓</Text> : null}
-          </View>
-          <Text style={styles.ageCheckLabel}>
-            {PARTICIPANT_AGE_ATTESTATION_CHECKBOX_COPY}
+        {alreadySignedIn ? (
+          <Text style={styles.fieldHint}>
+            You are signed in — we will add this fundraiser to your account.
           </Text>
-        </Pressable>
+        ) : (
+          <>
+            <Text style={styles.label}>Email (account)</Text>
+            <TextInput
+              ref={emailRef}
+              style={styles.input}
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              autoComplete="email"
+              textContentType="emailAddress"
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => passwordRef.current?.focus()}
+            />
+            <Text style={styles.label}>Password</Text>
+            <Text style={styles.fieldHint}>{NEW_PASSWORD_REQUIREMENT_COPY}</Text>
+            <TextInput
+              ref={passwordRef}
+              style={styles.input}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              returnKeyType="done"
+              blurOnSubmit={false}
+              onSubmitEditing={() => void onSubmit()}
+            />
+
+            <Text style={[styles.fieldHint, styles.afterPasswordHint]}>
+              After you&apos;re in, optional fundraiser reminder texts are under
+              Dashboard → Your Contact Info (separate from creating your account).
+            </Text>
+
+            <Pressable
+              style={styles.ageCheckRow}
+              onPress={() => setAgeConfirmed((v) => !v)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: ageConfirmed }}
+            >
+              <View
+                style={[styles.ageCheckBox, ageConfirmed && styles.ageCheckBoxOn]}
+              >
+                {ageConfirmed ? <Text style={styles.ageCheckMark}>✓</Text> : null}
+              </View>
+              <Text style={styles.ageCheckLabel}>
+                {PARTICIPANT_AGE_ATTESTATION_CHECKBOX_COPY}
+              </Text>
+            </Pressable>
+          </>
+        )}
 
         {error ? <Text style={styles.err}>{error}</Text> : null}
         <Pressable style={styles.btn} onPress={() => void onSubmit()} disabled={loading}>
           {loading ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.btnText}>Create account & join</Text>
+            <Text style={styles.btnText}>
+              {alreadySignedIn ? "Join fundraiser" : "Create account & join"}
+            </Text>
           )}
         </Pressable>
       </ScrollView>

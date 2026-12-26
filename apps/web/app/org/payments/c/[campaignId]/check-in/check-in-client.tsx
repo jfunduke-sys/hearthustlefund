@@ -109,14 +109,20 @@ export default function EventCheckInClient({
   const [recent, setRecent] = useState<RecentScan[]>(initialRecent);
   const [busy, setBusy] = useState(false);
 
+  const canAutoFocusScanner = useCallback(() => {
+    if (typeof window === "undefined") return false;
+    return window.matchMedia("(pointer: fine)").matches;
+  }, []);
+
   const focusScanner = useCallback(() => {
     if (cameraOnRef.current) return;
+    if (!canAutoFocusScanner()) return;
     const el = inputRef.current;
     if (!el) return;
     const activeId = document.activeElement?.id;
     if (activeId === "station-label" || activeId === "guest-lookup") return;
     el.focus();
-  }, []);
+  }, [canAutoFocusScanner]);
 
   useEffect(() => {
     cameraOnRef.current = cameraOn;
@@ -254,7 +260,10 @@ export default function EventCheckInClient({
       const video = videoRef.current;
       if (!video) return;
       video.srcObject = stream;
+      video.setAttribute("playsinline", "true");
+      video.setAttribute("webkit-playsinline", "true");
       await video.play();
+      inputRef.current?.blur();
       setCameraOn(true);
 
       const canvas = canvasRef.current;
@@ -341,10 +350,10 @@ export default function EventCheckInClient({
         : "bg-red-600";
 
   return (
-    <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-2 overflow-hidden px-3 py-2">
-      <div className="grid min-h-0 flex-1 gap-2 landscape:grid-cols-2">
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-3 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="grid gap-3 landscape:grid-cols-2 md:grid-cols-2 md:items-stretch">
         <section
-          className={`flex min-h-[8.5rem] flex-col items-center justify-center rounded-2xl px-4 py-4 text-center shadow-lg transition-colors landscape:min-h-0 ${bannerClass}`}
+          className={`flex min-h-[7.5rem] flex-col items-center justify-center rounded-2xl px-4 py-4 text-center shadow-lg transition-colors md:min-h-[18rem] ${bannerClass}`}
           aria-live="assertive"
         >
           {outcome ? (
@@ -377,7 +386,7 @@ export default function EventCheckInClient({
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200">
                 Ready
               </p>
-              <p className="mt-1 text-4xl font-black tracking-tight">Scan ticket</p>
+              <p className="mt-1 text-3xl font-black tracking-tight sm:text-4xl">Scan ticket</p>
               <p className="mt-2 text-sm text-slate-300">
                 Use the camera, a plug-in barcode scanner, or type the admit code.
               </p>
@@ -385,19 +394,24 @@ export default function EventCheckInClient({
           )}
         </section>
 
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl bg-white p-3 text-slate-900">
-          <div className="flex flex-wrap items-center gap-2">
+        <section className="flex flex-col rounded-2xl bg-white p-3 text-slate-900">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             {cameraOn ? (
-              <Button type="button" variant="secondary" onClick={stopCamera}>
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full sm:w-auto"
+                onClick={stopCamera}
+              >
                 Stop camera
               </Button>
             ) : (
               <Button
                 type="button"
-                variant="secondary"
+                className="w-full bg-hh-primary text-white sm:w-auto"
                 onClick={() => void startCamera()}
               >
-                Scan with camera
+                Use camera
               </Button>
             )}
             {busy ? (
@@ -412,15 +426,16 @@ export default function EventCheckInClient({
             <p className="mt-2 text-sm text-amber-800">{cameraErr}</p>
           ) : null}
           <div
-            className={`mt-2 min-h-[10rem] flex-1 overflow-hidden rounded-xl bg-black ${
+            className={`relative mt-2 aspect-[3/4] max-h-[38dvh] w-full overflow-hidden rounded-xl bg-black sm:aspect-video sm:max-h-none md:aspect-auto md:min-h-[16rem] md:flex-1 ${
               cameraOn ? "" : "flex items-center justify-center"
             }`}
           >
             <video
               ref={videoRef}
-              className={`h-full w-full object-contain ${cameraOn ? "" : "hidden"}`}
+              className={`absolute inset-0 h-full w-full object-cover ${cameraOn ? "" : "hidden"}`}
               playsInline
               muted
+              autoPlay
             />
             {!cameraOn ? (
               <p className="px-4 text-center text-sm text-slate-300">
@@ -447,7 +462,7 @@ export default function EventCheckInClient({
         </div>
       </div>
 
-      <section className="shrink-0 rounded-2xl bg-white p-3 text-slate-900">
+      <section className="rounded-2xl bg-white p-3 text-slate-900">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="station-label">Entrance / scanner name</Label>
@@ -482,11 +497,11 @@ export default function EventCheckInClient({
                     enqueueScan(typed);
                   }
                 }}
-                placeholder="Waiting for scanner…"
+                placeholder="Tap to type or use a scanner"
               />
               <Button
                 type="button"
-                className="bg-hh-primary text-white"
+                className="shrink-0 whitespace-nowrap bg-hh-primary text-white"
                 disabled={!typed.trim()}
                 onClick={() => enqueueScan(typed)}
               >
@@ -496,77 +511,82 @@ export default function EventCheckInClient({
           </div>
         </div>
         {scanErr ? <p className="mt-2 text-sm text-red-600">{scanErr}</p> : null}
-        <div className="mt-3">
-          <Label htmlFor="guest-lookup">Find guest by name or email</Label>
-          <div className="mt-1 flex gap-2">
-            <Input
-              id="guest-lookup"
-              value={lookup}
-              onChange={(e) => setLookup(e.target.value)}
-              placeholder="Guest name or email"
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={lookup.trim().length < 2}
-              onClick={() => {
-                void fetch(
-                  `/api/org/event-check-in?campaignId=${encodeURIComponent(campaignId)}&q=${encodeURIComponent(lookup.trim())}`
-                )
-                  .then(async (res) => {
-                    const data = (await res.json().catch(() => ({}))) as {
-                      matches?: LookupMatch[];
-                      error?: string;
-                    };
-                    if (!res.ok) {
-                      setScanErr(data.error || "Could not search guests.");
-                      return;
-                    }
-                    setMatches(data.matches ?? []);
-                    if (!(data.matches ?? []).length) {
-                      setScanErr("No matching tickets on this event.");
-                    } else {
-                      setScanErr(null);
-                    }
-                  })
-                  .catch(() => setScanErr("Network problem. Try the search again."));
-              }}
-            >
-              Search
-            </Button>
-          </div>
-          {matches.length ? (
-            <ul className="mt-2 divide-y rounded-lg border">
-              {matches.map((row) => (
-                <li
-                  key={row.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
-                >
-                  <span>
-                    <span className="font-medium">{row.holderName}</span>
-                    {row.email ? (
-                      <span className="ml-2 text-xs text-slate-500">{row.email}</span>
-                    ) : null}
-                    <span className="ml-2 font-mono text-xs text-slate-500">
-                      {formatAdmitCodeDisplay(row.admitCode)}
-                    </span>
-                  </span>
-                  <Button
-                    type="button"
-                    className="bg-hh-primary text-white"
-                    disabled={row.status === "checked_in"}
-                    onClick={() => enqueueScan(row.admitCode)}
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-semibold">
+            Find guest by name or email
+          </summary>
+          <div className="mt-2">
+            <Label htmlFor="guest-lookup">Guest name or email</Label>
+            <div className="mt-1 flex gap-2">
+              <Input
+                id="guest-lookup"
+                value={lookup}
+                onChange={(e) => setLookup(e.target.value)}
+                placeholder="Guest name or email"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={lookup.trim().length < 2}
+                onClick={() => {
+                  void fetch(
+                    `/api/org/event-check-in?campaignId=${encodeURIComponent(campaignId)}&q=${encodeURIComponent(lookup.trim())}`
+                  )
+                    .then(async (res) => {
+                      const data = (await res.json().catch(() => ({}))) as {
+                        matches?: LookupMatch[];
+                        error?: string;
+                      };
+                      if (!res.ok) {
+                        setScanErr(data.error || "Could not search guests.");
+                        return;
+                      }
+                      setMatches(data.matches ?? []);
+                      if (!(data.matches ?? []).length) {
+                        setScanErr("No matching tickets on this event.");
+                      } else {
+                        setScanErr(null);
+                      }
+                    })
+                    .catch(() => setScanErr("Network problem. Try the search again."));
+                }}
+              >
+                Search
+              </Button>
+            </div>
+            {matches.length ? (
+              <ul className="mt-2 divide-y rounded-lg border">
+                {matches.map((row) => (
+                  <li
+                    key={row.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
                   >
-                    {row.status === "checked_in" ? "Already in" : "Check in"}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+                    <span>
+                      <span className="font-medium">{row.holderName}</span>
+                      {row.email ? (
+                        <span className="ml-2 text-xs text-slate-500">{row.email}</span>
+                      ) : null}
+                      <span className="ml-2 font-mono text-xs text-slate-500">
+                        {formatAdmitCodeDisplay(row.admitCode)}
+                      </span>
+                    </span>
+                    <Button
+                      type="button"
+                      className="bg-hh-primary text-white"
+                      disabled={row.status === "checked_in"}
+                      onClick={() => enqueueScan(row.admitCode)}
+                    >
+                      {row.status === "checked_in" ? "Already in" : "Check in"}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        </details>
       </section>
 
-      <details className="shrink-0 rounded-2xl bg-white p-3 text-slate-900">
+      <details className="rounded-2xl bg-white p-3 text-slate-900">
         <summary className="cursor-pointer font-semibold">
           Recent scans ({recent.length})
         </summary>

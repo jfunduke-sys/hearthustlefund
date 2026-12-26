@@ -16,7 +16,9 @@ import {
 } from "@/lib/light-show";
 
 export default function ShowPlayer({ code }: { code: string }) {
-  const [phase, setPhase] = useState<"notice" | "live" | "stopped">("notice");
+  const [phase, setPhase] = useState<"notice" | "live" | "stopped" | "declined">(
+    "notice"
+  );
   const [err, setErr] = useState<string | null>(null);
   const [title, setTitle] = useState("Light show");
   const [waiting, setWaiting] = useState(true);
@@ -251,25 +253,57 @@ export default function ShowPlayer({ code }: { code: string }) {
           <h1 className="text-2xl font-extrabold text-hh-dark">{title}</h1>
           <p className="text-sm text-slate-700">
             This show flashes the phone flashlight. If you have photosensitive
-            epilepsy or are sensitive to flashing lights, do not join.
+            epilepsy, seizures, or are sensitive to flashing lights, do not join.
           </p>
           <p className="text-sm text-slate-600">
             Join once and keep this page open. Every flashlight sequence for this
             event runs on this same link. Hold up your phone when the announcer
             asks.
           </p>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-left text-[11px] leading-4 text-slate-600">
+            <p className="font-semibold text-slate-800">Flashing lights agreement</p>
+            <p className="mt-1">
+              By tapping I Agree - Join Show, you confirm that you have read this
+              warning. This show uses flashing phone lights. Flashing lights can
+              trigger seizures or other harm in people with photosensitive
+              epilepsy or light sensitivity. If you have seizures, epilepsy, or
+              sensitivity to flashing lights, do not join. You join at your own
+              risk. Heart & Hustle, the event organizer, and the school or
+              organization are not responsible for any injury, seizure, or other
+              harm caused by the flashing lights. If you do not agree, do not
+              join.
+            </p>
+          </div>
           {phase === "stopped" ? (
             <p className="text-sm font-semibold text-slate-800">
               Flashlight is off. You can join again if the show is still open.
             </p>
           ) : null}
-          <button
-            type="button"
-            className="w-full rounded-md bg-hh-primary px-4 py-3 text-sm font-semibold text-white"
-            onClick={() => void join()}
-          >
-            Join Flashlight Show
-          </button>
+          {phase === "declined" ? (
+            <p className="text-sm font-semibold text-slate-800">
+              You did not join the flashlight show.
+            </p>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="w-full rounded-md bg-hh-primary px-4 py-3 text-sm font-semibold text-white"
+                onClick={() => void join()}
+              >
+                I Agree - Join Show
+              </button>
+              <button
+                type="button"
+                className="w-full text-center text-xs font-medium text-red-600 underline"
+                onClick={() => {
+                  setErr(null);
+                  setPhase("declined");
+                }}
+              >
+                Don&apos;t Agree - Don&apos;t Join
+              </button>
+            </>
+          )}
           <p className="text-xs text-slate-500">
             Your browser will ask for permission to use the camera. Heart &
             Hustle only uses this to turn the flashlight on and off. No photos or

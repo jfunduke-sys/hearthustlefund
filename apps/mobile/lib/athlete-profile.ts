@@ -105,6 +105,7 @@ export async function saveSmsPhoneViaWebApi(
       ok?: boolean;
       phone?: string;
       error?: string;
+      optedOut?: boolean;
     };
     if (!res.ok || !json.ok) {
       return { ok: false, error: json.error ?? `Request failed (${res.status})` };
