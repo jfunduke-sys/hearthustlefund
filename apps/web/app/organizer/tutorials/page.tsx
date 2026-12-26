@@ -106,7 +106,17 @@ export default async function OrganizerTutorialsPage() {
                 with a status badge.
               </li>
               <li>
+                If a closed campaign, event, or fundraiser still has money
+                waiting, the dashboard shows a Payout needed banner. Open that
+                item and choose Get Payout.
+              </li>
+              <li>
                 Click a name to open that campaign or event management page.
+              </li>
+              <li>
+                Closed and paid-out items leave the dashboard. Find them later
+                in Account under Past Payment Campaigns, Past Events, or Past
+                Fundraisers.
               </li>
               <li>
                 To start something new, use Create New Payment Campaign, Create
@@ -148,6 +158,9 @@ export default async function OrganizerTutorialsPage() {
                 Copy the Participant Join Link or Join Code and share it with
                 families. Each person gets a personal pay link for the preset
                 amount.
+              </li>
+              <li>
+                Optional: upload a Campaign Logo. PNG, JPG, or WebP up to 25 MB.
               </li>
               <li>
                 Watch who has paid on the campaign page. Download CSV if you
@@ -211,6 +224,10 @@ export default async function OrganizerTutorialsPage() {
                 name, and co-organizer emails for door staff.
               </li>
               <li>Click Create Event.</li>
+              <li>
+                Optional: upload an Event Logo. PNG, JPG, or WebP up to 25 MB.
+                AI-created event images are accepted.
+              </li>
               <li>
                 Share the Ticket Join Link or QR code. Ticket sales start when
                 you share the code. There is no separate sales start or end
@@ -326,8 +343,9 @@ export default async function OrganizerTutorialsPage() {
                 show!”
               </li>
               <li>
-                Open light show controls. Choose Hold On, Slow Blink, Medium
-                Blink, Quick Blink, Beat Flash, Heartbeat, or Blackout / Stop.
+                Open light show controls. Use Copy QR Code if you want to copy
+                the light show QR. Choose Hold On, Slow Blink, Medium Blink,
+                Quick Blink, Beat Flash, Heartbeat, or Blackout / Stop.
               </li>
               <li>
                 One Start / Stop button runs the show. Use it again to stop.
@@ -389,9 +407,14 @@ export default async function OrganizerTutorialsPage() {
               </li>
               <li>
                 If a fundraiser has ended and still has money waiting, it stays
-                on the dashboard with Payout needed. After it is closed and
-                paid out, it moves to Account → Past Fundraisers. Search that
-                list by name, team/club, or date. It only has a CSV download.
+                on the dashboard with Payout needed. Open the fundraiser
+                dashboard and choose Get Payout. If you want bank transfer,
+                click Set up Stripe and finish the Stripe bank setup.
+              </li>
+              <li>
+                After it is closed and paid out, it moves to Account → Past
+                Fundraisers. Search that list by name, team/club, or date. It
+                only has a CSV download.
               </li>
             </ol>
           </section>
@@ -400,26 +423,40 @@ export default async function OrganizerTutorialsPage() {
             <h2 className="text-lg font-semibold text-hh-dark">Payouts</h2>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
               <li>
-                Open Account, then Payouts. Set up bank transfer once if you
-                want electronic payouts. Check payouts work without Stripe
-                setup.
-              </li>
-              <li>
-                Closed campaigns and events that still have money are marked
-                Payout needed on the Organizer Dashboard.
+                Closed campaigns, events, and fundraisers that still have money
+                are marked Payout needed on the Organizer Dashboard.
               </li>
               <li>
                 Open the payment campaign or event that has a current net
-                balance.
+                balance. You can also start from the Payout needed banner.
               </li>
-              <li>Click Get Payout and choose Check or Bank Transfer.</li>
+              <li>Click Get Payout.</li>
+              <li>
+                Choose Request check if you want a mailed check. Check payouts
+                work without Stripe setup.
+              </li>
+              <li>
+                For bank transfer, click Set up Stripe if bank transfer is not
+                ready yet. Stripe opens so you can connect the organization
+                bank account. Finish that setup, then return to Heart &amp;
+                Hustle.
+              </li>
+              <li>
+                After Stripe setup is complete, click Get Payout again and
+                choose Send to bank.
+              </li>
+              <li>
+                You can also start bank setup from Account → Payouts with Set
+                up bank transfer.
+              </li>
               <li>
                 Each campaign or event pays out its own current net only. It
                 does not take money from other campaigns, and it does not pay
                 out fundraising.
               </li>
               <li>
-                Fundraiser payouts stay on the fundraiser dashboard.
+                Fundraiser payouts stay on the fundraiser dashboard. Use Get
+                Payout there, and Set up Stripe if you want bank transfer.
               </li>
             </ol>
           </section>

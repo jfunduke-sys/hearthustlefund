@@ -81,6 +81,8 @@ export default function OrgPayoutsClient({
             </li>
             <li>
               Choose Check, or Bank Transfer if Stripe bank setup is complete.
+              If bank transfer is not ready, click Set up Stripe and finish
+              connecting the bank account.
             </li>
             <li>
               Each campaign or event pays out its own current net only. It does
