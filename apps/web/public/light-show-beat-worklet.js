@@ -17,10 +17,15 @@ class LightShowBeatProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs) {
-    const input = inputs[0] && inputs[0][0];
-    if (!input) return true;
-    for (let i = 0; i < input.length; i++) {
-      this.buffer[this.filled] = input[i];
+    const channels = inputs[0];
+    const left = channels && channels[0];
+    if (!left) return true;
+    const right = channels.length > 1 ? channels[1] : null;
+    for (let i = 0; i < left.length; i++) {
+      const sample = right
+        ? ((left[i] || 0) + (right[i] || 0)) * 0.5
+        : left[i] || 0;
+      this.buffer[this.filled] = sample;
       this.filled += 1;
       if (this.filled >= this.fftSize) {
         this.analyze();

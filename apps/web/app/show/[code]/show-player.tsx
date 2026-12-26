@@ -5,31 +5,15 @@ import { createClient } from "@/lib/supabase/client";
 import {
   FLASH_MAX_PER_WINDOW,
   FLASH_WINDOW_MS,
-  LIVE_HIT_STALE_MS,
   TORCH_MIN_PULSE_MS,
   flashlightShouldBeOn,
   lightShowChannel,
+  liveHitShouldFlash,
   normalizeLightShowPreset,
   parseLightShowHit,
+  syncLightShowClockOffset,
   type LightShowState,
 } from "@/lib/light-show";
-
-async function syncClockOffset(): Promise<number> {
-  let bestRtt = Number.POSITIVE_INFINITY;
-  let offset = 0;
-  for (let i = 0; i < 6; i++) {
-    const t0 = Date.now();
-    const res = await fetch("/api/time", { cache: "no-store" });
-    const data = (await res.json()) as { serverMs?: number };
-    const t1 = Date.now();
-    const rtt = t1 - t0;
-    if (typeof data.serverMs === "number" && rtt < bestRtt) {
-      bestRtt = rtt;
-      offset = data.serverMs - (t0 + rtt / 2);
-    }
-  }
-  return offset;
-}
 
 export default function ShowPlayer({ code }: { code: string }) {
   const [phase, setPhase] = useState<"notice" | "live" | "stopped">("notice");
@@ -140,7 +124,7 @@ export default function ShowPlayer({ code }: { code: string }) {
       if (!res.ok) throw new Error(data.error || "Could not join the show.");
       stateRef.current = data;
       setTitle(data.title);
-      offsetRef.current = await syncClockOffset();
+      offsetRef.current = await syncLightShowClockOffset();
 
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "environment" },
@@ -193,7 +177,7 @@ export default function ShowPlayer({ code }: { code: string }) {
         if (state.status !== "running") return;
         if (hit.seq && hit.seq <= lastHitSeqRef.current) return;
         const now = Date.now() + offsetRef.current;
-        if (now - hit.playAtServerMs > LIVE_HIT_STALE_MS) return;
+        if (!liveHitShouldFlash(now, hit.playAtServerMs)) return;
         lastHitSeqRef.current = hit.seq;
         const start = now >= hit.playAtServerMs ? now : hit.playAtServerMs;
         hitQueueRef.current = [
@@ -228,7 +212,7 @@ export default function ShowPlayer({ code }: { code: string }) {
     }, 4000);
 
     const resync = () => {
-      void syncClockOffset().then((offset) => {
+      void syncLightShowClockOffset().then((offset) => {
         offsetRef.current = offset;
       });
       void navigator.wakeLock

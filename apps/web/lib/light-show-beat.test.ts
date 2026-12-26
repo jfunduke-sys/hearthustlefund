@@ -50,6 +50,14 @@ describe("tempo prior", () => {
     assert.ok(Math.abs((tempo?.bpm ?? 0) - 120) < 3);
   });
 
+  it("can lock from about two seconds of beats", () => {
+    const hopMs = 12;
+    const odf = pulseOdf(120, hopMs, 2.2);
+    const tempo = estimateTempoFromOdf(odf, hopMs);
+    assert.ok(tempo);
+    assert.ok(Math.abs((tempo?.bpm ?? 0) - 120) < 4);
+  });
+
   it("estimates beat phase from the onset train", () => {
     const hopMs = 12;
     const phaseHops = 7;
@@ -81,6 +89,7 @@ describe("live beat tracker", () => {
       const onBeat = phase < hopMs || period - phase < hopMs;
       const emitted = tracker.pushHop(now, {
         flux: onBeat ? 1 : 0.03,
+        bassFlux: onBeat ? 0.8 : 0.01,
         rms: 0.08,
       });
       for (const hit of emitted) hits.push({ at: now, playAt: hit.playAtServerMs });
@@ -106,7 +115,11 @@ describe("live beat tracker", () => {
     });
     for (let now = 0; now <= 5000; now += hopMs) {
       const onBeat = now % 500 < hopMs;
-      tracker.pushHop(now, { flux: onBeat ? 1 : 0.03, rms: 0.08 });
+      tracker.pushHop(now, {
+        flux: onBeat ? 1 : 0.03,
+        bassFlux: onBeat ? 0.8 : 0.01,
+        rms: 0.08,
+      });
     }
     const silentHits: number[] = [];
     for (let now = 5012; now <= 7500; now += hopMs) {
@@ -116,5 +129,34 @@ describe("live beat tracker", () => {
     }
     const lateSilent = silentHits.filter((playAt) => playAt > 6200);
     assert.equal(lateSilent.length, 0);
+  });
+
+  it("pauses predicted flashes when drums drop out but the song stays loud", () => {
+    const hopMs = 12;
+    const tracker = createLiveBeatTracker({
+      source: "computer",
+      hopMs,
+      clockOffsetMs: () => 0,
+      detectLatencyMs: 0,
+    });
+    for (let now = 0; now <= 5000; now += hopMs) {
+      const onBeat = now % 500 < hopMs;
+      tracker.pushHop(now, {
+        flux: onBeat ? 1 : 0.03,
+        bassFlux: onBeat ? 0.8 : 0.01,
+        rms: 0.08,
+      });
+    }
+    assert.ok(tracker.lockedBpm() > 110 && tracker.lockedBpm() < 130);
+    const dropoutHits: number[] = [];
+    for (let now = 5012; now <= 8000; now += hopMs) {
+      dropoutHits.push(
+        ...tracker
+          .pushHop(now, { flux: 0.02, bassFlux: 0.005, rms: 0.08 })
+          .map((hit) => hit.playAtServerMs)
+      );
+    }
+    const lateDropout = dropoutHits.filter((playAt) => playAt > 5900);
+    assert.equal(lateDropout.length, 0);
   });
 });

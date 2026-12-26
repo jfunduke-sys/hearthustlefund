@@ -10,8 +10,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+import { createClient } from "@/lib/supabase/client";
 import {
   LIGHT_SHOW_PRESETS,
+  lightShowChannel,
+  parseLightShowHit,
+  syncLightShowClockOffset,
   type LightShowPreset,
   type LightShowState,
 } from "@/lib/light-show";
@@ -22,15 +26,6 @@ import {
   startOrganizerBeatListen,
   type BeatAudioSource,
 } from "@/lib/light-show-beat";
-
-async function readClockOffset(): Promise<number> {
-  const t0 = Date.now();
-  const res = await fetch("/api/time", { cache: "no-store" });
-  const data = (await res.json()) as { serverMs?: number };
-  const t1 = Date.now();
-  if (typeof data.serverMs !== "number") return 0;
-  return data.serverMs - (t0 + (t1 - t0) / 2);
-}
 
 function beatAudioSourceKey(campaignId: string): string {
   return `hh-light-show-beat-source:${campaignId}`;
@@ -82,14 +77,12 @@ export default function LightShowController({
   const micBlockedRef = useRef(false);
   const beatAudioSourceRef = useRef<BeatAudioSource>("microphone");
   const runningBeatRef = useRef(false);
-  const hitInFlightRef = useRef(false);
   const lastHeartbeatAtRef = useRef(0);
-  const pendingHitRef = useRef<{
-    seq: number;
-    playAtServerMs: number;
-    pulseMs: number;
-    strength: number;
-  } | null>(null);
+  const stateRef = useRef<LightShowState | null>(null);
+  const hitChannelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(
+    null
+  );
+  const hitChannelReadyRef = useRef(false);
 
   const load = useCallback(async () => {
     const res = await fetch(
@@ -100,6 +93,7 @@ export default function LightShowController({
       error?: string;
     };
     if (!res.ok) throw new Error(data.error || "Could not load the light show.");
+    stateRef.current = data;
     setState(data);
     setPreset((current) => (listeningRef.current ? current : data.presetType));
     runningBeatRef.current =
@@ -122,7 +116,18 @@ export default function LightShowController({
     const poll = window.setInterval(() => {
       void load().catch(() => undefined);
     }, 2000);
-    return () => window.clearInterval(poll);
+    const supabase = createClient();
+    const channel = supabase.channel(lightShowChannel(campaignId));
+    hitChannelRef.current = channel;
+    channel.subscribe((status) => {
+      hitChannelReadyRef.current = status === "SUBSCRIBED";
+    });
+    return () => {
+      window.clearInterval(poll);
+      hitChannelReadyRef.current = false;
+      hitChannelRef.current = null;
+      void supabase.removeChannel(channel);
+    };
   }, [campaignId, load]);
 
   const send = useCallback(
@@ -146,6 +151,7 @@ export default function LightShowController({
         };
         if (!res.ok) {
           if (data.campaignId) {
+            stateRef.current = data;
             setState(data);
             setPreset(data.presetType);
             runningBeatRef.current =
@@ -153,6 +159,7 @@ export default function LightShowController({
           }
           throw new Error(data.error || "Could not update the show.");
         }
+        stateRef.current = data;
         setState(data);
         if (!quiet) setPreset(data.presetType);
         runningBeatRef.current =
@@ -169,40 +176,38 @@ export default function LightShowController({
   );
 
   const sendHit = useCallback(
-    async (hit: {
+    (hit: {
       seq: number;
       playAtServerMs: number;
       pulseMs: number;
       strength: number;
     }) => {
-      if (!runningBeatRef.current) return;
-      if (hitInFlightRef.current) {
-        pendingHitRef.current = hit;
-        return;
-      }
-      hitInFlightRef.current = true;
-      try {
-        const res = await fetch("/api/org/light-show/hit", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            campaignId,
-            deviceId: deviceIdRef.current,
-            ...hit,
-          }),
+      const current = stateRef.current;
+      const ownsBeat =
+        listeningRef.current &&
+        runningBeatRef.current &&
+        current?.beatListenerActive === true &&
+        current.beatListenerDeviceId === deviceIdRef.current;
+      const channel = hitChannelRef.current;
+      if (!ownsBeat || !channel || !hitChannelReadyRef.current) return;
+      const payload = parseLightShowHit({
+        campaignId,
+        epoch: current.epoch,
+        seq: hit.seq,
+        playAtServerMs: hit.playAtServerMs,
+        pulseMs: hit.pulseMs,
+        strength: hit.strength,
+      });
+      if (!payload) return;
+      void channel
+        .send({
+          type: "broadcast",
+          event: "hit",
+          payload,
+        })
+        .catch(() => {
+          setErr("Could not send the beat hit to guest phones.");
         });
-        if (!res.ok) {
-          const data = (await res.json().catch(() => ({}))) as { error?: string };
-          setErr(data.error || "Could not send the beat hit to guest phones.");
-        }
-      } catch {
-        setErr("Could not send the beat hit to guest phones.");
-      } finally {
-        hitInFlightRef.current = false;
-        const pending = pendingHitRef.current;
-        pendingHitRef.current = null;
-        if (pending) void sendHit(pending);
-      }
     },
     [campaignId]
   );
@@ -258,8 +263,9 @@ export default function LightShowController({
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      offsetRef.current = await readClockOffset();
+      offsetRef.current = await syncLightShowClockOffset();
       stopListen();
+      listeningRef.current = true;
       const listener = await startOrganizerBeatListen({
         stream,
         source,
@@ -296,13 +302,13 @@ export default function LightShowController({
             .catch(() => undefined);
         },
         onHit: (hit) => {
-          void sendHit(hit);
+          sendHit(hit);
         },
       });
       listenRef.current = listener;
-      listeningRef.current = true;
       setListening(true);
     } catch (e: unknown) {
+      listeningRef.current = false;
       stream?.getTracks().forEach((track) => track.stop());
       micBlockedRef.current = true;
       await send({ action: "beat_release" });
@@ -340,6 +346,18 @@ export default function LightShowController({
     }, 3000);
     return () => window.clearInterval(id);
   }, [campaignId, listening, stopListen]);
+
+  useEffect(() => {
+    if (!listening) return;
+    const id = window.setInterval(() => {
+      void syncLightShowClockOffset()
+        .then((offset) => {
+          offsetRef.current = offset;
+        })
+        .catch(() => undefined);
+    }, 60000);
+    return () => window.clearInterval(id);
+  }, [listening]);
 
   const joinCode = state?.joinCode ?? "";
   const showUrl = useMemo(() => {

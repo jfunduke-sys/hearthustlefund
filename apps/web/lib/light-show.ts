@@ -59,7 +59,34 @@ export const BEAT_FLASH_MAX_BPM = Math.floor(TORCH_MAX_HZ * 60);
 export const LIVE_HIT_SYNC_LEAD_MS = 220;
 export const LIVE_HIT_LOOKAHEAD_MS = 380;
 export const LIVE_HIT_MIN_GAP_MS = 280;
-export const LIVE_HIT_STALE_MS = 1100;
+/** Skip a beat that arrives later than this. Phones flash together or miss it. */
+export const LIVE_HIT_STALE_MS = 140;
+
+/** A hit that is already this late would flash out of time with the other phones. */
+export function liveHitShouldFlash(
+  nowServerMs: number,
+  playAtServerMs: number
+): boolean {
+  return nowServerMs - playAtServerMs <= LIVE_HIT_STALE_MS;
+}
+
+/** Best low-latency sample of the server clock. Used by organizer and guest phones. */
+export async function syncLightShowClockOffset(): Promise<number> {
+  let bestRtt = Number.POSITIVE_INFINITY;
+  let offset = 0;
+  for (let i = 0; i < 6; i++) {
+    const t0 = Date.now();
+    const res = await fetch("/api/time", { cache: "no-store" });
+    const data = (await res.json()) as { serverMs?: number };
+    const t1 = Date.now();
+    const rtt = t1 - t0;
+    if (typeof data.serverMs === "number" && rtt < bestRtt) {
+      bestRtt = rtt;
+      offset = data.serverMs - (t0 + rtt / 2);
+    }
+  }
+  return offset;
+}
 
 export type LightShowHitEvent = {
   campaignId: string;

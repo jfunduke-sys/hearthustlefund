@@ -73,14 +73,18 @@ export async function captureOrganizerComputerAudioStream(): Promise<MediaStream
 const MIN_BPM = 40;
 const MAX_BPM = 180;
 const HOP_MS = 12;
-const ODF_SECONDS = 6;
-const TEMPO_UPDATE_MS = 700;
+const ODF_SECONDS = 3.5;
+const TEMPO_MIN_MS = 1600;
+const TEMPO_UPDATE_MS = 400;
 const DETECT_LATENCY_MS = 28;
 const FLUX_WINDOW = 40;
 const HIGH_SENSITIVITY_K = 1.02;
 const MUSIC_HOLD_MS = 900;
 const COMPUTER_SILENCE_RMS = 0.0035;
-const WORKLET_URL = "/light-show-beat-worklet.js?v=1";
+const RHYTHM_HOLD_BEATS = 1.4;
+const TEMPO_SMOOTH = 0.55;
+const GRID_MISS_LIMIT = 3;
+const WORKLET_URL = "/light-show-beat-worklet.js?v=2";
 
 export function median(values: number[]): number | null {
   if (!values.length) return null;
@@ -193,7 +197,7 @@ export function estimateTempoFromOdf(
   odf: number[],
   hopMs: number
 ): { periodMs: number; bpm: number; confidence: number } | null {
-  if (odf.length < Math.round(2800 / hopMs)) return null;
+  if (odf.length < Math.round(TEMPO_MIN_MS / hopMs)) return null;
   const norm = normalizeOdf(odf);
   const minLag = Math.max(2, Math.round(333 / hopMs));
   const maxLag = Math.min(norm.length - 2, Math.round(1500 / hopMs));
@@ -317,13 +321,17 @@ export function createLiveBeatTracker(input: {
   let lockedBpm = 0;
   let beatZeroLocal = 0;
   let lockMisses = 0;
+  let offGridOnsets = 0;
   let noiseFloor = input.source === "computer" ? 0.0008 : 0.01;
   let prevFlux = 0;
   let prev2Flux = 0;
+  let prevBass = 0;
+  let prev2Bass = 0;
   let lastHitAt = 0;
   let lastEmittedBeat = 0;
   let lastMusicAt = 0;
   let lastOnsetAt = 0;
+  let lastBassAt = 0;
   let seq = 0;
 
   const musicIsActive = (now: number, rms: number, onset: boolean) => {
@@ -342,9 +350,10 @@ export function createLiveBeatTracker(input: {
     const tempo = estimateTempoFromOdf(odf, hopMs);
     if (!tempo) {
       lockMisses += 1;
-      if (lockMisses >= 4) {
+      if (lockMisses >= 2) {
         lockedBpm = 0;
         beatZeroLocal = 0;
+        offGridOnsets = 0;
       }
       return;
     }
@@ -356,10 +365,18 @@ export function createLiveBeatTracker(input: {
       beatZeroLocal = beatZero;
       return;
     }
-    lockedBpm = Math.round((lockedBpm * 0.8 + tempo.bpm * 0.2) * 10) / 10;
+    lockedBpm =
+      Math.round((lockedBpm * TEMPO_SMOOTH + tempo.bpm * (1 - TEMPO_SMOOTH)) * 10) / 10;
     const period = 60000 / lockedBpm;
     const drift = nearestBeatDrift(beatZero, beatZeroLocal, period);
-    beatZeroLocal += drift * 0.28;
+    beatZeroLocal += drift * 0.45;
+  };
+
+  const dropLock = () => {
+    lockedBpm = 0;
+    beatZeroLocal = 0;
+    offGridOnsets = 0;
+    lockMisses = 0;
   };
 
   const emit = (
@@ -390,15 +407,17 @@ export function createLiveBeatTracker(input: {
       }
       lastHopAt = now;
       const flux = Math.max(0, hop.flux);
+      const bass = Math.max(0, hop.bassFlux ?? 0);
       const rms = Math.max(0, hop.rms);
+      const combined = flux + bass * 0.85;
       if (rms < noiseFloor) noiseFloor += (rms - noiseFloor) * 0.35;
       else if (rms < noiseFloor + (input.source === "computer" ? 0.01 : 0.04)) {
         noiseFloor += 0.04 * noiseFloor * (hopMs / 1000);
       }
 
-      fluxWindow.push(flux);
+      fluxWindow.push(combined);
       if (fluxWindow.length > FLUX_WINDOW) fluxWindow.shift();
-      odf.push(flux);
+      odf.push(combined);
       const odfLimit = Math.round((ODF_SECONDS * 1000) / Math.max(8, hopMs));
       if (odf.length > odfLimit) odf.shift();
 
@@ -412,22 +431,37 @@ export function createLiveBeatTracker(input: {
         input.source === "computer" ? 0.00018 : 0.00022,
         stats.mean + HIGH_SENSITIVITY_K * stats.std
       );
-      const peak = prevFlux > prev2Flux && prevFlux >= flux && prevFlux > threshold;
-      const onset = peak && now - lastOnsetAt >= LIVE_HIT_MIN_GAP_MS * 0.55;
+      const peak = prevFlux > prev2Flux && prevFlux >= combined && prevFlux > threshold;
+      const bassPeak =
+        prevBass > prev2Bass && prevBass >= bass && prevBass > Math.max(0.08, threshold * 0.45);
+      const onset =
+        (peak || bassPeak) && now - lastOnsetAt >= LIVE_HIT_MIN_GAP_MS * 0.55;
       if (onset) lastOnsetAt = now;
+      if (bassPeak || bass > Math.max(0.12, threshold * 0.6)) lastBassAt = now;
       const active = musicIsActive(now, rms, onset);
       const hits: LiveBeatHit[] = [];
 
       if (lockedBpm && beatZeroLocal && active) {
         const period = 60000 / lockedBpm;
+        const rhythmWindow = Math.max(LIVE_HIT_MIN_GAP_MS, period * RHYTHM_HOLD_BEATS);
+        const rhythmic =
+          now - lastOnsetAt <= rhythmWindow || now - lastBassAt <= rhythmWindow;
         let nextBeat = beatZeroLocal;
         const minNext = Math.max(lastEmittedBeat + period * 0.55, now - 40);
         while (nextBeat < minNext) nextBeat += period;
         if (onset) {
           const drift = nearestBeatDrift(now, beatZeroLocal, period);
-          if (Math.abs(drift) <= period * 0.22) beatZeroLocal += drift * 0.24;
+          if (Math.abs(drift) <= period * 0.22) {
+            beatZeroLocal += drift * 0.4;
+            offGridOnsets = 0;
+          } else {
+            offGridOnsets += 1;
+            if (offGridOnsets >= GRID_MISS_LIMIT) dropLock();
+          }
         }
         if (
+          rhythmic &&
+          lockedBpm &&
           nextBeat - now <= LIVE_HIT_LOOKAHEAD_MS &&
           nextBeat - lastEmittedBeat >= LIVE_HIT_MIN_GAP_MS
         ) {
@@ -450,7 +484,9 @@ export function createLiveBeatTracker(input: {
       }
 
       prev2Flux = prevFlux;
-      prevFlux = flux;
+      prevFlux = combined;
+      prev2Bass = prevBass;
+      prevBass = bass;
       return hits;
     },
   };
@@ -615,11 +651,15 @@ export async function startOrganizerBeatListen(input: {
       const flux = primed
         ? rhythmBandFlux(bins, previousBins, ctx.sampleRate, analyser.fftSize)
         : 0;
+      const bassFlux = primed
+        ? kickBandFlux(bins, previousBins, ctx.sampleRate, analyser.fftSize)
+        : 0;
       const kickDb = kickBandDb(bins, ctx.sampleRate, analyser.fftSize);
       previousBins.set(bins);
       primed = true;
       emitHits(now, {
         flux,
+        bassFlux,
         rms: dbToLinear(kickDb),
       });
     }
