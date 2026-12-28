@@ -28,6 +28,8 @@ export function SiteJsonLd() {
         knowsAbout: [
           "organization payment collection",
           "school dues and fees",
+          "event ticketing",
+          "youth sports events",
           "100% return school fundraising",
           "100% return sports fundraising",
           "high school fundraising",
@@ -38,7 +40,8 @@ export function SiteJsonLd() {
       {
         "@type": "WebSite",
         "@id": `${url}/#website`,
-        name: BRAND.name,
+        name: "Heart & Hustle",
+        alternateName: BRAND.name,
         url,
         description,
         inLanguage: "en-US",
@@ -47,13 +50,14 @@ export function SiteJsonLd() {
       {
         "@type": "SoftwareApplication",
         "@id": `${url}/#app`,
-        name: BRAND.name,
+        name: "Heart & Hustle",
+        alternateName: BRAND.name,
         applicationCategory: "BusinessApplication",
-        applicationSubCategory: "Payments and Fundraising",
+        applicationSubCategory: "Payments, Events, and Fundraising",
         operatingSystem: "Web, iOS, Android",
         url,
         description:
-          "Payment collection for organizations nationwide and 100% return school fundraising in Illinois. Designed for FERPA and COPPA requirements.",
+          "Organization payments and event ticketing nationwide, plus 100% return fundraising in Illinois. Designed for FERPA and COPPA requirements.",
         offers: [
           {
             "@type": "Offer",
@@ -68,10 +72,21 @@ export function SiteJsonLd() {
           },
           {
             "@type": "Offer",
+            url: `${url}/register-organization`,
+            availability: "https://schema.org/OnlineOnly",
+            description:
+              "Events and ticketing for schools, youth sports, and community organizations — available nationwide.",
+            areaServed: {
+              "@type": "Country",
+              name: "United States",
+            },
+          },
+          {
+            "@type": "Offer",
             url: `${url}/request-fundraiser`,
             availability: "https://schema.org/OnlineOnly",
             description:
-              "100% return school and sports fundraising for Illinois programs.",
+              "100% return school and sports fundraising for Illinois organizations.",
             areaServed: {
               "@type": "State",
               name: "Illinois",

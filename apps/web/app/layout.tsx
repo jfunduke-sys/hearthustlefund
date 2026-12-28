@@ -21,8 +21,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(base.endsWith("/") ? base.slice(0, -1) : base),
     title: {
-      default: `Payments & Fundraising for Organizations | ${BRAND.name}`,
-      template: `%s | ${BRAND.name}`,
+      default: `Heart & Hustle | Payments, Events & Fundraising`,
+      template: `%s | Heart & Hustle`,
     },
     description: defaultDescription,
     icons: {
@@ -36,14 +36,14 @@ export async function generateMetadata(): Promise<Metadata> {
       type: "website",
       locale: "en_US",
       siteName: BRAND.name,
-      title: `Payments & Fundraising for Organizations | ${BRAND.name}`,
+      title: `Heart & Hustle | Payments, Events & Fundraising`,
       description: defaultDescription,
       url: base,
       images: [MARKETING_OG_IMAGE],
     },
     twitter: {
       card: "summary_large_image",
-      title: `Payments & Fundraising for Organizations | ${BRAND.name}`,
+      title: `Heart & Hustle | Payments, Events & Fundraising`,
       description: defaultDescription,
       images: [MARKETING_OG_IMAGE.url],
     },

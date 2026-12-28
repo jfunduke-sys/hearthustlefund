@@ -7,6 +7,14 @@ import { Menu, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { cn } from "@/lib/utils";
 
+const NAV_TEXT_LINKS = [
+  { href: "/how-it-works", label: "How It Works" },
+  { href: "/#payments", label: "Payments" },
+  { href: "/#events", label: "Events" },
+  { href: "/#fundraising", label: "Fundraising" },
+  { href: "/coach/login", label: "Organizer Login" },
+] as const;
+
 export function MarketingSiteHeader({
   className,
   overlay = false,
@@ -39,56 +47,25 @@ export function MarketingSiteHeader({
 
   const close = () => setMenuOpen(false);
 
+  const linkClass = cn(
+    "text-[13px] font-medium tracking-[0.04em]",
+    overlay
+      ? "text-white/90 hover:text-white"
+      : "text-hh-dark hover:text-hh-primary"
+  );
+
   const navLinks = (
     <>
-      <Link
-        href="/how-it-works"
-        onClick={close}
-        className={cn(
-          "text-[13px] font-medium tracking-[0.04em]",
-          overlay
-            ? "text-white/90 hover:text-white"
-            : "text-hh-dark hover:text-hh-primary"
-        )}
-      >
-        How It Works
-      </Link>
-      <Link
-        href="/coach/login"
-        onClick={close}
-        className={cn(
-          "text-[13px] font-medium tracking-[0.04em]",
-          overlay
-            ? "text-white/90 hover:text-white"
-            : "text-hh-dark hover:text-hh-primary"
-        )}
-      >
-        Organizer Login
-      </Link>
-      <Link
-        href="/request-payments"
-        onClick={close}
-        className={cn(
-          "inline-flex items-center justify-center border px-4 py-2 text-[13px] font-medium tracking-[0.04em]",
-          overlay
-            ? "border-white/55 text-white hover:border-white hover:bg-white/10"
-            : "border-hh-dark/25 text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
-        )}
-      >
-        Collect Payments
-      </Link>
-      <Link
-        href="/request-fundraiser"
-        onClick={close}
-        className={cn(
-          "inline-flex items-center justify-center border px-4 py-2 text-[13px] font-medium tracking-[0.04em]",
-          overlay
-            ? "border-white/55 text-white hover:border-white hover:bg-white/10"
-            : "border-hh-dark/25 text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
-        )}
-      >
-        Request Fundraiser
-      </Link>
+      {NAV_TEXT_LINKS.map((link) => (
+        <Link
+          key={link.href}
+          href={link.href}
+          onClick={close}
+          className={linkClass}
+        >
+          {link.label}
+        </Link>
+      ))}
       <Link
         href="/register-organization"
         onClick={close}
@@ -139,34 +116,16 @@ export function MarketingSiteHeader({
               Home
             </Link>
             <div className="flex flex-col items-start gap-5">
-              <Link
-                href="/how-it-works"
-                onClick={close}
-                className="text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:text-hh-primary"
-              >
-                How It Works
-              </Link>
-              <Link
-                href="/coach/login"
-                onClick={close}
-                className="text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:text-hh-primary"
-              >
-                Organizer Login
-              </Link>
-              <Link
-                href="/request-payments"
-                onClick={close}
-                className="inline-flex items-center justify-center border border-hh-dark/25 px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
-              >
-                Collect Payments
-              </Link>
-              <Link
-                href="/request-fundraiser"
-                onClick={close}
-                className="inline-flex items-center justify-center border border-hh-dark/25 px-4 py-2 text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:border-hh-dark hover:bg-black/[0.03]"
-              >
-                Request Fundraiser
-              </Link>
+              {NAV_TEXT_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={close}
+                  className="text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:text-hh-primary"
+                >
+                  {link.label}
+                </Link>
+              ))}
               <Link
                 href="/register-organization"
                 onClick={close}
@@ -205,7 +164,7 @@ export function MarketingSiteHeader({
         </Link>
 
         <nav
-          className="hidden items-center justify-end gap-8 self-center lg:flex"
+          className="hidden items-center justify-end gap-6 self-center xl:gap-8 lg:flex"
           aria-label="Main"
         >
           {navLinks}

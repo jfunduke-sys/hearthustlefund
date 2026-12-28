@@ -5,12 +5,12 @@ export const MARKETING_OG_IMAGE = {
   url: "/marketing/hero-night.jpg",
   width: 1920,
   height: 1277,
-  alt: "Athletic field under stadium lights — Heart & Hustle Fundraising",
+  alt: "Athletic field under stadium lights — Heart & Hustle",
 } as const;
 
 /** Default site description — used in root layout, JSON-LD, and fallbacks. */
 export const MARKETING_SITE_DESCRIPTION =
-  "One platform for organization payment collection nationwide and 100% return fundraising in Illinois. Collect dues, fees, and invoices — or run school and sports fundraisers — for athletics, activities, booster clubs, and community programs.";
+  "The all-in-one platform for schools, youth sports, and community organizations—collect payments, schedule and ticket events, and fundraise without the hassle. Organization payments and events nationwide, plus 100% return fundraising in Illinois.";
 
 export function marketingSocial(title: string, description: string, path: string) {
   return {

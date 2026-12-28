@@ -23,6 +23,12 @@ export function MarketingFooter({
         <span className="text-neutral-400" aria-hidden>
           ·
         </span>
+        <Link href="/#events" className="underline underline-offset-2">
+          Events &amp; Ticketing
+        </Link>
+        <span className="text-neutral-400" aria-hidden>
+          ·
+        </span>
         <Link href="/request-fundraiser" className="underline underline-offset-2">
           Request a Fundraiser
         </Link>
