@@ -18,11 +18,14 @@ const NAV_TEXT_LINKS = [
 export function MarketingSiteHeader({
   className,
   overlay = false,
+  darkMenu = false,
 }: {
   /** Optional wrapper classes (e.g. border) */
   className?: string;
   /** Sit on top of a photographic hero instead of a separate bar */
   overlay?: boolean;
+  /** Dark mobile menu for pages that stay on the night theme */
+  darkMenu?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -91,13 +94,35 @@ export function MarketingSiteHeader({
           role="dialog"
           aria-modal="true"
           aria-label="Site menu"
-          className="fixed inset-y-0 right-0 z-[210] flex w-[min(22rem,100vw)] max-w-full flex-col border-l border-black/10 bg-[#f3efe6]"
+          className={
+            darkMenu
+              ? "fixed inset-y-0 right-0 z-[210] flex w-[min(22rem,100vw)] max-w-full flex-col border-l border-white/10 bg-[#080C12]"
+              : "fixed inset-y-0 right-0 z-[210] flex w-[min(22rem,100vw)] max-w-full flex-col border-l border-black/10 bg-[#f3efe6]"
+          }
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-black/10 px-5 py-4">
-            <span className="text-sm font-medium text-hh-dark">Menu</span>
+          <div
+            className={
+              darkMenu
+                ? "flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4"
+                : "flex shrink-0 items-center justify-between border-b border-black/10 px-5 py-4"
+            }
+          >
+            <span
+              className={
+                darkMenu
+                  ? "text-sm font-medium text-white"
+                  : "text-sm font-medium text-hh-dark"
+              }
+            >
+              Menu
+            </span>
             <button
               type="button"
-              className="inline-flex h-10 w-10 items-center justify-center text-hh-dark hover:text-hh-primary"
+              className={
+                darkMenu
+                  ? "inline-flex h-10 w-10 items-center justify-center text-white hover:text-[#F8A59B]"
+                  : "inline-flex h-10 w-10 items-center justify-center text-hh-dark hover:text-hh-primary"
+              }
               aria-label="Close menu"
               onClick={close}
             >
@@ -111,7 +136,11 @@ export function MarketingSiteHeader({
             <Link
               href="/"
               onClick={close}
-              className="text-base font-medium text-hh-dark"
+              className={
+                darkMenu
+                  ? "text-base font-medium text-white"
+                  : "text-base font-medium text-hh-dark"
+              }
             >
               Home
             </Link>
@@ -121,7 +150,11 @@ export function MarketingSiteHeader({
                   key={link.href}
                   href={link.href}
                   onClick={close}
-                  className="text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:text-hh-primary"
+                  className={
+                    darkMenu
+                      ? "text-[13px] font-medium tracking-[0.04em] text-white/90 hover:text-white"
+                      : "text-[13px] font-medium tracking-[0.04em] text-hh-dark hover:text-hh-primary"
+                  }
                 >
                   {link.label}
                 </Link>
