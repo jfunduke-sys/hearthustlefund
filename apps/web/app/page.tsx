@@ -111,9 +111,9 @@ export default function HomePage() {
               </p>
             </div>
             <p className="mt-7 max-w-xl text-lg font-medium leading-snug text-white sm:mt-8 sm:text-2xl">
-              The all-in-one platform for schools, youth sports, and community
-              organizations—collect payments, schedule and ticket events, and
-              fundraise without the hassle.
+              Heart &amp; Hustle is the operations platform for schools, youth
+              sports, and community organizations, bringing payments, events,
+              ticketing, and fundraising together.
             </p>
             <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/80 sm:text-base">
               Collect dues and host events nationwide. Run 100% return

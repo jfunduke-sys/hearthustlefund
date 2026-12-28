@@ -10,7 +10,7 @@ export const MARKETING_OG_IMAGE = {
 
 /** Default site description — used in root layout, JSON-LD, and fallbacks. */
 export const MARKETING_SITE_DESCRIPTION =
-  "The all-in-one platform for schools, youth sports, and community organizations—collect payments, schedule and ticket events, and fundraise without the hassle. Organization payments and events nationwide, plus 100% return fundraising in Illinois.";
+  "Heart & Hustle is the operations platform for schools, youth sports, and community organizations, bringing payments, events, ticketing, and fundraising together.";
 
 export function marketingSocial(title: string, description: string, path: string) {
   return {

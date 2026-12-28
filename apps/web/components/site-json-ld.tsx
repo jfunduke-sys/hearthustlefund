@@ -57,7 +57,7 @@ export function SiteJsonLd() {
         operatingSystem: "Web, iOS, Android",
         url,
         description:
-          "Organization payments and event ticketing nationwide, plus 100% return fundraising in Illinois. Designed for FERPA and COPPA requirements.",
+          "Heart & Hustle is the operations platform for schools, youth sports, and community organizations, bringing payments, events, ticketing, and fundraising together. Designed for FERPA and COPPA requirements.",
         offers: [
           {
             "@type": "Offer",
