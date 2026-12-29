@@ -71,6 +71,10 @@ export default function EventsTab() {
     setTimeout(() => setCopiedId(null), 2000);
   }
 
+  function ticketReady(m: PaymentMembership) {
+    return m.paid || (m.amountDue === 0 && Boolean(m.admitCode || m.admitUrl));
+  }
+
   async function shareTicket(m: PaymentMembership) {
     if (!m.admitUrl) return;
     const message = `Admit code for ${m.fullName} — ${m.campaignTitle}: ${m.admitCode ?? ""} ${m.admitUrl}`;
@@ -99,7 +103,7 @@ export default function EventsTab() {
         <Text style={styles.muted}>No event tickets yet.</Text>
         {error ? <Text style={styles.err}>{error}</Text> : null}
         <Pressable style={styles.btn} onPress={() => router.replace("/")}>
-          <Text style={styles.btnText}>Enter Join Code</Text>
+          <Text style={styles.btnText}>Enter Code</Text>
         </Pressable>
       </View>
     );
@@ -135,20 +139,20 @@ export default function EventsTab() {
             <View
               style={[
                 styles.badge,
-                m.paid ? styles.badgePaid : styles.badgeOpen,
+                ticketReady(m) ? styles.badgePaid : styles.badgeOpen,
               ]}
             >
               <Text
                 style={[
                   styles.badgeText,
-                  m.paid ? styles.badgeTextPaid : styles.badgeTextOpen,
+                  ticketReady(m) ? styles.badgeTextPaid : styles.badgeTextOpen,
                 ]}
               >
                 {m.ticketStatus === "checked_in"
                   ? "Used"
                   : m.ticketStatus === "void"
                     ? "Void"
-                    : m.paid
+                    : ticketReady(m)
                       ? m.complimentary || m.amountDue === 0
                         ? "Ready"
                         : "Paid"
@@ -165,7 +169,7 @@ export default function EventsTab() {
                 : `$${m.amountDue.toFixed(2)}`}
           </Text>
 
-          {m.paid && m.admitQrUrl ? (
+          {ticketReady(m) && m.admitQrUrl ? (
             <>
               <Text style={styles.admitLabel}>Admit code · scan once</Text>
               <Image
@@ -190,7 +194,7 @@ export default function EventsTab() {
             </Text>
           )}
 
-          {m.paid && m.admitUrl ? (
+          {ticketReady(m) && m.admitUrl ? (
             <View style={styles.actions}>
               <Pressable style={styles.btnDark} onPress={() => void copyTicket(m)}>
                 <Text style={styles.btnText}>
@@ -213,7 +217,7 @@ export default function EventsTab() {
             </Pressable>
           ) : null}
 
-          {m.paid && m.admitUrl ? (
+          {ticketReady(m) && m.admitUrl ? (
             <Pressable
               style={styles.btnPrimary}
               onPress={() => void Linking.openURL(m.admitUrl!)}

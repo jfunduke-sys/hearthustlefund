@@ -493,9 +493,11 @@ export default async function OrganizerTutorialsPage() {
                 Store or Google Play.
               </li>
               <li>
-                After they create an account, they can enter a join code or
-                scan a QR code to join a payment campaign, buy an event ticket,
-                or join a fundraiser.
+                They enter a join code or scan a QR code, then create an
+                account (or sign in) to join a payment campaign, get an event
+                ticket, or join a fundraiser. Free-event tickets appear in My
+                Events after account creation. Paid tickets open the pay page,
+                then show in My Events after payment.
               </li>
               <li>
                 Tickets, payments, and fundraising stay in one place in the

@@ -12,7 +12,7 @@ import {
   Keyboard,
 } from "react-native";
 import * as Linking from "expo-linking";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   NEW_PASSWORD_REQUIREMENT_COPY,
@@ -21,6 +21,7 @@ import {
 } from "@heart-and-hustle/shared";
 import {
   joinPaymentCampaignAuthenticated,
+  lookupPaymentCampaign,
   payUrl,
   signupPaymentParticipant,
 } from "../lib/payment-campaign";
@@ -48,12 +49,24 @@ export default function PaySetupScreen() {
     kind?: string | string[];
   }>();
   const joinCode = first(params.joinCode) ?? "";
-  const campaignTitle = first(params.campaignTitle) ?? "Payment campaign";
-  const organizationName = first(params.organizationName) ?? "";
-  const programName = first(params.programName) ?? "";
-  const amountDue = Number(first(params.amountDue) ?? "0");
-  const kind = first(params.kind) === "event" ? "event" : "payment";
-  const paidEvent = kind === "event" && Number.isFinite(amountDue) && amountDue > 0;
+  const [campaignTitle, setCampaignTitle] = useState(
+    first(params.campaignTitle) ?? "Join"
+  );
+  const [organizationName, setOrganizationName] = useState(
+    first(params.organizationName) ?? ""
+  );
+  const [programName, setProgramName] = useState(
+    first(params.programName) ?? ""
+  );
+  const [amountDue, setAmountDue] = useState(
+    Number(first(params.amountDue) ?? "0")
+  );
+  const [kind, setKind] = useState<"event" | "payment">(
+    first(params.kind) === "event" ? "event" : "payment"
+  );
+  const isEvent = kind === "event";
+  const paidEvent = isEvent && Number.isFinite(amountDue) && amountDue > 0;
+  const freeEvent = isEvent && Number.isFinite(amountDue) && amountDue === 0;
 
   async function openPaidEventCheckout(token: string) {
     if (!paidEvent || !token) return;
@@ -62,6 +75,15 @@ export default function PaySetupScreen() {
     } catch {
       /* Guest can still open the pay page from My Events. */
     }
+  }
+
+  async function finishJoin(token: string) {
+    await openPaidEventCheckout(token);
+    if (isEvent) {
+      router.replace("/(tabs)/events");
+      return;
+    }
+    router.replace(await getPostAuthHrefForCurrentUser());
   }
 
   const [fullName, setFullName] = useState("");
@@ -80,6 +102,21 @@ export default function PaySetupScreen() {
   useEffect(() => {
     void getSessionUser().then((u) => setAlreadySignedIn(Boolean(u)));
   }, []);
+
+  useEffect(() => {
+    if (!joinCode) return;
+    void lookupPaymentCampaign(joinCode)
+      .then((campaign) => {
+        setCampaignTitle(campaign.campaignTitle);
+        setOrganizationName(campaign.organizationName);
+        setProgramName(campaign.programName);
+        setAmountDue(campaign.amountDue);
+        setKind(campaign.kind === "event" ? "event" : "payment");
+      })
+      .catch(() => {
+        /* Keep the join params if lookup is unavailable. */
+      });
+  }, [joinCode]);
 
   async function onSubmit() {
     setError(null);
@@ -110,8 +147,7 @@ export default function PaySetupScreen() {
           phone: phone.trim() || null,
         });
         await maybeOfferBiometricUnlock();
-        await openPaidEventCheckout(joined.token);
-        router.replace(await getPostAuthHrefForCurrentUser());
+        await finishJoin(joined.token);
         return;
       }
 
@@ -149,8 +185,7 @@ export default function PaySetupScreen() {
         );
       }
       await maybeOfferBiometricUnlock();
-      await openPaidEventCheckout(signedUp.token);
-      router.replace(await getPostAuthHrefForCurrentUser());
+      await finishJoin(signedUp.token);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Setup failed");
     } finally {
@@ -158,25 +193,46 @@ export default function PaySetupScreen() {
     }
   }
 
+  const screenTitle = isEvent
+    ? alreadySignedIn
+      ? "Join"
+      : "Create Account"
+    : "Join Payment";
+  const eyebrow = isEvent
+    ? alreadySignedIn
+      ? "Join"
+      : "Create Account"
+    : "Payment collection";
+  const buttonLabel = isEvent
+    ? alreadySignedIn
+      ? "Join"
+      : "Create Account"
+    : alreadySignedIn
+      ? "Join & Get Pay Link"
+      : "Create Account & Get Pay Link";
+
   return (
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={keyboardVerticalOffset}
     >
+      <Stack.Screen options={{ title: screenTitle }} />
       <ScrollView
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <Text style={styles.eyebrow}>Payment collection</Text>
+        <Text style={styles.eyebrow}>{eyebrow}</Text>
         <Text style={styles.title}>{campaignTitle}</Text>
         <Text style={styles.sub}>
           {[organizationName, programName].filter(Boolean).join(" · ")}
         </Text>
-        {Number.isFinite(amountDue) && amountDue > 0 ? (
+        {freeEvent ? (
+          <Text style={styles.amount}>Free event</Text>
+        ) : Number.isFinite(amountDue) && amountDue > 0 ? (
           <Text style={styles.amount}>
-            Amount due: ${amountDue.toFixed(2)}
+            {isEvent ? "Ticket price" : "Amount due"}: ${amountDue.toFixed(2)}
           </Text>
         ) : null}
 
@@ -201,8 +257,9 @@ export default function PaySetupScreen() {
 
         {alreadySignedIn ? (
           <Text style={styles.hint}>
-            You are signed in — we will add this payment campaign to your
-            account.
+            {isEvent
+              ? "You are signed in — we will add this event ticket to your account."
+              : "You are signed in — we will add this payment campaign to your account."}
           </Text>
         ) : (
           <>
@@ -252,15 +309,7 @@ export default function PaySetupScreen() {
           {loading ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.btnText}>
-              {alreadySignedIn
-                ? paidEvent
-                  ? "Join & Pay for Ticket"
-                  : "Join & Get Pay Link"
-                : paidEvent
-                  ? "Create Account & Pay for Ticket"
-                  : "Create Account & Get Pay Link"}
-            </Text>
+            <Text style={styles.btnText}>{buttonLabel}</Text>
           )}
         </Pressable>
       </ScrollView>

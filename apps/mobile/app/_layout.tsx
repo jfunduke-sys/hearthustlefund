@@ -20,9 +20,9 @@ export default function RootLayout() {
       >
         <Stack.Screen name="index" options={{ title: "Heart & Hustle" }} />
         <Stack.Screen name="join" options={{ title: "Join Fundraiser" }} />
-        <Stack.Screen name="pay-join" options={{ title: "Join Payment" }} />
+        <Stack.Screen name="pay-join" options={{ title: "Join" }} />
         <Stack.Screen name="setup" options={{ title: "Your Profile" }} />
-        <Stack.Screen name="pay-setup" options={{ title: "Join Payment" }} />
+        <Stack.Screen name="pay-setup" options={{ title: "Create Account" }} />
         <Stack.Screen name="login" options={{ title: "Sign In" }} />
         <Stack.Screen name="auth-callback" options={{ title: "Sign In" }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

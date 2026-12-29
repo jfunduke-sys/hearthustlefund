@@ -600,7 +600,7 @@ export default function DashboardScreen() {
           <Text style={styles.helpText}>{profileHelp}</Text>
         ) : null}
         <Pressable style={styles.btn} onPress={() => router.replace("/")}>
-          <Text style={styles.btnText}>Enter Team Code</Text>
+          <Text style={styles.btnText}>Enter Code</Text>
         </Pressable>
       </View>
     );

@@ -407,7 +407,7 @@ export default function AthleteEntry({
       >
         <Image source={APP_LOGO} style={styles.appLogo} resizeMode="contain" />
         <Text style={styles.title}>Heart & Hustle</Text>
-        <Text style={styles.sub}>Fundraising & payment campaigns</Text>
+        <Text style={styles.sub}>Fundraising, payments, and events</Text>
         {signedIn ? (
           <Pressable
             style={styles.linkBtn}
@@ -429,7 +429,7 @@ export default function AthleteEntry({
             <Text
               style={[styles.segText, tab === "join" && styles.segTextActive]}
             >
-              Enter Team Code
+              Enter Code
             </Text>
           </Pressable>
           <Pressable
@@ -487,7 +487,11 @@ export default function AthleteEntry({
               </>
             ) : paymentCampaign ? (
               <View style={styles.card}>
-                <Text style={styles.foundLabel}>Payment campaign found</Text>
+                <Text style={styles.foundLabel}>
+                  {paymentCampaign.kind === "event"
+                    ? "Event found"
+                    : "Payment campaign found"}
+                </Text>
                 <Text style={styles.school}>
                   {paymentCampaign.organizationName}
                 </Text>
@@ -532,7 +536,11 @@ export default function AthleteEntry({
                   }
                 >
                   <Text style={styles.btnText}>
-                    {signedIn ? "Join campaign" : "Create Account"}
+                    {signedIn
+                      ? paymentCampaign.kind === "event"
+                        ? "Join"
+                        : "Join campaign"
+                      : "Create Account"}
                   </Text>
                 </Pressable>
                 <Pressable

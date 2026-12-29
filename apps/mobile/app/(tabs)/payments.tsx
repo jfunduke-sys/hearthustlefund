@@ -112,7 +112,7 @@ export default function PaymentsTab() {
         <Text style={styles.muted}>No payment campaigns yet.</Text>
         {error ? <Text style={styles.err}>{error}</Text> : null}
         <Pressable style={styles.btn} onPress={() => router.replace("/")}>
-          <Text style={styles.btnText}>Enter Join Code</Text>
+          <Text style={styles.btnText}>Enter Code</Text>
         </Pressable>
       </View>
     );
