@@ -19,7 +19,6 @@ import {
   PARTICIPANT_AGE_ATTESTATION_REQUIRED_ERROR,
 } from "@heart-and-hustle/shared";
 import { getApiBase, supabase } from "../lib/supabase";
-import { getPostAuthHrefForCurrentUser } from "../lib/post-auth-route";
 import { maybeOfferBiometricUnlock } from "../lib/biometric-unlock";
 import { getSessionUser } from "../lib/auth-user";
 import { joinFundraiserAuthenticated } from "../lib/fundraiser-join";
@@ -120,7 +119,7 @@ export default function SetupScreen() {
           jerseyNumber: jersey.trim() || null,
         });
         await maybeOfferBiometricUnlock();
-        router.replace(await getPostAuthHrefForCurrentUser());
+        router.replace("/(tabs)/fundraisers");
         return;
       }
 
@@ -195,7 +194,7 @@ export default function SetupScreen() {
       }
 
       await maybeOfferBiometricUnlock();
-      router.replace(await getPostAuthHrefForCurrentUser());
+      router.replace("/(tabs)/fundraisers");
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Setup failed");
     } finally {

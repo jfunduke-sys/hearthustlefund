@@ -133,9 +133,12 @@ async function loadHiddenContactRowIds(
 
 export type FundraisingContactsVariant = "athlete" | "coach";
 
-type Props = { variant?: FundraisingContactsVariant };
+type Props = { variant?: FundraisingContactsVariant; athleteId?: string };
 
-export default function FundraisingContactsScreen({ variant = "athlete" }: Props) {
+export default function FundraisingContactsScreen({
+  variant = "athlete",
+  athleteId,
+}: Props) {
   const { width } = useWindowDimensions();
   const [rows, setRows] = useState<ContactRow[]>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -165,10 +168,12 @@ export default function FundraisingContactsScreen({ variant = "athlete" }: Props
 
       let currentAthleteId: string | null = null;
       if (userId) {
-        const { data: athleteRows } = await supabase
+        let athleteQuery = supabase
           .from("athletes")
           .select("id, fundraiser_id")
-          .eq("user_id", userId)
+          .eq("user_id", userId);
+        if (athleteId) athleteQuery = athleteQuery.eq("id", athleteId);
+        const { data: athleteRows } = await athleteQuery
           .order("created_at", { ascending: false })
           .limit(1);
         const ath0 = athleteRows?.[0];
@@ -223,7 +228,7 @@ export default function FundraisingContactsScreen({ variant = "athlete" }: Props
     } finally {
       setLoading(false);
     }
-  }, [variant]);
+  }, [variant, athleteId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -364,10 +369,12 @@ export default function FundraisingContactsScreen({ variant = "athlete" }: Props
       return;
     }
 
-    const { data: athleteRows, error: athleteErr } = await supabase
+    let sendQuery = supabase
       .from("athletes")
       .select("id, full_name, unique_link_token, fundraiser_id")
-      .eq("user_id", user.id)
+      .eq("user_id", user.id);
+    if (athleteId) sendQuery = sendQuery.eq("id", athleteId);
+    const { data: athleteRows, error: athleteErr } = await sendQuery
       .order("created_at", { ascending: false })
       .limit(1);
     const athlete = athleteRows?.[0];

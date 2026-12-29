@@ -2,7 +2,7 @@
   "expo": {
     "name": "H&H Fund",
     "slug": "heart-and-hustle",
-    "version": "1.0.7",
+    "version": "1.0.8",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "heartandhustle",
@@ -18,7 +18,8 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "Heart & Hustle uses Face ID to unlock the app so you can open My Events and show your admit code without typing a password.",
-        "NSCameraUsageDescription": "Heart & Hustle uses the camera to scan organizer join QR codes so you can join a fundraiser, payment campaign, or event."
+        "NSCameraUsageDescription": "Heart & Hustle uses the camera to scan organizer join QR codes and to take an optional profile photo.",
+        "NSPhotoLibraryUsageDescription": "Heart & Hustle uses your photo library so you can choose an optional profile photo."
       }
     },
     "android": {
@@ -39,7 +40,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Heart & Hustle uses the camera to scan organizer join QR codes so you can join a fundraiser, payment campaign, or event."
+          "cameraPermission": "Heart & Hustle uses the camera to scan organizer join QR codes and to take an optional profile photo."
         }
       ],
       [
@@ -49,6 +50,13 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Heart & Hustle uses your photo library so you can choose an optional profile photo.",
+          "cameraPermission": "Heart & Hustle uses the camera to take an optional profile photo."
+        }
+      ],
       [
         "expo-local-authentication",
         {

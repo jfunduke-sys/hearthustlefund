@@ -1,5 +1,5 @@
 import {
-  isFundraiserOpenForParticipantAccess,
+  isFundraiserVisibleToParticipant,
   PARTICIPANT_CAMPAIGN_ENDED_MESSAGE,
 } from "@heart-and-hustle/shared";
 import { isCoachAccount } from "./coach-account";
@@ -11,40 +11,44 @@ import { supabase } from "./supabase";
 
 export { PARTICIPANT_CAMPAIGN_ENDED_MESSAGE };
 
-export type ParticipantAccessResult =
-  | {
-      allowed: true;
-      mode: "fundraising" | "payments" | "both";
-      hasFundraising: boolean;
-      hasPayments: boolean;
-      hasEvents: boolean;
-    }
-  | { allowed: false; reason: "ended" | "no_participant" };
+export type ParticipantAccessResult = {
+  allowed: true;
+  mode: "fundraising" | "payments" | "both" | "home";
+  hasFundraising: boolean;
+  hasPayments: boolean;
+  hasEvents: boolean;
+};
 
 /**
- * Whether a signed-in user may use participant app routes.
- * Allows fundraising athletes and/or payment-campaign participants.
+ * Signed-in participants always reach Home. Membership flags only describe
+ * what they currently have; empty sections still open.
  */
 export async function getParticipantCampaignAccess(
   userId: string
 ): Promise<ParticipantAccessResult> {
-  const { data: athletes, error } = await supabase
+  const { data: athletes } = await supabase
     .from("athletes")
     .select("id, fundraiser_id")
     .eq("user_id", userId);
 
   let fundraisingOpen = false;
-  if (!error && athletes?.length) {
+  if (athletes?.length) {
     const fundraiserIds = Array.from(
       new Set(athletes.map((a) => a.fundraiser_id as string).filter(Boolean))
     );
     if (fundraiserIds.length > 0) {
       const { data: fundraisers } = await supabase
         .from("fundraisers")
-        .select("id, status, start_date, end_date")
+        .select("id, status, start_date, end_date, closed_at")
         .in("id", fundraiserIds);
       fundraisingOpen = Boolean(
-        fundraisers?.some((fr) => isFundraiserOpenForParticipantAccess(fr))
+        fundraisers?.some((fr) =>
+          isFundraiserVisibleToParticipant({
+            status: fr.status as string,
+            endDate: (fr.end_date as string | null) ?? null,
+            closedAt: (fr.closed_at as string | null) ?? null,
+          })
+        )
       );
     }
   }
@@ -61,40 +65,30 @@ export async function getParticipantCampaignAccess(
       hasPayments = memberships.some((m) => !isEventMembership(m));
     }
   } catch {
-    /* API may be down or migration pending — don't block fundraising. */
+    /* Keep Home available if memberships cannot load. */
   }
 
   const hasCampaign = hasPayments || hasEvents;
-  if (fundraisingOpen || hasCampaign) {
-    return {
-      allowed: true,
-      mode:
-        fundraisingOpen && hasCampaign
-          ? "both"
-          : hasCampaign
-            ? "payments"
-            : "fundraising",
-      hasFundraising: fundraisingOpen,
-      hasPayments,
-      hasEvents,
-    };
-  }
-
-  if (athletes?.length && !fundraisingOpen) {
-    return { allowed: false, reason: "ended" };
-  }
-  return { allowed: false, reason: "no_participant" };
+  return {
+    allowed: true,
+    mode:
+      fundraisingOpen && hasCampaign
+        ? "both"
+        : hasCampaign
+          ? "payments"
+          : fundraisingOpen
+            ? "fundraising"
+            : "home",
+    hasFundraising: fundraisingOpen,
+    hasPayments,
+    hasEvents,
+  };
 }
 
-export type PostAuthHref =
-  | "/(coach)/dashboard"
-  | "/(tabs)/dashboard"
-  | "/(tabs)/payments"
-  | "/(tabs)/events";
+export type PostAuthHref = "/(coach)/dashboard" | "/(tabs)/home";
 
 /**
- * After sign-in: organizers proceed; participants need an open
- * fundraiser or at least one payment-campaign membership.
+ * After sign-in: organizers proceed; participants land on Home.
  */
 export async function assertPostSignInAccess(userId: string): Promise<{
   ok: boolean;
@@ -105,25 +99,5 @@ export async function assertPostSignInAccess(userId: string): Promise<{
   if (coach) {
     return { ok: true, href: "/(coach)/dashboard" };
   }
-
-  const access = await getParticipantCampaignAccess(userId);
-  if (access.allowed) {
-    if (access.hasEvents && !access.hasFundraising && !access.hasPayments) {
-      return { ok: true, href: "/(tabs)/events" };
-    }
-    if (access.hasPayments && !access.hasFundraising) {
-      return { ok: true, href: "/(tabs)/payments" };
-    }
-    return { ok: true, href: "/(tabs)/dashboard" };
-  }
-
-  await supabase.auth.signOut({ scope: "local" });
-  return {
-    ok: false,
-    href: "/(tabs)/dashboard",
-    error:
-      access.reason === "no_participant"
-        ? "No active participant profile found for this account. Join with your team or payment campaign code, or use Organizer Login if you run a campaign."
-        : PARTICIPANT_CAMPAIGN_ENDED_MESSAGE,
-  };
+  return { ok: true, href: "/(tabs)/home" };
 }

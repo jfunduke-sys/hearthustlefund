@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import GroupManagerPanel from "../../components/group-manager-panel";
 import { getSessionUser } from "../../lib/auth-user";
 import {
+  fetchAthleteByIdForUser,
   fetchAthleteViaWebApi,
   fetchLatestAthleteForUser,
 } from "../../lib/athlete-profile";
 import { supabase } from "../../lib/supabase";
 
 export default function AthleteTeamsTabScreen() {
+  const params = useLocalSearchParams<{ athleteId?: string }>();
+  const athleteIdParam =
+    typeof params.athleteId === "string" ? params.athleteId : undefined;
   const [fundId, setFundId] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
@@ -24,7 +28,9 @@ export default function AthleteTeamsTabScreen() {
       setBusy(false);
       return;
     }
-    let { athlete, queryError } = await fetchLatestAthleteForUser(user.id);
+    let { athlete, queryError } = athleteIdParam
+      ? await fetchAthleteByIdForUser(user.id, athleteIdParam)
+      : await fetchLatestAthleteForUser(user.id);
     if (!athlete) {
       const { data: sess } = await supabase.auth.getSession();
       const tok = sess.session?.access_token;
@@ -41,14 +47,14 @@ export default function AthleteTeamsTabScreen() {
       setMessage(
         queryError
           ? `Could not load your team profile (${queryError}).`
-          : "No team profile for this login. Join with your team code first."
+          : "No team profile for this login. Join with a fundraiser code first."
       );
       setBusy(false);
       return;
     }
     setFundId(String(athlete.fundraiser_id));
     setBusy(false);
-  }, []);
+  }, [athleteIdParam]);
 
   useEffect(() => {
     void resolveAthleteFundraiser();

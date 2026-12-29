@@ -18,7 +18,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { Swipeable } from "react-native-gesture-handler";
 import * as SMS from "expo-sms";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import type { Fundraiser } from "@heart-and-hustle/shared";
 import {
   athleteDashboardOutreachBannerMessage,
@@ -34,6 +34,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DonationConfetti } from "../../components/donation-confetti";
 import {
+  fetchAthleteByIdForUser,
   fetchAthleteViaWebApi,
   fetchLatestAthleteForUser,
   saveSmsPhoneViaWebApi,
@@ -160,6 +161,9 @@ function ProgressBarGradient({ pct }: { pct: number }) {
 
 export default function DashboardScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ athleteId?: string }>();
+  const athleteIdParam =
+    typeof params.athleteId === "string" ? params.athleteId : undefined;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [data, setData] = useState<Row | null>(null);
@@ -253,12 +257,12 @@ export default function DashboardScreen() {
     setSmsPhoneSavedSnapshot(smsDigits.length === 10 ? smsDigits : "");
     setSmsPhoneEditing(false);
 
-    const { athlete: athleteRaw, queryError } = await fetchLatestAthleteForUser(
-      user.id
-    );
+    const { athlete: athleteRaw, queryError } = athleteIdParam
+      ? await fetchAthleteByIdForUser(user.id, athleteIdParam)
+      : await fetchLatestAthleteForUser(user.id);
     let athlete = athleteRaw as Row["athlete"] | undefined;
     let apiFallbackError: string | null = null;
-    if (!athlete) {
+    if (!athlete && !athleteIdParam) {
       const { data: sess } = await supabase.auth.getSession();
       const tok = sess.session?.access_token;
       if (tok) {
@@ -379,7 +383,7 @@ export default function DashboardScreen() {
       allDonations,
       reminderContacts,
     });
-  }, []);
+  }, [athleteIdParam]);
 
   useFocusEffect(
     useCallback(() => {
@@ -599,8 +603,8 @@ export default function DashboardScreen() {
         {profileHelp ? (
           <Text style={styles.helpText}>{profileHelp}</Text>
         ) : null}
-        <Pressable style={styles.btn} onPress={() => router.replace("/")}>
-          <Text style={styles.btnText}>Enter Code</Text>
+        <Pressable style={styles.btn} onPress={() => router.push("/(tabs)/scan")}>
+          <Text style={styles.btnText}>Scan / Enter Code</Text>
         </Pressable>
       </View>
     );
@@ -694,8 +698,35 @@ export default function DashboardScreen() {
             />
           ) : null}
         </View>
-        <Pressable onPress={() => router.push("/")}>
-          <Text style={styles.joinAnother}>Join another campaign</Text>
+        <Pressable onPress={() => router.push("/(tabs)/fundraisers")}>
+          <Text style={styles.joinAnother}>All fundraisers</Text>
+        </Pressable>
+        <View style={styles.toolRow}>
+          <Pressable
+            style={styles.toolBtn}
+            onPress={() =>
+              router.push({
+                pathname: "/(tabs)/messages",
+                params: { athleteId: data.athlete.id },
+              })
+            }
+          >
+            <Text style={styles.toolBtnText}>Send Messages</Text>
+          </Pressable>
+          <Pressable
+            style={styles.toolBtn}
+            onPress={() =>
+              router.push({
+                pathname: "/(tabs)/teams",
+                params: { athleteId: data.athlete.id },
+              })
+            }
+          >
+            <Text style={styles.toolBtnText}>Teams</Text>
+          </Pressable>
+        </View>
+        <Pressable onPress={() => router.push("/(tabs)/scan")}>
+          <Text style={styles.joinAnother}>Scan / Enter Code</Text>
         </Pressable>
         {celebrationLine ? (
           <Text style={styles.celebration}>{celebrationLine}</Text>
@@ -1364,6 +1395,20 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontSize: 14,
   },
+  toolRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  toolBtn: {
+    flex: 1,
+    backgroundColor: "#1A1A2E",
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  toolBtnText: { color: "#fff", fontWeight: "700" },
   card: {
     backgroundColor: "#fff",
     borderRadius: 12,

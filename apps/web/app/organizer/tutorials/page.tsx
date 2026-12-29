@@ -495,17 +495,20 @@ export default async function OrganizerTutorialsPage() {
                 Store or Google Play.
               </li>
               <li>
-                They enter a join code or scan a QR code, then create an
-                account (or sign in) to join a payment campaign, get an event
-                ticket, or join a fundraiser. Free-event tickets appear in My
-                Events after account creation. Paid tickets open the pay page,
-                then show in My Events after payment.
+                After they sign in, Home shows Scan / Enter Code, My Events, My
+                Payments, and My Fundraisers. They can join a new campaign from
+                Scan / Enter Code without leaving the account. Free-event
+                tickets appear in My Events after they join. Paid tickets open
+                the pay page, then show in My Events after payment.
               </li>
               <li>
                 Tickets, payments, and fundraising stay in one place in the
-                app. When the light show is on, the My Events admit pass
-                includes Join the flashlight show. Organizer setup and
-                management stay on the website.
+                app. Send Messages and Teams stay inside each fundraiser. When
+                the light show is on, the My Events admit pass includes Join
+                the flashlight show. Closed items stay in the participant app
+                for 10 days, then drop off. Organizer records and CSV downloads
+                stay on the website. Organizer setup and management stay on the
+                website.
               </li>
             </ol>
           </section>

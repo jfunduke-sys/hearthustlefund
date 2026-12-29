@@ -23,8 +23,9 @@ export async function collectParticipantUserIdsForFundraiser(
 }
 
 /**
- * Unlink athlete auth for a fundraiser, optionally purge contacts, delete orphaned
- * participant Auth users, and stamp `participant_access_revoked_at`.
+ * Stamp participant closeout for a fundraiser and optionally purge contacts.
+ * Participant accounts stay signed in so Home, Account Info, and later joins
+ * keep working. Closed fundraisers drop off the participant app after 10 days.
  * Does not change fundraiser status (cron uses this without marking completed).
  */
 export async function revokeParticipantAccessForFundraiser(
@@ -36,12 +37,6 @@ export async function revokeParticipantAccessForFundraiser(
     admin,
     fundraiserId
   );
-
-  const { error: unlinkErr } = await admin
-    .from("athletes")
-    .update({ user_id: null })
-    .eq("fundraiser_id", fundraiserId);
-  if (unlinkErr) throw new Error(unlinkErr.message);
 
   if (options?.deleteContacts) {
     const { data: athleteRows, error: athleteErr } = await admin
@@ -58,8 +53,6 @@ export async function revokeParticipantAccessForFundraiser(
       if (contactErr) throw new Error(contactErr.message);
     }
   }
-
-  await deleteParticipantAuthUsersAfterCloseout(admin, participantUserIds);
 
   const { error: stampErr } = await admin
     .from("fundraisers")

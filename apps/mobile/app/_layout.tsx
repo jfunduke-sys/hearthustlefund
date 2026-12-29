@@ -25,6 +25,7 @@ export default function RootLayout() {
         <Stack.Screen name="pay-setup" options={{ title: "Create Account" }} />
         <Stack.Screen name="login" options={{ title: "Sign In" }} />
         <Stack.Screen name="auth-callback" options={{ title: "Sign In" }} />
+        <Stack.Screen name="account" options={{ title: "Account Info" }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(coach)" options={{ headerShown: false }} />
       </Stack>

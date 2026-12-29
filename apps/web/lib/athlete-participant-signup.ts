@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { maybeSendFundraiserJoinCopy } from "@/lib/participant-copy-email";
 
 /**
  * Participant account creation — no SMS opt-in fields. Twilio/US carrier policy:
@@ -46,7 +47,7 @@ export async function registerAthleteParticipant(
   const admin = createAdminClient();
   const { data: fr, error: frErr } = await admin
     .from("fundraisers")
-    .select("id, team_name, status")
+    .select("id, team_name, school_name, status")
     .eq("id", fundraiserId)
     .maybeSingle();
 
@@ -101,14 +102,18 @@ export async function registerAthleteParticipant(
 
   const userId = created.user.id;
 
-  const { error: insErr } = await admin.from("athletes").insert({
-    fundraiser_id: fundraiserId,
-    user_id: userId,
-    full_name: fullName,
-    team_name: fr.team_name,
-    jersey_number: jerseyNumber?.trim() ? jerseyNumber.trim() : null,
-    personal_goal: null,
-  });
+  const { data: inserted, error: insErr } = await admin
+    .from("athletes")
+    .insert({
+      fundraiser_id: fundraiserId,
+      user_id: userId,
+      full_name: fullName,
+      team_name: fr.team_name,
+      jersey_number: jerseyNumber?.trim() ? jerseyNumber.trim() : null,
+      personal_goal: null,
+    })
+    .select("unique_link_token")
+    .maybeSingle();
 
   if (insErr) {
     await admin.auth.admin.deleteUser(userId);
@@ -120,6 +125,15 @@ export async function registerAthleteParticipant(
       };
     }
     return { ok: false, error: insErr.message, status: 400 };
+  }
+
+  if (inserted?.unique_link_token) {
+    await maybeSendFundraiserJoinCopy({
+      userId,
+      teamName: String(fr.team_name ?? ""),
+      schoolName: String(fr.school_name ?? ""),
+      donateToken: String(inserted.unique_link_token),
+    }).catch(() => undefined);
   }
 
   return { ok: true };

@@ -114,8 +114,8 @@ export default function EventsTab() {
       <View style={styles.center}>
         <Text style={styles.muted}>No event tickets yet.</Text>
         {error ? <Text style={styles.err}>{error}</Text> : null}
-        <Pressable style={styles.btn} onPress={() => router.replace("/")}>
-          <Text style={styles.btnText}>Enter Code</Text>
+        <Pressable style={styles.btn} onPress={() => router.push("/(tabs)/scan")}>
+          <Text style={styles.btnText}>Scan / Enter Code</Text>
         </Pressable>
       </View>
     );
@@ -256,8 +256,8 @@ export default function EventsTab() {
         </View>
       ))}
 
-      <Pressable style={styles.linkBtn} onPress={() => router.push("/")}>
-        <Text style={styles.linkBtnText}>Join another event</Text>
+      <Pressable style={styles.linkBtn} onPress={() => router.push("/(tabs)/scan")}>
+        <Text style={styles.linkBtnText}>Scan / Enter Code</Text>
       </Pressable>
     </ScrollView>
   );

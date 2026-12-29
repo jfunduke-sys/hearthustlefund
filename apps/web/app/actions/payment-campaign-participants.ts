@@ -12,6 +12,7 @@ import {
   normalizePaymentCampaignJoinCode,
 } from "@/lib/payment-campaign-join-code";
 import { normalizePhoneDigits } from "@/lib/phone";
+import { maybeSendPaymentJoinCopy } from "@/lib/participant-copy-email";
 
 export type JoinPaymentCampaignResult = {
   token: string;
@@ -360,6 +361,26 @@ async function finishJoin(input: {
   if (input.amount === 0) {
     await fulfillFreeEventTicket(input.billId);
   }
+
+  const { data: joinedParticipant } = await input.admin
+    .from("payment_campaign_participants")
+    .select("user_id, payment_campaign_id")
+    .eq("id", input.participantId)
+    .maybeSingle();
+  const { data: joinedCampaign } = joinedParticipant?.payment_campaign_id
+    ? await input.admin
+        .from("payment_campaigns")
+        .select("kind")
+        .eq("id", joinedParticipant.payment_campaign_id)
+        .maybeSingle()
+    : { data: null };
+  await maybeSendPaymentJoinCopy({
+    userId: (joinedParticipant?.user_id as string | null) ?? null,
+    campaignTitle: input.campaignTitle,
+    organizationName: input.organizationName,
+    payToken: input.token,
+    isEvent: joinedCampaign?.kind === "event",
+  }).catch(() => undefined);
 
   return {
     token: input.token,

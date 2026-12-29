@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { isPaymentMembershipVisibleToParticipant } from "@heart-and-hustle/shared";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSiteUrl } from "@/lib/site-config";
 
@@ -142,14 +143,14 @@ export async function GET(request: Request) {
   const campaignQuery = await admin
     .from("payment_campaigns")
     .select(
-      "id, title, amount_due, kind, light_show_enabled, light_show_join_code"
+      "id, title, amount_due, kind, status, closed_at, end_date, event_date, event_start_time, event_finish_time, light_show_enabled, light_show_join_code"
     )
     .in("id", campaignIds);
   let campaigns: Array<Record<string, unknown>> | null = campaignQuery.data;
   if (campaignQuery.error) {
     const withoutLightShow = await admin
       .from("payment_campaigns")
-      .select("id, title, amount_due, kind")
+      .select("id, title, amount_due, kind, status, closed_at, end_date, event_date")
       .in("id", campaignIds);
     campaigns = withoutLightShow.error?.message.includes("kind")
       ? (
@@ -316,6 +317,20 @@ export async function GET(request: Request) {
       ((camp as { kind?: string | null } | undefined)?.kind as
         | string
         | undefined) ?? "payment";
+    if (
+      camp &&
+      !isPaymentMembershipVisibleToParticipant({
+        status: (camp.status as string | null) ?? "open",
+        kind: campaignKind,
+        closedAt: (camp.closed_at as string | null) ?? null,
+        endDate: (camp.end_date as string | null) ?? null,
+        eventDate: (camp.event_date as string | null) ?? null,
+        eventStartTime: (camp.event_start_time as string | null) ?? null,
+        eventFinishTime: (camp.event_finish_time as string | null) ?? null,
+      })
+    ) {
+      continue;
+    }
     const lightShowJoinCodeRaw = (
       camp as { light_show_join_code?: string | null } | undefined
     )?.light_show_join_code;

@@ -6,6 +6,7 @@ import {
   isFundraiserOpenForParticipantAccess,
   PARTICIPANT_CAMPAIGN_ENDED_MESSAGE,
 } from "@heart-and-hustle/shared";
+import { maybeSendFundraiserJoinCopy } from "@/lib/participant-copy-email";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   const { data: fr, error: frErr } = await admin
     .from("fundraisers")
-    .select("id, team_name, status, start_date, end_date")
+    .select("id, team_name, school_name, status, start_date, end_date")
     .eq("id", parsed.data.fundraiserId)
     .maybeSingle();
 
@@ -109,22 +110,35 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, alreadyJoined: true });
   }
 
-  const { error: insErr } = await admin.from("athletes").insert({
-    fundraiser_id: fr.id,
-    user_id: user.id,
-    full_name: parsed.data.fullName,
-    team_name: fr.team_name,
-    jersey_number: parsed.data.jerseyNumber?.trim()
-      ? parsed.data.jerseyNumber.trim()
-      : null,
-    personal_goal: null,
-  });
+  const { data: inserted, error: insErr } = await admin
+    .from("athletes")
+    .insert({
+      fundraiser_id: fr.id,
+      user_id: user.id,
+      full_name: parsed.data.fullName,
+      team_name: fr.team_name,
+      jersey_number: parsed.data.jerseyNumber?.trim()
+        ? parsed.data.jerseyNumber.trim()
+        : null,
+      personal_goal: null,
+    })
+    .select("unique_link_token")
+    .maybeSingle();
 
   if (insErr) {
     if (insErr.code === "23505") {
       return NextResponse.json({ ok: true, alreadyJoined: true });
     }
     return NextResponse.json({ error: insErr.message }, { status: 400 });
+  }
+
+  if (inserted?.unique_link_token) {
+    await maybeSendFundraiserJoinCopy({
+      userId: user.id,
+      teamName: String(fr.team_name ?? ""),
+      schoolName: String(fr.school_name ?? ""),
+      donateToken: String(inserted.unique_link_token),
+    }).catch(() => undefined);
   }
 
   return NextResponse.json({ ok: true, alreadyJoined: false });

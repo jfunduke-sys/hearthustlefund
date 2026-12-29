@@ -25,7 +25,6 @@ import {
   payUrl,
   signupPaymentParticipant,
 } from "../lib/payment-campaign";
-import { getPostAuthHrefForCurrentUser } from "../lib/post-auth-route";
 import { maybeOfferBiometricUnlock } from "../lib/biometric-unlock";
 import { getSessionUser } from "../lib/auth-user";
 import {
@@ -88,7 +87,7 @@ export default function PaySetupScreen() {
       router.replace("/(tabs)/events");
       return;
     }
-    router.replace(await getPostAuthHrefForCurrentUser());
+    router.replace("/(tabs)/payments");
   }
 
   const [firstName, setFirstName] = useState("");

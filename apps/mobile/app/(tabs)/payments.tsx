@@ -111,8 +111,8 @@ export default function PaymentsTab() {
       <View style={styles.center}>
         <Text style={styles.muted}>No payment campaigns yet.</Text>
         {error ? <Text style={styles.err}>{error}</Text> : null}
-        <Pressable style={styles.btn} onPress={() => router.replace("/")}>
-          <Text style={styles.btnText}>Enter Code</Text>
+        <Pressable style={styles.btn} onPress={() => router.push("/(tabs)/scan")}>
+          <Text style={styles.btnText}>Scan / Enter Code</Text>
         </Pressable>
       </View>
     );
@@ -247,9 +247,9 @@ export default function PaymentsTab() {
 
       <Pressable
         style={styles.linkBtn}
-        onPress={() => router.push("/")}
+        onPress={() => router.push("/(tabs)/scan")}
       >
-        <Text style={styles.linkBtnText}>Join another campaign</Text>
+        <Text style={styles.linkBtnText}>Scan / Enter Code</Text>
       </Pressable>
     </ScrollView>
   );

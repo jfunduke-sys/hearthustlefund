@@ -44,7 +44,8 @@ export default function PrivacyPage() {
         <p>
           We collect information Organizations and participants provide for campaign
           setup and operation: participant names, roster details, contact lists that
-          users explicitly choose to upload, campaign metadata, and account login data.
+          users explicitly choose to upload, campaign metadata, account login data,
+          and an optional participant profile photo.
         </p>
 
         <h2 className="text-lg font-semibold text-hh-dark">How We Use Data</h2>
@@ -66,8 +67,10 @@ export default function PrivacyPage() {
         <p>
           The mobile app may request camera access so participants can scan an
           organizer&apos;s join QR code for a fundraiser, payment campaign, or
-          event. Camera frames are used on the device to read the code. We do
-          not store photos or video from that scan.
+          event, and so they can take an optional profile photo. Camera frames
+          used to read a join code stay on the device. We do not store photos or
+          video from that scan. An optional profile photo is stored only if the
+          participant chooses or takes one.
         </p>
 
         <h2 className="text-lg font-semibold text-hh-dark">Device Contacts</h2>

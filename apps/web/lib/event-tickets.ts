@@ -394,6 +394,19 @@ export async function sendPaidEventTicketEmailIfNeeded(
     ? await billLineTotal(admin, ticket.program_bill_id as string)
     : null;
   if (stated === 0) {
+    const { data: freeParticipant } = ticket.payment_campaign_participant_id
+      ? await admin
+          .from("payment_campaign_participants")
+          .select("user_id")
+          .eq("id", ticket.payment_campaign_participant_id)
+          .maybeSingle()
+      : { data: null };
+    const { maybeSendAdmitCopy } = await import("@/lib/participant-copy-email");
+    await maybeSendAdmitCopy({
+      userId: (freeParticipant?.user_id as string | null) ?? null,
+      eventTitle: await campaignTitle(admin, ticket.payment_campaign_id as string),
+      admitCode: ticket.admit_code as string,
+    }).catch(() => undefined);
     return { sent: false, skipped: true, error: null };
   }
 
@@ -407,7 +420,7 @@ export async function sendPaidEventTicketEmailIfNeeded(
       ticket.payment_campaign_participant_id
         ? admin
             .from("payment_campaign_participants")
-            .select("email, complimentary")
+            .select("email, complimentary, user_id")
             .eq("id", ticket.payment_campaign_participant_id)
             .maybeSingle()
         : Promise.resolve({ data: null }),
@@ -421,6 +434,16 @@ export async function sendPaidEventTicketEmailIfNeeded(
     ]);
   if (participant && (participant as { complimentary?: boolean }).complimentary) {
     return { sent: false, skipped: true, error: null };
+  }
+  const participantUserId =
+    (participant as { user_id?: string | null } | null)?.user_id ?? null;
+  if (participantUserId) {
+    const { participantEmailCopiesEnabled } = await import(
+      "@/lib/participant-account"
+    );
+    if (!(await participantEmailCopiesEnabled(participantUserId))) {
+      return { sent: false, skipped: true, error: null };
+    }
   }
 
   const to =

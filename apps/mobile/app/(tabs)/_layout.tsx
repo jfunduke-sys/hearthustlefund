@@ -1,28 +1,16 @@
 import { useEffect, useState } from "react";
 import { Redirect, Tabs } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
-import { HeaderLogOut } from "../../components/header-log-out";
-import { getSessionUser } from "../../lib/auth-user";
+import { HeaderAccountMenu } from "../../components/header-account-menu";
 import { subscribeSessionPresence } from "../../lib/auth-session-listener";
 import { supabase } from "../../lib/supabase";
 import { isCoachAccount } from "../../lib/coach-account";
-import { getParticipantCampaignAccess } from "../../lib/participant-campaign-access";
-
-type Branch =
-  | "pending"
-  | "coach"
-  | "fundraising"
-  | "payments"
-  | "both"
-  | "blocked";
+import { getSessionUser } from "../../lib/auth-user";
 
 export default function TabsLayout() {
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState(false);
-  const [branch, setBranch] = useState<Branch>("pending");
-  const [hasPayments, setHasPayments] = useState(false);
-  const [hasEvents, setHasEvents] = useState(false);
-  const [hasFundraising, setHasFundraising] = useState(false);
+  const [coach, setCoach] = useState<boolean | null>(null);
 
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => {
@@ -35,35 +23,18 @@ export default function TabsLayout() {
 
   useEffect(() => {
     if (!ready || !session) {
-      setBranch("pending");
+      setCoach(null);
       return;
     }
     let cancelled = false;
     void (async () => {
       const user = await getSessionUser();
       if (!user) {
-        if (!cancelled) setBranch("fundraising");
+        if (!cancelled) setCoach(false);
         return;
       }
-      const coach = await isCoachAccount(user.id);
-      if (coach) {
-        if (!cancelled) setBranch("coach");
-        return;
-      }
-      const access = await getParticipantCampaignAccess(user.id);
-      if (!access.allowed) {
-        await supabase.auth.signOut({ scope: "local" });
-        if (!cancelled) setBranch("blocked");
-        return;
-      }
-      if (!cancelled) {
-        setHasFundraising(access.hasFundraising);
-        setHasPayments(access.hasPayments);
-        setHasEvents(access.hasEvents);
-        if (access.mode === "payments") setBranch("payments");
-        else if (access.mode === "both") setBranch("both");
-        else setBranch("fundraising");
-      }
+      const isCoach = await isCoachAccount(user.id);
+      if (!cancelled) setCoach(isCoach);
     })();
     return () => {
       cancelled = true;
@@ -78,11 +49,11 @@ export default function TabsLayout() {
     );
   }
 
-  if (!session || branch === "blocked") {
+  if (!session) {
     return <Redirect href="/" />;
   }
 
-  if (branch === "pending") {
+  if (coach === null) {
     return (
       <View style={{ flex: 1, justifyContent: "center" }}>
         <ActivityIndicator size="large" color="#C0392B" />
@@ -90,13 +61,9 @@ export default function TabsLayout() {
     );
   }
 
-  if (branch === "coach") {
+  if (coach) {
     return <Redirect href="/(coach)/dashboard" />;
   }
-
-  const showFundraising = hasFundraising;
-  const showPayments = hasPayments;
-  const showEvents = hasEvents;
 
   return (
     <Tabs
@@ -106,45 +73,27 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: "#1A1A2E" },
         headerTintColor: "#fff",
         headerTitleStyle: { fontWeight: "600" },
-        headerRight: () => <HeaderLogOut />,
+        headerRight: () => <HeaderAccountMenu />,
         tabBarStyle: { borderTopColor: "#e2e8f0" },
       }}
     >
+      <Tabs.Screen name="home" options={{ title: "Home" }} />
+      <Tabs.Screen name="events" options={{ title: "My Events" }} />
+      <Tabs.Screen name="payments" options={{ title: "My Payments" }} />
+      <Tabs.Screen name="fundraisers" options={{ title: "My Fundraisers" }} />
+      <Tabs.Screen
+        name="scan"
+        options={{ title: "Scan / Enter Code", href: null }}
+      />
       <Tabs.Screen
         name="dashboard"
-        options={{
-          title: "Fundraising",
-          href: showFundraising ? undefined : null,
-        }}
-      />
-      <Tabs.Screen
-        name="events"
-        options={{
-          title: "My Events",
-          href: showEvents ? undefined : null,
-        }}
-      />
-      <Tabs.Screen
-        name="payments"
-        options={{
-          title: "Payments",
-          href: showPayments ? undefined : null,
-        }}
+        options={{ title: "Fundraiser", href: null }}
       />
       <Tabs.Screen
         name="messages"
-        options={{
-          title: "Send Messages",
-          href: showFundraising ? undefined : null,
-        }}
+        options={{ title: "Send Messages", href: null }}
       />
-      <Tabs.Screen
-        name="teams"
-        options={{
-          title: "Teams",
-          href: showFundraising ? undefined : null,
-        }}
-      />
+      <Tabs.Screen name="teams" options={{ title: "Teams", href: null }} />
     </Tabs>
   );
 }

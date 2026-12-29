@@ -47,6 +47,20 @@ export async function fetchLatestAthleteForUser(
   return { athlete: null, queryError: lastErr };
 }
 
+export async function fetchAthleteByIdForUser(
+  userId: string,
+  athleteId: string
+): Promise<{ athlete: AthleteRow | null; queryError: string | null }> {
+  const { data, error } = await supabase
+    .from("athletes")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("id", athleteId)
+    .maybeSingle();
+  if (error) return { athlete: null, queryError: error.message };
+  return { athlete: (data as AthleteRow | null) ?? null, queryError: null };
+}
+
 /**
  * Fallback: Next.js API verifies the JWT and reads `athletes` with the service role.
  * Requires EXPO_PUBLIC_API_URL to point at the web app (e.g. http://localhost:3000).

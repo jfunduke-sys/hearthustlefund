@@ -70,12 +70,15 @@ type Props = {
   prefilledCode?: string;
   /** When true, look up payment campaigns before fundraisers. */
   preferPayment?: boolean;
+  /** Signed-in Scan / Enter Code stays inside the account. */
+  signedInScan?: boolean;
 };
 
 export default function AthleteEntry({
   initialTab = "join",
   prefilledCode,
   preferPayment = false,
+  signedInScan = false,
 }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -405,10 +408,14 @@ export default function AthleteEntry({
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
       >
-        <Image source={APP_LOGO} style={styles.appLogo} resizeMode="contain" />
-        <Text style={styles.title}>Heart & Hustle</Text>
-        <Text style={styles.sub}>Fundraising, payments, and events</Text>
-        {signedIn ? (
+        {signedInScan ? null : (
+          <>
+            <Image source={APP_LOGO} style={styles.appLogo} resizeMode="contain" />
+            <Text style={styles.title}>Heart & Hustle</Text>
+            <Text style={styles.sub}>Fundraising, payments, and events</Text>
+          </>
+        )}
+        {signedIn && !signedInScan ? (
           <Pressable
             style={styles.linkBtn}
             onPress={() => {
@@ -417,34 +424,41 @@ export default function AthleteEntry({
               );
             }}
           >
-            <Text style={styles.linkBtnText}>Back to my campaigns</Text>
+            <Text style={styles.linkBtnText}>Back to Home</Text>
           </Pressable>
         ) : null}
 
-        <View style={styles.segment}>
-          <Pressable
-            style={[styles.segBtn, tab === "join" && styles.segBtnActive]}
-            onPress={() => setTab("join")}
-          >
-            <Text
-              style={[styles.segText, tab === "join" && styles.segTextActive]}
+        {signedInScan ? (
+          <Text style={styles.sub}>
+            Scan a QR code or enter a join code for a new event, payment, or
+            fundraiser.
+          </Text>
+        ) : (
+          <View style={styles.segment}>
+            <Pressable
+              style={[styles.segBtn, tab === "join" && styles.segBtnActive]}
+              onPress={() => setTab("join")}
             >
-              Enter Code
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[styles.segBtn, tab === "signin" && styles.segBtnActive]}
-            onPress={() => setTab("signin")}
-          >
-            <Text
-              style={[styles.segText, tab === "signin" && styles.segTextActive]}
+              <Text
+                style={[styles.segText, tab === "join" && styles.segTextActive]}
+              >
+                Enter Code
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.segBtn, tab === "signin" && styles.segBtnActive]}
+              onPress={() => setTab("signin")}
             >
-              Sign In
-            </Text>
-          </Pressable>
-        </View>
+              <Text
+                style={[styles.segText, tab === "signin" && styles.segTextActive]}
+              >
+                Sign In
+              </Text>
+            </Pressable>
+          </View>
+        )}
 
-        {tab === "join" ? (
+        {tab === "join" || signedInScan ? (
           <View style={styles.panel}>
             {!fundraiser && !paymentCampaign ? (
               <>
