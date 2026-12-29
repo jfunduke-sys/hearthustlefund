@@ -76,18 +76,20 @@ export function HeaderAccountMenu({
         animationType="fade"
         onRequestClose={() => setOpen(false)}
       >
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+        <Pressable accessible={false} style={styles.backdrop} onPress={() => setOpen(false)}>
           <View style={styles.menu}>
             <Pressable
+              accessibilityRole="button"
               style={styles.item}
               onPress={() => {
                 setOpen(false);
-                router.replace(homeHref);
+                router.navigate(homeHref);
               }}
             >
               <Text style={styles.itemText}>Home</Text>
             </Pressable>
             <Pressable
+              accessibilityRole="button"
               style={styles.item}
               onPress={() => {
                 setOpen(false);
@@ -97,6 +99,7 @@ export function HeaderAccountMenu({
               <Text style={styles.itemText}>Account Info</Text>
             </Pressable>
             <Pressable
+              accessibilityRole="button"
               style={styles.item}
               onPress={() => {
                 setOpen(false);

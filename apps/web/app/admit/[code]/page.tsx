@@ -7,6 +7,7 @@ import { BRAND } from "@/lib/brand";
 import { loadEventTicketByAdmitCode } from "@/lib/event-tickets";
 import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 import TicketLive from "./ticket-live";
+import { loadTicketEventInfo } from "@/lib/ticket-event-info";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
@@ -32,7 +33,11 @@ export default async function AdmitTicketPage({
     "https://www.hearthustlefund.com";
   const admitUrl = `${base}/admit/${encodeURIComponent(ticket.admitCode)}`;
   const qrSrc = `/api/qr?url=${encodeURIComponent(admitUrl)}`;
-  const lightShow = await publicLightShowStateForCampaign(ticket.campaignId);
+  const [show, info] = await Promise.all([
+    publicLightShowStateForCampaign(ticket.campaignId),
+    loadTicketEventInfo(ticket.campaignId),
+  ]);
+  const lightShow = info.eventEnded ? null : show;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -46,8 +51,10 @@ export default async function AdmitTicketPage({
       <TicketLive
         admitCode={ticket.admitCode}
         qrSrc={qrSrc}
+        eventDateLabel={info.eventDateLabel}
         initial={{
           status: ticket.status,
+          eventEnded: info.eventEnded,
           holderName: ticket.holderName,
           campaignTitle: ticket.campaignTitle,
           organizationName: ticket.organizationName,

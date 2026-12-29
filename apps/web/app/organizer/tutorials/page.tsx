@@ -271,6 +271,11 @@ export default async function OrganizerTutorialsPage() {
                 update the event date or finish time first.
               </li>
               <li>
+                Once an event is Closed, unused guest tickets show as Expired
+                and their QR codes are hidden. Wait to click End Event until
+                everyone has arrived.
+              </li>
+              <li>
                 Copy QR Code copies the ticket QR or the light show QR. You do
                 not need to download the image.
               </li>
@@ -317,9 +322,10 @@ export default async function OrganizerTutorialsPage() {
                 unknown code shows Do Not Admit.
               </li>
               <li>
-                After a valid scan, the guest ticket page and the My Events
-                admit pass in the app can show a Join the flashlight show link
-                if the light show is on.
+                After a valid scan, the ticket moves to Checked In in My
+                Events and is marked Used. The guest ticket page and the My
+                Events admit pass in the app can show a Join the flashlight
+                show link if the light show is on.
               </li>
               <li>
                 Invite co-organizers if more than one entrance needs a scanner.
@@ -521,6 +527,11 @@ export default async function OrganizerTutorialsPage() {
                 Scan / Enter Code without leaving the account. Free-event
                 tickets appear in My Events after they join. Paid tickets open
                 the pay page, then show in My Events after payment.
+              </li>
+              <li>
+                Each ticket in My Events shows the event date and time. Ready
+                tickets appear first, then Checked In tickets, then Past &amp;
+                Inactive Tickets for events that have closed.
               </li>
               <li>
                 Tickets, payments, and fundraising stay in one place in the

@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { groupMyEvents, inactiveTicketCopy } from "@heart-and-hustle/shared";
 import {
   fetchPaymentMemberships,
   isEventMembership,
@@ -122,6 +123,8 @@ export default function EventsTab() {
     );
   }
 
+  const sections = groupMyEvents(events);
+
   return (
     <ScrollView
       contentContainerStyle={[
@@ -138,141 +141,164 @@ export default function EventsTab() {
       </Text>
       {error ? <Text style={styles.err}>{error}</Text> : null}
 
-      {events.map((m) =>
-        m.passes?.length ? (
-          <View key={m.participantId} style={styles.card}>
-            <Text style={styles.cardTitle}>{m.campaignTitle}</Text>
-            <Text style={styles.cardSub}>
-              {m.organizationName}
-              {m.programName ? ` · ${m.programName}` : ""}
-            </Text>
-            {m.amountDue > 0 ? (
-              <Text style={styles.amount}>
-                ${m.amountDue.toFixed(2)}
-                {m.passes.length > 1 ? " · Double ticket" : ""}
-              </Text>
-            ) : null}
-            <EventPassCards passes={m.passes} eventTitle={m.campaignTitle} />
-          </View>
-        ) : (
-        <View key={m.participantId} style={styles.card}>
-          <View style={styles.cardTop}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>{m.campaignTitle}</Text>
-              <Text style={styles.cardSub}>
-                {m.organizationName}
-                {m.programName ? ` · ${m.programName}` : ""}
-              </Text>
-              <Text style={styles.cardName}>{m.fullName}</Text>
-            </View>
-            <View
-              style={[
-                styles.badge,
-                ticketReady(m) ? styles.badgePaid : styles.badgeOpen,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.badgeText,
-                  ticketReady(m) ? styles.badgeTextPaid : styles.badgeTextOpen,
-                ]}
-              >
-                {m.ticketStatus === "checked_in"
-                  ? "Used"
-                  : m.ticketStatus === "void"
-                    ? "Void"
-                    : ticketReady(m)
-                      ? m.complimentary || m.amountDue === 0
-                        ? "Ready"
-                        : "Paid"
-                      : "Unpaid"}
-              </Text>
-            </View>
-          </View>
+      {sections[0]?.key !== "active" ? (
+        <Text style={styles.noneActive}>No upcoming tickets.</Text>
+      ) : null}
 
-          <Text style={styles.amount}>
-            {m.complimentary
-              ? "Comp ticket"
-              : m.amountDue === 0
-                ? "Free"
-                : `$${m.amountDue.toFixed(2)}`}
-          </Text>
-
-          {ticketReady(m) && m.admitQrUrl ? (
-            <>
-              <Text style={styles.admitLabel}>Admit code · scan once</Text>
-              <Image
-                source={{ uri: m.admitQrUrl }}
-                style={styles.qr}
-                accessibilityLabel="Event admit QR code"
-              />
-              {m.admitCode ? (
-                <Text style={styles.admitCode}>{m.admitCode}</Text>
-              ) : null}
-              {m.ticketStatus === "checked_in" ? (
-                <Text style={styles.usedNote}>This ticket has already been used.</Text>
-              ) : m.ticketStatus === "void" ? (
-                <Text style={styles.usedNote}>This ticket is no longer valid.</Text>
-              ) : (
-                <Text style={styles.readyNote}>Ready to scan at the door.</Text>
-              )}
-            </>
-          ) : (
-            <Text style={styles.unpaidNote}>
-              Pay for this ticket to receive the admit code.
-            </Text>
-          )}
-
-          {ticketReady(m) && m.ticketStatus !== "void" && m.lightShowUrl ? (
-            <View style={styles.lightShowBox}>
-              <Text style={styles.lightShowCopy}>
-                {m.ticketStatus === "checked_in"
-                  ? "Join the flashlight show now and keep that page open for every sequence."
-                  : "You can join the flashlight show now, or after you are checked in. Keep that page open for every sequence."}
-              </Text>
-              <Pressable
-                style={styles.btnPrimary}
-                onPress={() => void Linking.openURL(m.lightShowUrl!)}
-              >
-                <Text style={styles.btnText}>Join the flashlight show</Text>
-              </Pressable>
+      {sections.map((section) => (
+        <View key={section.key}>
+          {section.title ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle} accessibilityRole="header">{section.title}</Text>
+              <Text style={styles.sectionNote}>{section.note}</Text>
             </View>
           ) : null}
+          {section.items.map((m) => {
+            const past = section.key === "past";
+            const [day, hours] = (m.eventDateLabel ?? "").split(" · ");
+            const date = day ? (
+              <View>
+                <Text style={[styles.cardDate, past && styles.pastText]}>{day}</Text>
+                {hours ? (
+                  <Text style={[styles.cardTime, past && styles.pastText]}>
+                    {hours.charAt(0).toUpperCase() + hours.slice(1)}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null;
+            if (m.passes?.length) {
+              return (
+                <View key={m.participantId} style={[styles.card, past && styles.cardPast]}>
+                  <Text style={[styles.cardTitle, past && styles.pastText]}>{m.campaignTitle}</Text>
+                  <Text style={styles.cardSub}>
+                    {m.organizationName}
+                    {m.programName ? ` · ${m.programName}` : ""}
+                  </Text>
+                  {date}
+                  {m.amountDue > 0 ? (
+                    <Text style={[styles.amount, past && styles.amountPast]}>
+                      ${m.amountDue.toFixed(2)}
+                      {m.passes.length > 1 ? " · Double ticket" : ""}
+                    </Text>
+                  ) : null}
+                  <EventPassCards passes={m.passes} eventTitle={m.campaignTitle} ended={m.eventEnded === true} />
+                </View>
+              );
+            }
+            const inactive = inactiveTicketCopy(m.ticketStatus, m.eventEnded);
+            const scannable = !inactive && ticketReady(m);
+            return (
+              <View key={m.participantId} style={[styles.card, past && styles.cardPast]}>
+                <View style={styles.cardTop}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.cardTitle, past && styles.pastText]}>{m.campaignTitle}</Text>
+                    <Text style={styles.cardSub}>
+                      {m.organizationName}
+                      {m.programName ? ` · ${m.programName}` : ""}
+                    </Text>
+                    <Text style={styles.cardName}>{m.fullName}</Text>
+                    {date}
+                  </View>
+                  <View
+                    style={[
+                      styles.badge,
+                      inactive ? styles.badgeInactive : scannable ? styles.badgePaid : styles.badgeOpen,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.badgeText,
+                        inactive ? styles.badgeTextInactive : scannable ? styles.badgeTextPaid : styles.badgeTextOpen,
+                      ]}
+                    >
+                      {inactive
+                        ? inactive.badge
+                        : scannable
+                          ? m.complimentary || m.amountDue === 0
+                            ? "Ready"
+                            : "Paid"
+                          : "Unpaid"}
+                    </Text>
+                  </View>
+                </View>
 
-          {ticketReady(m) && m.admitUrl ? (
-            <View style={styles.actions}>
-              <Pressable style={styles.btnDark} onPress={() => void copyTicket(m)}>
-                <Text style={styles.btnText}>
-                  {copiedId === m.participantId ? "Copied" : "Copy Code"}
+                <Text style={[styles.amount, past && styles.amountPast]}>
+                  {m.complimentary
+                    ? "Comp ticket"
+                    : m.amountDue === 0
+                      ? "Free"
+                      : `$${m.amountDue.toFixed(2)}`}
                 </Text>
-              </Pressable>
-              <Pressable
-                style={styles.btnOutline}
-                onPress={() => void shareTicket(m)}
-              >
-                <Text style={styles.btnOutlineText}>Share</Text>
-              </Pressable>
-            </View>
-          ) : m.payUrl ? (
-            <Pressable
-              style={styles.btnPrimary}
-              onPress={() => void Linking.openURL(m.payUrl!)}
-            >
-              <Text style={styles.btnText}>Open Pay Page</Text>
-            </Pressable>
-          ) : null}
 
-          {ticketReady(m) && m.admitUrl ? (
-            <Pressable
-              style={styles.btnPrimary}
-              onPress={() => void Linking.openURL(m.admitUrl!)}
-            >
-              <Text style={styles.btnText}>Show Ticket</Text>
-            </Pressable>
-          ) : null}
+                {inactive ? (
+                  <Text style={styles.inactiveNote}>{inactive.note}</Text>
+                ) : scannable && m.admitQrUrl ? (
+                  <>
+                    <Text style={styles.admitLabel}>Admit code · scan once</Text>
+                    <Image
+                      source={{ uri: m.admitQrUrl }}
+                      style={styles.qr}
+                      accessibilityLabel="Event admit QR code"
+                    />
+                    {m.admitCode ? (
+                      <Text style={styles.admitCode}>{m.admitCode}</Text>
+                    ) : null}
+                    <Text style={styles.readyNote}>Ready to scan at the door.</Text>
+                  </>
+                ) : (
+                  <Text style={styles.unpaidNote}>
+                    Pay for this ticket to receive the admit code.
+                  </Text>
+                )}
+
+                {ticketReady(m) && !m.eventEnded && m.ticketStatus !== "void" && m.lightShowUrl ? (
+                  <View style={styles.lightShowBox}>
+                    <Text style={styles.lightShowCopy}>
+                      {m.ticketStatus === "checked_in"
+                        ? "Join the flashlight show now and keep that page open for every sequence."
+                        : "You can join the flashlight show now, or after you are checked in. Keep that page open for every sequence."}
+                    </Text>
+                    <Pressable
+                      style={styles.btnPrimary}
+                      onPress={() => void Linking.openURL(m.lightShowUrl!)}
+                    >
+                      <Text style={styles.btnText}>Join the flashlight show</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+
+                {inactive ? null : scannable && m.admitUrl ? (
+                  <>
+                    <View style={styles.actions}>
+                      <Pressable style={styles.btnDark} onPress={() => void copyTicket(m)}>
+                        <Text style={styles.btnText}>
+                          {copiedId === m.participantId ? "Copied" : "Copy Code"}
+                        </Text>
+                      </Pressable>
+                      <Pressable style={styles.btnOutline} onPress={() => void shareTicket(m)}>
+                        <Text style={styles.btnOutlineText}>Share</Text>
+                      </Pressable>
+                    </View>
+                    <Pressable
+                      style={styles.btnPrimary}
+                      onPress={() => void Linking.openURL(m.admitUrl!)}
+                    >
+                      <Text style={styles.btnText}>Show Ticket</Text>
+                    </Pressable>
+                  </>
+                ) : m.payUrl ? (
+                  <Pressable
+                    style={styles.btnPrimary}
+                    onPress={() => void Linking.openURL(m.payUrl!)}
+                  >
+                    <Text style={styles.btnText}>Open Pay Page</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          })}
         </View>
-        )
-      )}
+      ))}
 
       <Pressable style={styles.linkBtn} onPress={() => router.push("/(tabs)/scan")}>
         <Text style={styles.linkBtnText}>Scan / Enter Code</Text>
@@ -306,6 +332,18 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 17, fontWeight: "700", color: "#1A1A2E" },
   cardSub: { marginTop: 4, fontSize: 13, color: "#64748b" },
   cardName: { marginTop: 6, fontSize: 14, fontWeight: "600", color: "#334155" },
+  cardDate: { marginTop: 8, fontSize: 15, fontWeight: "700", color: "#1A1A2E" },
+  cardTime: { marginTop: 2, fontSize: 14, fontWeight: "600", color: "#334155" },
+  cardPast: { backgroundColor: "#f1f5f9" },
+  pastText: { color: "#64748b" },
+  amountPast: { marginTop: 8, fontSize: 15, color: "#64748b" },
+  badgeInactive: { backgroundColor: "#e2e8f0" },
+  badgeTextInactive: { color: "#475569" },
+  inactiveNote: { marginTop: 10, fontSize: 14, color: "#475569", fontWeight: "600" },
+  noneActive: { marginTop: 20, color: "#64748b", textAlign: "center" },
+  section: { marginTop: 32 },
+  sectionTitle: { fontSize: 19, fontWeight: "800", color: "#1A1A2E" },
+  sectionNote: { marginTop: 4, fontSize: 13, color: "#64748b" },
   badge: {
     borderRadius: 999,
     paddingHorizontal: 10,
@@ -345,13 +383,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 13,
     color: "#166534",
-    fontWeight: "600",
-  },
-  usedNote: {
-    marginTop: 6,
-    textAlign: "center",
-    fontSize: 13,
-    color: "#92400e",
     fontWeight: "600",
   },
   unpaidNote: {

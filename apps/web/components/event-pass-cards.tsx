@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  EVENT_EXPIRED_NOTE,
   FREE_STUDENT_PASS_LABEL,
   GUEST_APPROVAL_LABEL,
   OUTSIDE_GUEST_BADGE,
@@ -70,7 +71,7 @@ function ShareGuestPass({ pass, eventTitle }: { pass: PublicEventPass; eventTitl
   );
 }
 
-function PassCard({ pass, eventTitle, canShare }: { pass: PublicEventPass; eventTitle: string; canShare: boolean }) {
+function PassCard({ pass, eventTitle, canShare, ended }: { pass: PublicEventPass; eventTitle: string; canShare: boolean; ended: boolean }) {
   const student = pass.kind === "student";
   const used = pass.status === "checked_in";
   const voided = pass.status === "void";
@@ -78,9 +79,13 @@ function PassCard({ pass, eventTitle, canShare }: { pass: PublicEventPass; event
   return (
     <section
       aria-label={`Pass for ${pass.holderName}`}
-      className={`overflow-hidden rounded-2xl border-2 bg-white text-center ${student ? "border-violet-600" : "border-slate-200"}`}
+      className={`overflow-hidden rounded-2xl border-2 text-center ${ended ? "bg-slate-50" : "bg-white"} ${student && !ended ? "border-violet-600" : "border-slate-200"}`}
     >
-      {student ? (
+      {student && ended ? (
+        <p className="bg-slate-200 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-slate-600">
+          {FREE_STUDENT_PASS_LABEL}
+        </p>
+      ) : student ? (
         <p className="bg-violet-700 px-4 py-3 text-xl font-black tracking-widest text-white">
           {FREE_STUDENT_PASS_LABEL}
         </p>
@@ -93,7 +98,7 @@ function PassCard({ pass, eventTitle, canShare }: { pass: PublicEventPass; event
         <div className="space-y-1">
           <h2 className={`font-bold text-hh-dark ${student ? "text-2xl" : "text-xl"}`}>{pass.holderName}</h2>
           {linked ? <p className="text-sm font-medium text-slate-700">{linked}</p> : null}
-          {pass.outsideGuest ? (
+          {pass.outsideGuest && !ended ? (
             <>
               <OutsideGuestBadges pass={pass} />
               <p className="text-sm text-slate-600">School: {pass.school}</p>
@@ -104,6 +109,10 @@ function PassCard({ pass, eventTitle, canShare }: { pass: PublicEventPass; event
         {voided ? (
           <p className="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
             {student ? "This pass was revoked." : "This pass is no longer valid."}
+          </p>
+        ) : ended ? (
+          <p className="rounded-lg bg-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">
+            {used ? "This ticket has already been scanned." : EVENT_EXPIRED_NOTE}
           </p>
         ) : pass.approvalStatus === "pending" ? (
           <p className="rounded-lg bg-amber-50 px-4 py-4 text-sm text-amber-950">
@@ -134,7 +143,7 @@ function PassCard({ pass, eventTitle, canShare }: { pass: PublicEventPass; event
           </>
         ) : null}
 
-        {student && !voided && !used ? (
+        {student && !voided && !used && !ended ? (
           <p className="rounded-lg bg-violet-50 px-4 py-3 text-sm font-semibold text-violet-900">{STUDENT_ID_NOTE}</p>
         ) : null}
 
@@ -145,7 +154,7 @@ function PassCard({ pass, eventTitle, canShare }: { pass: PublicEventPass; event
           </Link>
         ) : null}
 
-        {canShare && pass.kind === "double_guest" && !voided ? (
+        {canShare && pass.kind === "double_guest" && !voided && !used && !ended ? (
           <ShareGuestPass pass={pass} eventTitle={eventTitle} />
         ) : null}
       </div>
@@ -183,7 +192,7 @@ export function EventPassCards({ initial }: { initial: PublicEventPassGroup }) {
   return (
     <div className="space-y-4">
       {group.passes.map((pass) => (
-        <PassCard key={pass.token} pass={pass} eventTitle={group.campaignTitle} canShare={group.passes.length > 1} />
+        <PassCard key={pass.token} pass={pass} eventTitle={group.campaignTitle} canShare={group.passes.length > 1} ended={group.eventEnded === true} />
       ))}
     </div>
   );

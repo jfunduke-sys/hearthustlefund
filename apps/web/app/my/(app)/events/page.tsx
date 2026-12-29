@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
+import { groupMyEvents } from "@heart-and-hustle/shared";
 import { isMyEvent } from "@/lib/my-app-client";
 import { MembershipCard } from "../membership-card";
 import { EmptyState, EnterCodeLink, PageHeading, useMyData } from "../shell";
@@ -18,7 +19,8 @@ function SavedNote() {
 export default function MyEventsPage() {
   const { memberships, refreshMemberships } = useMyData();
   const events = memberships.filter(isMyEvent);
-  const waiting = events.some((m) => m.ticketStatus === "issued" && !m.passes?.length);
+  const sections = groupMyEvents(events);
+  const waiting = events.some((m) => m.ticketStatus === "issued" && !m.eventEnded);
 
   useEffect(() => {
     if (!waiting) return;
@@ -34,7 +36,18 @@ export default function MyEventsPage() {
       <Suspense><SavedNote /></Suspense>
       {events.length ? (
         <>
-          {events.map((m) => <MembershipCard key={m.participantId} m={m} />)}
+          {sections[0]?.key !== "active" ? <p className="py-4 text-center text-slate-600">No upcoming tickets.</p> : null}
+          {sections.map((s) => (
+            <section key={s.key} className="space-y-4" aria-label={s.title ?? "Upcoming tickets"}>
+              {s.title ? (
+                <div className="pt-4">
+                  <h2 className="text-xl font-extrabold text-hh-dark">{s.title}</h2>
+                  <p className="text-sm text-slate-600">{s.note}</p>
+                </div>
+              ) : null}
+              {s.items.map((m) => <MembershipCard key={m.participantId} m={m} />)}
+            </section>
+          ))}
           <EnterCodeLink />
         </>
       ) : (

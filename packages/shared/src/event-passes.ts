@@ -216,6 +216,8 @@ export type PublicEventPass = EventPassDetails & {
 export type PublicEventPassGroup = {
   campaignTitle: string;
   organizationName: string;
+  eventDateLabel?: string | null;
+  eventEnded?: boolean;
   passes: PublicEventPass[];
 };
 

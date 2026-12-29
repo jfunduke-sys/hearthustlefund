@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Clipboard, Image, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import {
+  EVENT_EXPIRED_NOTE,
   FREE_STUDENT_PASS_LABEL,
   GUEST_APPROVAL_LABEL,
   OUTSIDE_GUEST_BADGE,
@@ -13,7 +14,7 @@ import {
 const APPROVAL_BG = { pending: "#fef3c7", approved: "#dcfce7", declined: "#fee2e2" } as const;
 
 /** Double ticket and Free Student passes inside My Events. */
-export default function EventPassCards({ passes, eventTitle }: { passes: PublicEventPass[]; eventTitle: string }) {
+export default function EventPassCards({ passes, eventTitle, ended = false }: { passes: PublicEventPass[]; eventTitle: string; ended?: boolean }) {
   const [copied, setCopied] = useState<string | null>(null);
 
   function copy(pass: PublicEventPass) {
@@ -42,14 +43,14 @@ export default function EventPassCards({ passes, eventTitle }: { passes: PublicE
         const used = pass.status === "checked_in";
         const linked = linkedPersonLabel(pass.kind, pass.linkedName);
         return (
-          <View key={pass.token} style={[styles.card, student && styles.studentCard]}>
-            <Text style={[styles.header, student && styles.studentHeader]}>
+          <View key={pass.token} style={[styles.card, student && !ended && styles.studentCard, ended && styles.endedCard]}>
+            <Text style={[styles.header, student && !ended && styles.studentHeader]}>
               {student ? FREE_STUDENT_PASS_LABEL : `DOUBLE TICKET · ${pass.kind === "double_guest" ? "GUEST" : "TICKET HOLDER"}`}
             </Text>
             <View style={styles.body}>
               <Text style={[styles.name, student && styles.studentName]}>{pass.holderName}</Text>
               {linked ? <Text style={styles.linked}>{linked}</Text> : null}
-              {pass.outsideGuest ? (
+              {pass.outsideGuest && !ended ? (
                 <>
                   <View style={styles.badges}>
                     <Text style={[styles.badge, { backgroundColor: "#e0e7ff" }]}>{OUTSIDE_GUEST_BADGE}</Text>
@@ -65,6 +66,8 @@ export default function EventPassCards({ passes, eventTitle }: { passes: PublicE
 
               {voided ? (
                 <Text style={[styles.status, styles.bad]}>{student ? "This pass was revoked." : "This pass is no longer valid."}</Text>
+              ) : ended ? (
+                <Text style={[styles.status, styles.ended]}>{used ? "This ticket has already been scanned." : EVENT_EXPIRED_NOTE}</Text>
               ) : pass.approvalStatus === "pending" ? (
                 <Text style={[styles.status, styles.wait]}>
                   Pass locked: Pending Approval. The QR code appears here after the organizer approves this guest.
@@ -83,7 +86,7 @@ export default function EventPassCards({ passes, eventTitle }: { passes: PublicE
                 </>
               ) : null}
 
-              {student && !voided && !used ? <Text style={[styles.status, styles.studentNote]}>{STUDENT_ID_NOTE}</Text> : null}
+              {student && !voided && !used && !ended ? <Text style={[styles.status, styles.studentNote]}>{STUDENT_ID_NOTE}</Text> : null}
 
               {pass.lightShowPath ? (
                 <Pressable style={styles.primary} onPress={() => void Linking.openURL(pass.lightShowPath!)}>
@@ -91,7 +94,7 @@ export default function EventPassCards({ passes, eventTitle }: { passes: PublicE
                 </Pressable>
               ) : null}
 
-              {pass.kind === "double_guest" && !voided ? (
+              {pass.kind === "double_guest" && !voided && !used && !ended ? (
                 <View style={styles.row}>
                   <Pressable style={styles.outline} onPress={() => copy(pass)}>
                     <Text style={styles.outlineText}>{copied === pass.token ? "Copied" : "Copy guest link"}</Text>
@@ -102,9 +105,11 @@ export default function EventPassCards({ passes, eventTitle }: { passes: PublicE
                 </View>
               ) : null}
 
-              <Pressable style={styles.link} onPress={() => void Linking.openURL(pass.passPath)}>
-                <Text style={styles.linkText}>Show Ticket</Text>
-              </Pressable>
+              {!ended && !used && !voided ? (
+                <Pressable style={styles.link} onPress={() => void Linking.openURL(pass.passPath)}>
+                  <Text style={styles.linkText}>Show Ticket</Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         );
@@ -116,6 +121,8 @@ export default function EventPassCards({ passes, eventTitle }: { passes: PublicE
 const styles = StyleSheet.create({
   card: { marginTop: 14, borderWidth: 2, borderColor: "#e2e8f0", borderRadius: 12, overflow: "hidden", backgroundColor: "#fff" },
   studentCard: { borderColor: "#7c3aed" },
+  endedCard: { backgroundColor: "#f1f5f9", borderColor: "#e2e8f0" },
+  ended: { backgroundColor: "#e2e8f0", color: "#475569" },
   header: { backgroundColor: "#f1f5f9", color: "#475569", textAlign: "center", paddingVertical: 8, fontSize: 12, fontWeight: "700", letterSpacing: 1 },
   studentHeader: { backgroundColor: "#6d28d9", color: "#fff", fontSize: 18, fontWeight: "900", letterSpacing: 2, paddingVertical: 12 },
   body: { padding: 14, alignItems: "center", gap: 8 },

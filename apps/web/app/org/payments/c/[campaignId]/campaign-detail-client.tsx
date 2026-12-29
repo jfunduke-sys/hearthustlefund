@@ -11,6 +11,7 @@ import {
   type PaymentAccountMemberRole,
   type PaymentCampaignStatus,
   type PayoutMethod,
+  END_EVENT_CONFIRM,
 } from "@heart-and-hustle/shared";
 import { StatusBadge } from "@/components/status-badge";
 import { createClient } from "@/lib/supabase/client";
@@ -462,7 +463,8 @@ export default function CampaignDetailClient({
                 <Button
                   variant="secondary"
                   disabled={pending}
-                  onClick={() =>
+                  onClick={() => {
+                    if (isEvent && !window.confirm(END_EVENT_CONFIRM)) return;
                     run(async () => {
                       await closePaymentCampaign({
                         paymentAccountId,
@@ -470,8 +472,8 @@ export default function CampaignDetailClient({
                       });
                       router.refresh();
                       return isEvent ? "Event ended." : "Campaign closed.";
-                    })
-                  }
+                    });
+                  }}
                 >
                   {isEvent ? "End Event" : "Close Campaign"}
                 </Button>

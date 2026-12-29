@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { myEventsSummary } from "@heart-and-hustle/shared";
 import { fetchParticipantFundraisers } from "../../lib/participant-account";
 import {
   fetchPaymentMemberships,
@@ -21,7 +22,7 @@ export default function ParticipantHomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [name, setName] = useState<string | null>(null);
-  const [eventCount, setEventCount] = useState(0);
+  const [eventSummary, setEventSummary] = useState<string | null>(null);
   const [paymentCount, setPaymentCount] = useState(0);
   const [fundraiserCount, setFundraiserCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -38,7 +39,7 @@ export default function ParticipantHomeScreen() {
         fetchPaymentMemberships(session.access_token),
         fetchParticipantFundraisers(session.access_token),
       ]);
-      setEventCount(memberships.filter(isEventMembership).length);
+      setEventSummary(myEventsSummary(memberships.filter(isEventMembership)));
       setPaymentCount(memberships.filter((m) => !isEventMembership(m)).length);
       setFundraiserCount(fundraisers.length);
     } catch {
@@ -91,9 +92,7 @@ export default function ParticipantHomeScreen() {
       >
         <Text style={styles.cardTitle}>My Events</Text>
         <Text style={styles.cardCopy}>
-          {eventCount === 0
-            ? "No tickets yet. Scan or enter a code to join."
-            : `${eventCount} ticket${eventCount === 1 ? "" : "s"}`}
+          {eventSummary ?? "No tickets yet. Scan or enter a code to join."}
         </Text>
       </Pressable>
 

@@ -162,3 +162,17 @@ test("double tickets save together", async () => {
   assert.equal((await create(token)).status, 200);
   assert.equal((await events(db.users[0]!))[0]!.passes.length, 2);
 });
+
+test("My Events reports the event date and whether it ended", async () => {
+  const user = db.addUser("pat@home.com");
+  event.event_start_time = "19:00:00";
+  await buy({ userId: user.id });
+  const [open] = await events(user);
+  assert.equal(open!.eventDate, "2099-01-01");
+  assert.equal(open!.eventDateLabel, "Thu, Jan 1, 2099 · starts 7:00 PM");
+  assert.equal(open!.eventEnded, false);
+  Object.assign(event, { status: "closed", closed_at: new Date().toISOString(), light_show_enabled: true, light_show_join_code: "SHOWAAA" });
+  const [ended] = await events(user);
+  assert.equal(ended!.eventEnded, true);
+  assert.equal(ended!.lightShowUrl, null);
+});

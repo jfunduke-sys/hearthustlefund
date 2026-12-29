@@ -23,3 +23,4 @@ export * from "./event-status";
 export * from "./us-states";
 export * from "./event-passes";
 export * from "./ticket-account";
+export * from "./my-events";

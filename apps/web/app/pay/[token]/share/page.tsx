@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { loadTicketEventInfo } from "@/lib/ticket-event-info";
 import { loadPassesForBills } from "@/lib/event-passes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import PayLinkShareClient from "./share-client";
@@ -102,6 +103,9 @@ export default async function PayLinkSharePage({
     : null;
   const ticket =
     loadedTicket && loadedTicket.status !== "void" ? loadedTicket : null;
+  if (ticket && (await loadTicketEventInfo(ticket.campaignId)).eventEnded) {
+    redirect(`/admit/${encodeURIComponent(ticket.admitCode)}`);
+  }
   const admitUrl = ticket
     ? `${base}/admit/${encodeURIComponent(ticket.admitCode)}`
     : null;

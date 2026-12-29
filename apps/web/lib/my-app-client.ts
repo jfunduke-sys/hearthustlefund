@@ -39,6 +39,9 @@ export type MyMembership = {
   ticketStatus: string | null;
   complimentary: boolean;
   lightShowJoinCode: string | null;
+  eventDate?: string | null;
+  eventDateLabel?: string | null;
+  eventEnded?: boolean;
   passes?: PublicEventPass[];
 };
 

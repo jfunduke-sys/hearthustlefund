@@ -39,6 +39,9 @@ export type PaymentMembership = {
   lightShowEnabled?: boolean;
   lightShowJoinCode?: string | null;
   lightShowUrl?: string | null;
+  eventDate?: string | null;
+  eventDateLabel?: string | null;
+  eventEnded?: boolean;
   /** Double ticket or Free Student passes, with absolute URLs. */
   passes?: PublicEventPass[];
 };

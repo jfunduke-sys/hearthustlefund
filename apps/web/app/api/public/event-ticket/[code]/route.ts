@@ -3,6 +3,7 @@ import { loadEventTicketByAdmitCode } from "@/lib/event-tickets";
 import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 import { passLightShowCode } from "@heart-and-hustle/shared";
 import { loadPassBy, passRowUsable } from "@/lib/event-passes";
+import { loadTicketEventInfo } from "@/lib/ticket-event-info";
 
 export const dynamic = "force-dynamic";
 
@@ -14,8 +15,12 @@ export async function GET(
   if (!ticket) {
     return NextResponse.json({ error: "Ticket not found." }, { status: 404 });
   }
-  const lightShow = await publicLightShowStateForCampaign(ticket.campaignId);
-  const pass = await loadPassBy("id", ticket.id);
+  const [show, pass, info] = await Promise.all([
+    publicLightShowStateForCampaign(ticket.campaignId),
+    loadPassBy("id", ticket.id),
+    loadTicketEventInfo(ticket.campaignId),
+  ]);
+  const lightShow = info.eventEnded ? null : show;
   if (pass) {
     const open = lightShow?.enabled === true && passRowUsable(pass);
     return NextResponse.json(
@@ -33,6 +38,7 @@ export async function GET(
   return NextResponse.json(
     {
       status: ticket.status,
+      eventEnded: info.eventEnded,
       holderName: ticket.holderName,
       campaignTitle: ticket.campaignTitle,
       organizationName: ticket.organizationName,

@@ -3,14 +3,16 @@ import { createClient } from "@supabase/supabase-js";
 import {
   isPaymentMembershipVisibleToParticipant,
   type PublicEventPass,
+  type TicketEventInfo,
 } from "@heart-and-hustle/shared";
 import { loadPassesForBills, toPublicPass } from "@/lib/event-passes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSiteUrl } from "@/lib/site-config";
+import { ticketEventInfoFromRow } from "@/lib/ticket-event-info";
 
 export const dynamic = "force-dynamic";
 
-type MembershipDto = {
+type MembershipDto = TicketEventInfo & {
   participantId: string;
   fullName: string;
   campaignId: string;
@@ -343,8 +345,13 @@ export async function GET(request: Request) {
     const lightShowJoinCodeRaw = (
       camp as { light_show_join_code?: string | null } | undefined
     )?.light_show_join_code;
+    const eventInfo: TicketEventInfo =
+      campaignKind === "event" || bill?.kind === "event_ticket"
+        ? ticketEventInfoFromRow(camp)
+        : { eventDate: null, eventDateLabel: null, eventEnded: false };
     const lightShowEnabled =
       campaignKind === "event" &&
+      !eventInfo.eventEnded &&
       (camp as { light_show_enabled?: boolean | null } | undefined)
         ?.light_show_enabled === true &&
       Boolean(lightShowJoinCodeRaw);
@@ -356,6 +363,7 @@ export async function GET(request: Request) {
       : null;
 
     memberships.push({
+      ...eventInfo,
       participantId: row.id as string,
       fullName: (row.full_name as string) || "Participant",
       campaignId: row.payment_campaign_id as string,

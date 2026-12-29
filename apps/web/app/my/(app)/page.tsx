@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { myEventsSummary } from "@heart-and-hustle/shared";
 import { isMyEvent } from "@/lib/my-app-client";
 import { PageHeading, useMyData } from "./shell";
 
@@ -10,7 +11,7 @@ export default function MyHomePage() {
   const { memberships, fundraisers, profile } = useMyData();
   const events = memberships.filter(isMyEvent).length;
   const cards = [
-    { href: "/my/events", title: "My Events", copy: count(events, "ticket", "No tickets yet. Enter a code to join.") },
+    { href: "/my/events", title: "My Events", copy: myEventsSummary(memberships.filter(isMyEvent)) ?? "No tickets yet. Enter a code to join." },
     { href: "/my/payments", title: "My Payments", copy: count(memberships.length - events, "campaign", "No payment campaigns yet. Enter a code to join.") },
     { href: "/my/fundraisers", title: "My Fundraisers", copy: count(fundraisers.length, "fundraiser", "No fundraisers yet.") },
   ];

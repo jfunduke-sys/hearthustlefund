@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  END_EVENT_CONFIRM,
   type PaymentAccountMemberRole,
   type PayoutMethod,
 } from "@heart-and-hustle/shared";
@@ -207,15 +208,16 @@ export default function OrgEventsClient({
                               type="button"
                               className="text-slate-600 underline"
                               disabled={pending}
-                              onClick={() =>
+                              onClick={() => {
+                                if (!window.confirm(END_EVENT_CONFIRM)) return;
                                 run(async () => {
                                   await closePaymentCampaign({
                                     paymentAccountId,
                                     campaignId: c.id,
                                   });
                                   return "Event ended.";
-                                })
-                              }
+                                });
+                              }}
                             >
                               End Event
                             </button>

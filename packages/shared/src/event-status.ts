@@ -105,3 +105,44 @@ export function formatEventSchedule(input: {
   if (finish) return `${dateLabel} · ends ${fmt(finish)}`;
   return dateLabel;
 }
+
+export type TicketEventInfo = {
+  /** Calendar date, YYYY-MM-DD. */
+  eventDate: string | null;
+  /** For example "Mon, Dec 28, 2026 · 7:00 PM – 10:00 PM". */
+  eventDateLabel: string | null;
+  /** The organizer ended the event, or its date or finish time has passed. */
+  eventEnded: boolean;
+};
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Readable event date for guests, with times when the organizer set them. */
+export function formatTicketEventDate(input: {
+  eventDate?: string | null;
+  eventStartTime?: string | null;
+  eventFinishTime?: string | null;
+}): string | null {
+  const date = normalizeDateOnly(input.eventDate);
+  if (!date) return null;
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  const label = `${weekday}, ${MONTHS[m - 1]} ${d}, ${y}`;
+  const times = formatEventSchedule(input).split(" · ")[1];
+  return times ? `${label} · ${times}` : label;
+}
+
+export function ticketEventInfo(input: {
+  status?: string | null;
+  eventDate?: string | null;
+  eventStartTime?: string | null;
+  eventFinishTime?: string | null;
+  now?: Date;
+}): TicketEventInfo {
+  return {
+    eventDate: normalizeDateOnly(input.eventDate),
+    eventDateLabel: formatTicketEventDate(input),
+    eventEnded: getEventDisplayStatus({ ...input, status: input.status ?? "open" }) === "closed",
+  };
+}
