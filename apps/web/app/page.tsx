@@ -88,59 +88,50 @@ export default function HomePage() {
             aria-hidden
           />
           <div className="hh-grain absolute inset-0" aria-hidden />
-          <div className="relative z-[2] mx-auto flex min-h-[100svh] max-w-[90rem] flex-col justify-end px-4 pb-10 pt-28 sm:px-8 sm:pb-14 lg:px-10 lg:pb-20 lg:pt-36">
+          <div className="relative z-[2] mx-auto flex min-h-[100svh] max-w-[90rem] flex-col justify-end px-4 pb-12 pt-28 sm:px-8 sm:pb-16 lg:px-10 lg:pb-20 lg:pt-36">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/80 sm:text-xs">
               Heart &amp; Hustle
             </p>
             <h1 className="mt-4 max-w-4xl text-balance font-display text-[2.35rem] font-medium leading-[1.05] tracking-tight text-white sm:text-6xl lg:text-7xl">
               Built by Heart. Powered&nbsp;by&nbsp;Hustle.
             </h1>
-            <div className="mt-6 max-w-2xl border-l-[3px] border-white/45 pl-5 sm:mt-8 sm:pl-6">
+            <div className="mt-7 max-w-2xl border-l-[3px] border-white/45 pl-5 sm:mt-8 sm:pl-6">
               <p className="text-balance font-display text-[1.65rem] font-medium leading-[1.12] text-white sm:text-3xl lg:text-[2.15rem]">
                 Payments, events, and fundraising. One&nbsp;platform.
               </p>
               <p
-                className="mt-4 text-base font-semibold leading-snug tracking-[0.03em] text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.65)] sm:text-lg"
+                className="mt-3 text-sm font-medium leading-snug tracking-[0.02em] text-white/85 sm:text-base"
                 aria-label="Compliance and privacy"
               >
                 Designed to be FERPA and COPPA compliant
-                <span className="mx-2.5 text-white/70" aria-hidden>
+                <span className="mx-2.5 text-white/55" aria-hidden>
                   ·
                 </span>
                 We never sell data
               </p>
             </div>
-            <p className="mt-7 max-w-xl text-lg font-medium leading-snug text-white sm:mt-8 sm:text-2xl">
-              Heart &amp; Hustle is the operations platform for schools, youth
-              sports, and community organizations, bringing payments, events,
-              ticketing, and fundraising together.
-            </p>
-            <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/80 sm:text-base">
-              Collect dues and host events nationwide. Run 100% return
-              fundraisers in Illinois.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3 sm:mt-10">
+            <div className="mt-8 flex max-w-3xl flex-col gap-3 sm:mt-10 sm:flex-row sm:flex-wrap sm:items-center">
               <Link
                 href="/register-organization"
-                className="inline-flex items-center bg-hh-primary px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
+                className="inline-flex min-h-11 items-center justify-center bg-hh-primary px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:bg-[#a33225] sm:min-h-0"
               >
                 Register My Organization
               </Link>
               <Link
                 href="/request-payments"
-                className="inline-flex items-center border border-white/55 bg-transparent px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
+                className="inline-flex min-h-11 items-center justify-center border border-white/55 bg-transparent px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10 sm:min-h-0"
               >
                 Collect Payments
               </Link>
               <Link
                 href="#events"
-                className="inline-flex items-center border border-white/55 bg-transparent px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
+                className="inline-flex min-h-11 items-center justify-center border border-white/55 bg-transparent px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10 sm:min-h-0"
               >
                 Host an Event
               </Link>
               <Link
                 href="/request-fundraiser"
-                className="inline-flex items-center border border-white/55 bg-transparent px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10"
+                className="inline-flex min-h-11 items-center justify-center border border-white/55 bg-transparent px-5 py-2.5 text-[13px] font-medium tracking-[0.04em] text-white hover:border-white hover:bg-white/10 sm:min-h-0"
               >
                 Request Fundraiser
               </Link>
@@ -151,17 +142,21 @@ export default function HomePage() {
         {/* Three equal products */}
         <section className="border-b border-white/10 px-4 py-14 sm:px-8 sm:py-20 lg:px-10">
           <div className="mx-auto max-w-[90rem]">
-            <div className="max-w-2xl">
+            <div className="max-w-3xl">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#F8A59B]">
                 Powering your organization with Heart &amp; Hustle
               </p>
               <h2 className="mt-2 font-display text-3xl font-medium tracking-tight text-white sm:text-4xl">
                 Organization operations, kept cleanly separate.
               </h2>
+              <p className="mt-4 text-base leading-relaxed text-white sm:text-lg">
+                Heart &amp; Hustle is the operations platform for schools, youth
+                sports, and community organizations, bringing payments, events,
+                ticketing, and fundraising together.
+              </p>
               <p className="mt-3 text-base leading-relaxed text-white/80 sm:text-lg">
-                Register once as a Main Organizer, then launch payment
-                campaigns, ticketed events, or fundraisers—each with its own
-                agreement so boards, treasurers, and parents stay clear.
+                Collect dues and host events nationwide. Run 100% return
+                fundraisers in Illinois.
               </p>
             </div>
 
