@@ -24,10 +24,10 @@ import { maybeOfferBiometricUnlock } from "../lib/biometric-unlock";
 import { getSessionUser } from "../lib/auth-user";
 import { joinFundraiserAuthenticated } from "../lib/fundraiser-join";
 import {
-  fetchAthleteViaWebApi,
-  fetchLatestAthleteForUser,
-} from "../lib/athlete-profile";
-import { fetchPaymentMemberships } from "../lib/payment-campaign";
+  joinFullName,
+  loadSignedInParticipantName,
+  splitFullName,
+} from "../lib/participant-name";
 
 function first(v: string | string[] | undefined) {
   if (Array.isArray(v)) return v[0];
@@ -48,7 +48,8 @@ export default function SetupScreen() {
   const fundraiserId = first(params.fundraiserId);
   const schoolName = first(params.schoolName);
   const teamName = first(params.teamName);
-  const [fullName, setFullName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [jersey, setJersey] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,7 +58,8 @@ export default function SetupScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fullNameRef = useRef<TextInput>(null);
+  const firstNameRef = useRef<TextInput>(null);
+  const lastNameRef = useRef<TextInput>(null);
   const jerseyRef = useRef<TextInput>(null);
   const emailRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
@@ -67,26 +69,11 @@ export default function SetupScreen() {
       const user = await getSessionUser();
       setAlreadySignedIn(Boolean(user));
       if (!user) return;
-      const { athlete } = await fetchLatestAthleteForUser(user.id);
-      if (typeof athlete?.full_name === "string" && athlete.full_name.trim()) {
-        setFullName(athlete.full_name.trim());
-        return;
-      }
-      const { data: sess } = await supabase.auth.getSession();
-      const token = sess.session?.access_token;
-      if (!token) return;
-      const api = await fetchAthleteViaWebApi(token);
-      if (typeof api.athlete?.full_name === "string" && api.athlete.full_name.trim()) {
-        setFullName(api.athlete.full_name.trim());
-        return;
-      }
-      try {
-        const memberships = await fetchPaymentMemberships(token);
-        const name = memberships[0]?.fullName?.trim();
-        if (name) setFullName(name);
-      } catch {
-        /* name can be typed */
-      }
+      const existingName = await loadSignedInParticipantName();
+      if (!existingName) return;
+      const split = splitFullName(existingName);
+      setFirstName((current) => current || split.firstName);
+      setLastName((current) => current || split.lastName);
     })();
   }, []);
 
@@ -96,13 +83,14 @@ export default function SetupScreen() {
       setError("Missing fundraiser. Go back and join again.");
       return;
     }
-    if (!fullName.trim()) {
-      setError("Please enter your full name.");
+    if (!firstName.trim() || !lastName.trim()) {
+      setError("Please enter your first and last name.");
       return;
     }
+    const fullName = joinFullName(firstName, lastName);
     if (!alreadySignedIn) {
       if (!email.trim()) {
-        setError("Please enter your full name and email.");
+        setError("Please enter your first name, last name, and email.");
         return;
       }
       if (password.length < 8) {
@@ -127,7 +115,7 @@ export default function SetupScreen() {
         await joinFundraiserAuthenticated({
           accessToken: session.access_token,
           fundraiserId,
-          fullName: fullName.trim(),
+          fullName,
           teamName,
           jerseyNumber: jersey.trim() || null,
         });
@@ -148,7 +136,7 @@ export default function SetupScreen() {
             fundraiserId,
             email: loginEmail,
             password,
-            fullName: fullName.trim(),
+            fullName,
             teamName: teamName ?? "",
             jerseyNumber: jersey.trim() || null,
             confirmAge13OrOlder: true,
@@ -231,14 +219,28 @@ export default function SetupScreen() {
         <Text style={styles.hint}>
           {teamName ?? ""} · {schoolName ?? ""}
         </Text>
-        <Text style={styles.label}>Full name</Text>
+        <Text style={styles.label}>First name</Text>
         <TextInput
-          ref={fullNameRef}
+          ref={firstNameRef}
           style={styles.input}
-          value={fullName}
-          onChangeText={setFullName}
-          textContentType="name"
-          autoComplete="name"
+          value={firstName}
+          onChangeText={setFirstName}
+          autoCapitalize="words"
+          textContentType="givenName"
+          autoComplete="given-name"
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onSubmitEditing={() => lastNameRef.current?.focus()}
+        />
+        <Text style={styles.label}>Last name</Text>
+        <TextInput
+          ref={lastNameRef}
+          style={styles.input}
+          value={lastName}
+          onChangeText={setLastName}
+          autoCapitalize="words"
+          textContentType="familyName"
+          autoComplete="family-name"
           returnKeyType="next"
           blurOnSubmit={false}
           onSubmitEditing={() => jerseyRef.current?.focus()}

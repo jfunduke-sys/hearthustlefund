@@ -28,6 +28,11 @@ import {
 import { getPostAuthHrefForCurrentUser } from "../lib/post-auth-route";
 import { maybeOfferBiometricUnlock } from "../lib/biometric-unlock";
 import { getSessionUser } from "../lib/auth-user";
+import {
+  joinFullName,
+  loadSignedInParticipantName,
+  splitFullName,
+} from "../lib/participant-name";
 import { supabase } from "../lib/supabase";
 
 function first(v: string | string[] | undefined) {
@@ -86,7 +91,8 @@ export default function PaySetupScreen() {
     router.replace(await getPostAuthHrefForCurrentUser());
   }
 
-  const [fullName, setFullName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
@@ -95,12 +101,22 @@ export default function PaySetupScreen() {
   const [error, setError] = useState<string | null>(null);
   const [alreadySignedIn, setAlreadySignedIn] = useState(false);
 
-  const fullNameRef = useRef<TextInput>(null);
+  const firstNameRef = useRef<TextInput>(null);
+  const lastNameRef = useRef<TextInput>(null);
   const emailRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
 
   useEffect(() => {
-    void getSessionUser().then((u) => setAlreadySignedIn(Boolean(u)));
+    void (async () => {
+      const user = await getSessionUser();
+      setAlreadySignedIn(Boolean(user));
+      if (!user) return;
+      const existingName = await loadSignedInParticipantName();
+      if (!existingName) return;
+      const split = splitFullName(existingName);
+      setFirstName((current) => current || split.firstName);
+      setLastName((current) => current || split.lastName);
+    })();
   }, []);
 
   useEffect(() => {
@@ -124,10 +140,11 @@ export default function PaySetupScreen() {
       setError("Missing join code. Go back and try again.");
       return;
     }
-    if (!fullName.trim()) {
-      setError("Enter the participant name.");
+    if (!firstName.trim() || !lastName.trim()) {
+      setError("Enter the participant first and last name.");
       return;
     }
+    const fullName = joinFullName(firstName, lastName);
 
     Keyboard.dismiss();
     setLoading(true);
@@ -143,7 +160,7 @@ export default function PaySetupScreen() {
         const joined = await joinPaymentCampaignAuthenticated({
           accessToken: session.access_token,
           joinCode,
-          fullName: fullName.trim(),
+          fullName,
           phone: phone.trim() || null,
         });
         await maybeOfferBiometricUnlock();
@@ -169,7 +186,7 @@ export default function PaySetupScreen() {
         joinCode,
         email: loginEmail,
         password,
-        fullName: fullName.trim(),
+        fullName,
         phone: phone.trim() || null,
       });
 
@@ -236,13 +253,28 @@ export default function PaySetupScreen() {
           </Text>
         ) : null}
 
-        <Text style={styles.label}>Participant Name</Text>
+        <Text style={styles.label}>First name</Text>
         <TextInput
-          ref={fullNameRef}
+          ref={firstNameRef}
           style={styles.input}
-          value={fullName}
-          onChangeText={setFullName}
+          value={firstName}
+          onChangeText={setFirstName}
           autoCapitalize="words"
+          autoComplete="given-name"
+          textContentType="givenName"
+          returnKeyType="next"
+          onSubmitEditing={() => lastNameRef.current?.focus()}
+        />
+
+        <Text style={styles.label}>Last name</Text>
+        <TextInput
+          ref={lastNameRef}
+          style={styles.input}
+          value={lastName}
+          onChangeText={setLastName}
+          autoCapitalize="words"
+          autoComplete="family-name"
+          textContentType="familyName"
           returnKeyType="next"
           onSubmitEditing={() => emailRef.current?.focus()}
         />

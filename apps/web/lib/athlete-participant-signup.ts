@@ -76,7 +76,10 @@ export async function registerAthleteParticipant(
     email,
     password,
     email_confirm: true,
-    user_metadata: {},
+    user_metadata: {
+      full_name: fullName,
+      name: fullName,
+    },
   });
 
   if (cuErr) {
