@@ -71,3 +71,13 @@ export function myEventsSummary(events: MyEventInput[]): string | null {
   const now = current ? `${current} ticket${current === 1 ? "" : "s"}` : "No upcoming tickets";
   return past ? `${now} · ${past} past` : now;
 }
+
+export const MY_EVENTS_LEDE =
+  "Select an event to open its ticket, then show the admit code at the door. Each code works once.";
+
+/** Splits an event date label into its day and optional hours for the collapsed ticket. */
+export function myEventDateParts(label: string | null | undefined): { day: string; hours: string | null } | null {
+  const [day, hours] = (label ?? "").split(" · ");
+  if (!day) return null;
+  return { day, hours: hours ? hours.charAt(0).toUpperCase() + hours.slice(1) : null };
+}

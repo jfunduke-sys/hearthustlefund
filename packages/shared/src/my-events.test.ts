@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatTicketEventDate, ticketEventInfo } from "./event-status";
-import { groupMyEvents, inactiveTicketCopy, myEventSection } from "./my-events";
+import { groupMyEvents, inactiveTicketCopy, myEventDateParts, myEventSection } from "./my-events";
 
 const now = new Date("2026-12-29T14:00:00-06:00");
 
@@ -48,4 +48,10 @@ test("inactive copy", () => {
   assert.equal(inactiveTicketCopy("issued", true)?.badge, "Expired");
   assert.equal(inactiveTicketCopy("checked_in", true)?.badge, "Used");
   assert.equal(inactiveTicketCopy(null, true)?.badge, "Ended");
+});
+
+test("collapsed ticket date parts", () => {
+  assert.deepEqual(myEventDateParts("Mon, Dec 28, 2026 · starts 7:00 PM"), { day: "Mon, Dec 28, 2026", hours: "Starts 7:00 PM" });
+  assert.deepEqual(myEventDateParts("Mon, Dec 28, 2026"), { day: "Mon, Dec 28, 2026", hours: null });
+  assert.equal(myEventDateParts(null), null);
 });

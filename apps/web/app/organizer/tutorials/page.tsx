@@ -354,8 +354,8 @@ export default async function OrganizerTutorialsPage() {
               <li>Open the event and turn the light show toggle on.</li>
               <li>
                 Guests who already have tickets can use the Join the flashlight
-                show link on the ticket, including the admit pass in My Events
-                in the app. After check-in, that link is also on the
+                show link on the ticket, including the admit pass they open in
+                My Events in the app. After check-in, that link is also on the
                 confirmation page.
               </li>
               <li>
@@ -535,15 +535,16 @@ export default async function OrganizerTutorialsPage() {
                 the pay page, then show in My Events after payment.
               </li>
               <li>
-                Each ticket in My Events shows the event date and time. Ready
-                tickets appear first, then Checked In tickets, then Past &amp;
+                My Events lists each ticket by event title, date, and time.
+                Guests tap a ticket to open it and see the admit code, and tap
+                it again to close it. Ready tickets appear first, then Checked In tickets, then Past &amp;
                 Inactive Tickets for events that have closed.
               </li>
               <li>
                 Tickets, payments, and fundraising stay in one place in the
                 app. Send Messages and Teams stay inside each fundraiser. When
-                the light show is on, the My Events admit pass includes Join
-                the flashlight show. Closed items stay in the participant app
+                the light show is on, opening the admit pass in My Events shows
+                Join the flashlight show. Closed items stay in the participant app
                 for 10 days, then drop off. Organizer records and CSV downloads
                 stay on the website. Organizer setup and management stay on the
                 website.

@@ -1,10 +1,10 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { groupMyEvents } from "@heart-and-hustle/shared";
+import { MY_EVENTS_LEDE, groupMyEvents } from "@heart-and-hustle/shared";
 import { isMyEvent } from "@/lib/my-app-client";
-import { MembershipCard } from "../membership-card";
+import { CollapsibleEventCard } from "../membership-card";
 import { EmptyState, EnterCodeLink, PageHeading, useMyData } from "../shell";
 
 function SavedNote() {
@@ -18,6 +18,8 @@ function SavedNote() {
 
 export default function MyEventsPage() {
   const { memberships, refreshMemberships } = useMyData();
+  const [openIds, setOpenIds] = useState<string[]>([]);
+  const toggle = (id: string) => setOpenIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   const events = memberships.filter(isMyEvent);
   const sections = groupMyEvents(events);
   const waiting = events.some((m) => m.ticketStatus === "issued" && !m.eventEnded);
@@ -32,7 +34,7 @@ export default function MyEventsPage() {
 
   return (
     <>
-      <PageHeading title="My Events" lede="Show the admit code at the door. Each code works once." />
+      <PageHeading title="My Events" lede={MY_EVENTS_LEDE} />
       <Suspense><SavedNote /></Suspense>
       {events.length ? (
         <>
@@ -45,7 +47,9 @@ export default function MyEventsPage() {
                   <p className="text-sm text-slate-600">{s.note}</p>
                 </div>
               ) : null}
-              {s.items.map((m) => <MembershipCard key={m.participantId} m={m} />)}
+              {s.items.map((m) => (
+                <CollapsibleEventCard key={m.participantId} m={m} open={openIds.includes(m.participantId)} onToggle={() => toggle(m.participantId)} />
+              ))}
             </section>
           ))}
           <EnterCodeLink />
