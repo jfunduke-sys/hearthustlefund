@@ -1,10 +1,8 @@
 import Link from "next/link";
 
 export function MarketingFooter({
-  includeSms = true,
   tone = "paper",
 }: {
-  includeSms?: boolean;
   tone?: "paper" | "dark";
 }) {
   const dark = tone === "dark";
@@ -69,16 +67,6 @@ export function MarketingFooter({
         <Link href="/terms" className="underline underline-offset-2">
           Terms of Service
         </Link>
-        {includeSms ? (
-          <>
-            <span className={dark ? "mx-2 text-white/40" : "mx-2 text-neutral-400"} aria-hidden>
-              ·
-            </span>
-            <Link href="/sms-reminders" className="underline underline-offset-2">
-              SMS Reminders
-            </Link>
-          </>
-        ) : null}
       </p>
     </footer>
   );

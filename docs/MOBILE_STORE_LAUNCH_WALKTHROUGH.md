@@ -355,7 +355,7 @@ This guide is for **Heart & Hustle** (`apps/mobile`), built with **Expo** and sh
 1. App Store Connect → your app → **App Store** tab → prepare the **first version** (e.g. 1.0.0).
 2. **Screenshots:** Capture required device sizes (start with **6.7"** iPhone). Use real device or simulator; see also [`app-store-checklist.md`](./app-store-checklist.md).
 3. **Description**, **keywords**, **support URL** (required), **marketing URL** (optional).
-4. **App Privacy** questionnaire: answer truthfully (SMS, contacts, identifiers, etc.—match what the app actually does).
+4. **App Privacy** questionnaire: answer truthfully (contacts, identifiers, etc.—match what the app actually does). The app no longer collects participant phone numbers for automated reminder texts.
 5. **Age rating** questionnaire (likely 4+ for this app type—answer honestly).
 
 **Done when:** No red “missing” indicators for required listing fields.
@@ -371,7 +371,7 @@ This guide is for **Heart & Hustle** (`apps/mobile`), built with **Expo** and sh
 **Substeps:**
 
 1. **Main store listing:** short description, full description, screenshots, feature graphic if required.
-2. **Data safety** form: align with app behavior (SMS, phone, financial features, etc.).
+2. **Data safety** form: align with app behavior (contacts, financial features, etc.). The app no longer collects participant phone numbers for automated reminder texts.
 3. **Content rating** questionnaire.
 4. **Privacy policy** URL (same as Step 14).
 5. Confirm **target API level** meets Play’s current requirement for new apps (Expo SDK 54 should be checked against Play’s deadline at submit time).

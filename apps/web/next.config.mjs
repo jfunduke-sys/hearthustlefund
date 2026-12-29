@@ -5,6 +5,9 @@ const nextConfig = {
     // Enables apps/web/instrumentation.ts (in-process daily jobs on Railway).
     instrumentationHook: true,
   },
+  async redirects() {
+    return [{ source: "/sms-reminders", destination: "/privacy", permanent: true }];
+  },
   images: {
     remotePatterns: [
       {

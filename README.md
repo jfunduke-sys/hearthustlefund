@@ -7,7 +7,7 @@ Monorepo for the **Heart & Hustle Fundraising** MVP: Next.js web (admin, coach, 
 | Path | Description |
 |------|-------------|
 | `apps/web` | Next.js 14 (App Router), Tailwind, public donate/join pages, coach & SuperAdmin dashboards |
-| `apps/mobile` | Expo (Router) athlete app: join, SMS contacts, reminders, donations |
+| `apps/mobile` | Expo (Router) athlete app: join, contacts, texts and reminders sent from the user’s own phone, donations |
 | `packages/shared` | Shared TypeScript types |
 | `apps/web/supabase/schema.sql` | Postgres tables, RLS, storage bucket policies |
 | `docs/` | App Store checklist, Illinois compliance notes |

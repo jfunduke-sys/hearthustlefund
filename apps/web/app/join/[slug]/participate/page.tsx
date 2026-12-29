@@ -56,15 +56,6 @@ export default async function JoinParticipatePage({
           <strong>{CAMPAIGN_SETUP_CODE.label}:</strong>{" "}
           {CAMPAIGN_SETUP_CODE.joinFlowReminder}
         </p>
-        <p className="mt-3 text-xs leading-relaxed text-slate-600">
-          SMS Reminders are explained on our{" "}
-          <Link href="/sms-reminders" className="font-semibold text-hh-primary underline">
-            SMS Reminders
-          </Link>{" "}
-          page. They are optional and appear only{" "}
-          <strong>after</strong> you successfully create your account—not on this
-          join form itself.
-        </p>
         <div className="mt-6">
           <ParticipateForm fundraiser={fr} />
         </div>

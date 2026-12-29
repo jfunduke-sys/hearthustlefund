@@ -312,7 +312,7 @@ export default function HowItWorksPage() {
         </section>
       </main>
 
-      <MarketingFooter includeSms={false} />
+      <MarketingFooter />
     </div>
   );
 }

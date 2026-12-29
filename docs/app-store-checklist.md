@@ -25,7 +25,7 @@ Host the live privacy page (e.g. `https://your-domain.com/privacy`) before submi
 
 ## Age rating
 
-Target **4+** (no objectionable content). Disclose data collection (contacts for optional SMS, account email).
+Target **4+** (no objectionable content). Disclose data collection (contacts selected for optional texting from the user’s own phone, account email). The app does not collect participant phone numbers for automated texts.
 
 ## Stripe
 

@@ -24,20 +24,6 @@ export function startScheduledJobs(): void {
 
     const today = chicagoYmd(now);
 
-    if (lastRunYmd.sms !== today) {
-      lastRunYmd.sms = today;
-      try {
-        const { runCampaignSmsReminders } = await import(
-          "@/lib/run-campaign-sms-reminders"
-        );
-        const result = await runCampaignSmsReminders();
-        console.info("[cron] campaign-reminder-sms", result);
-      } catch (e) {
-        lastRunYmd.sms = "";
-        console.error("[cron] campaign-reminder-sms failed", e);
-      }
-    }
-
     if (lastRunYmd.revoke !== today) {
       lastRunYmd.revoke = today;
       try {

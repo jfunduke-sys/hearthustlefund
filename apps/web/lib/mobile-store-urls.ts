@@ -1,4 +1,4 @@
-/** Public store links — env override with live defaults for Twilio / participant comms. */
+/** Public store links — env override with live defaults for participant comms. */
 export const IOS_APP_STORE_URL =
   process.env.NEXT_PUBLIC_IOS_APP_STORE_URL?.trim() ||
   "https://apps.apple.com/us/app/heart-hustle/id6763072369";

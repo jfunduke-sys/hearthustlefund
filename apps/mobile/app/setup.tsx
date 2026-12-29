@@ -294,11 +294,6 @@ export default function SetupScreen() {
               onSubmitEditing={() => void onSubmit()}
             />
 
-            <Text style={[styles.fieldHint, styles.afterPasswordHint]}>
-              After you&apos;re in, optional fundraiser reminder texts are under
-              Dashboard → Your Contact Info (separate from creating your account).
-            </Text>
-
             <Pressable
               style={styles.ageCheckRow}
               onPress={() => setAgeConfirmed((v) => !v)}
@@ -346,10 +341,6 @@ const styles = StyleSheet.create({
     color: "#64748b",
     marginBottom: 6,
     lineHeight: 18,
-  },
-  afterPasswordHint: {
-    marginTop: 14,
-    marginBottom: 0,
   },
   ageCheckRow: {
     flexDirection: "row",

@@ -447,6 +447,12 @@ export default async function OrganizerTutorialsPage() {
                 Fundraisers. Search that list by name, team/club, or date. It
                 only has a CSV download.
               </li>
+              <li>
+                Participants send fundraising texts and follow-up reminders
+                from their own phones. Heart &amp; Hustle does not send
+                automated reminder texts, so plan your own check-ins with
+                participants during the campaign.
+              </li>
             </ol>
           </section>
 

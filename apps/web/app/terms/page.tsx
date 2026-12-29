@@ -76,10 +76,6 @@ export default function TermsPage() {
         <Link href="/donor-terms" className="text-hh-primary underline">
           Donor terms
         </Link>
-        . Participant SMS disclosures:{" "}
-        <Link href="/sms-reminders" className="text-hh-primary underline">
-          SMS Reminders
-        </Link>
         .
       </p>
     </TermsPageShell>

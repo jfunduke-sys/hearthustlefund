@@ -59,7 +59,7 @@ export default function PrivacyPage() {
         <p>
           We do <strong>not</strong> sell personal data. We do not use Organization or
           participant data for third-party advertising. We share data only with providers
-          needed to run the service (for example hosting, auth, messaging, and payment
+          needed to run the service (for example hosting, auth, email, and payment
           processing) and only as required to perform those services or comply with law.
         </p>
 
@@ -80,35 +80,12 @@ export default function PrivacyPage() {
           systems; we do not ingest the entire address book by default.
         </p>
 
-        <h2 className="text-lg font-semibold text-hh-dark">SMS Reminders (A2P)</h2>
+        <h2 className="text-lg font-semibold text-hh-dark">Text Messages</h2>
         <p>
-          Heart and Hustle Fundraising LLC may send <strong>optional</strong> automated
-          fundraiser reminder text messages only when a participant explicitly opts in
-          inside the mobile app. Program details and consent language are published at{" "}
-          <Link href="/sms-reminders" className="text-hh-primary underline">
-            SMS Reminders
-          </Link>
-          .
+          We do not send automated text messages. Participants and Organizers may
+          choose to send fundraising texts from their own phones using their own
+          messaging app. Those messages come from the sender&apos;s phone number.
         </p>
-        <ul className="list-disc space-y-2 pl-5">
-          <li>
-            <strong>Message frequency:</strong> during an active campaign, about every
-            three (3) days, plus one message on the final campaign day.
-          </li>
-          <li>
-            <strong>Message and data rates may apply.</strong>
-          </li>
-          <li>
-            <strong>Opt-out:</strong> reply <strong>STOP</strong> to cancel; reply{" "}
-            <strong>HELP</strong> for help; or disable reminders in the app under Your
-            Contact Info.
-          </li>
-          <li>
-            <strong>Mobile number sharing:</strong> mobile phone numbers and opt-in data
-            collected for this SMS program are <strong>not</strong> shared with third
-            parties or affiliates for marketing or promotional purposes.
-          </li>
-        </ul>
 
         <h2 className="text-lg font-semibold text-hh-dark">Student and Youth Privacy</h2>
         <p>

@@ -13,7 +13,6 @@ import {
   Image,
   Share,
   Linking,
-  TextInput,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Swipeable } from "react-native-gesture-handler";
@@ -28,8 +27,6 @@ import {
   getCampaignWindowPhase,
   phonesLikelySameUsNanp,
   PLATFORM,
-  SMS_REMINDER_CONSENT_CHECKBOX_COPY,
-  SMS_REMINDER_PUBLIC_INFO_PATH,
 } from "@heart-and-hustle/shared";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DonationConfetti } from "../../components/donation-confetti";
@@ -37,7 +34,6 @@ import {
   fetchAthleteByIdForUser,
   fetchAthleteViaWebApi,
   fetchLatestAthleteForUser,
-  saveSmsPhoneViaWebApi,
 } from "../../lib/athlete-profile";
 import { getSessionUser } from "../../lib/auth-user";
 import {
@@ -51,7 +47,6 @@ import {
   evaluateAndPersistGoalMilestone,
   randomDonationCelebrationMessage,
 } from "../../lib/donation-celebration";
-import { normalizePhoneDigits } from "../../lib/phone";
 
 type DonationRow = {
   id: string;
@@ -118,21 +113,9 @@ function effectivePersonalGoalForAthlete(
 
 const PROGRESS_GRADIENT = ["#C0392B", "#EAB308", "#22C55E"] as const;
 
-/** 10-digit US local for display; pass-through if not 10 digits. */
-function formatReminderPhoneDisplay(digits: string): string {
-  const x = normalizePhoneDigits(digits).slice(-10);
-  if (x.length !== 10) return digits.trim() || "—";
-  return `(${x.slice(0, 3)}) ${x.slice(3, 6)}-${x.slice(6)}`;
-}
-
 function openLegalUrl(path: "/terms" | "/privacy") {
   const base = getApiBase().replace(/\/$/, "");
   void Linking.openURL(`${base}${path}`);
-}
-
-function openSmsProgramPage() {
-  const base = getApiBase().replace(/\/$/, "");
-  void Linking.openURL(`${base}${SMS_REMINDER_PUBLIC_INFO_PATH}`);
 }
 
 function ProgressBarGradient({ pct }: { pct: number }) {
@@ -181,18 +164,8 @@ export default function DashboardScreen() {
   const donateLinkCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
-  const [smsPhone, setSmsPhone] = useState("");
-  /** Last known 10-digit US number from the server (signup or Save). */
-  const [smsPhoneSavedSnapshot, setSmsPhoneSavedSnapshot] = useState("");
-  const [smsPhoneEditing, setSmsPhoneEditing] = useState(false);
-  const [smsPhoneBusy, setSmsPhoneBusy] = useState(false);
-  const [smsPhoneMsg, setSmsPhoneMsg] = useState<string | null>(null);
-  /** sms_reminders_opt_in === false from account creation (can opt in again via Save). */
-  const [smsDeclinedAtSignup, setSmsDeclinedAtSignup] = useState(false);
   /** Session email, or username from metadata when email is missing. */
   const [accountIdentity, setAccountIdentity] = useState<string | null>(null);
-  /** Required before each Save that opts in to SMS reminders. */
-  const [smsConsentChecked, setSmsConsentChecked] = useState(false);
 
   const load = useCallback(async () => {
     if (!hasSupabaseConfig()) {
@@ -215,11 +188,6 @@ export default function DashboardScreen() {
       setShowConfetti(false);
       setCelebrationLine(null);
       setReminderSelected({});
-      setSmsPhone("");
-      setSmsPhoneSavedSnapshot("");
-      setSmsPhoneEditing(false);
-      setSmsPhoneMsg(null);
-      setSmsDeclinedAtSignup(false);
       return;
     }
 
@@ -237,25 +205,6 @@ export default function DashboardScreen() {
         ? user.email.trim()
         : "";
     setAccountIdentity(emailStr || fromMeta || null);
-
-    const smsMeta = user.user_metadata as {
-      sms_phone?: string;
-      sms_reminders_opt_in?: boolean;
-    } | undefined;
-    setSmsDeclinedAtSignup(smsMeta?.sms_reminders_opt_in === false);
-    let smsDigits = "";
-    if (typeof smsMeta?.sms_phone === "string" && smsMeta.sms_phone) {
-      const d = smsMeta.sms_phone.replace(/\D/g, "");
-      smsDigits =
-        d.length === 11 && d.startsWith("1")
-          ? d.slice(1, 11)
-          : d.length === 10
-            ? d
-            : "";
-    }
-    setSmsPhone(smsDigits);
-    setSmsPhoneSavedSnapshot(smsDigits.length === 10 ? smsDigits : "");
-    setSmsPhoneEditing(false);
 
     const { athlete: athleteRaw, queryError } = athleteIdParam
       ? await fetchAthleteByIdForUser(user.id, athleteIdParam)
@@ -406,11 +355,6 @@ export default function DashboardScreen() {
         setShowConfetti(false);
         setCelebrationLine(null);
         setReminderSelected({});
-        setSmsPhone("");
-        setSmsPhoneSavedSnapshot("");
-        setSmsPhoneEditing(false);
-        setSmsPhoneMsg(null);
-        setSmsDeclinedAtSignup(false);
       }
     });
     return () => sub.subscription.unsubscribe();
@@ -435,82 +379,6 @@ export default function DashboardScreen() {
       }
     };
   }, []);
-
-  async function saveSmsPhone() {
-    setSmsPhoneMsg(null);
-    if (!hasSupabaseConfig()) {
-      setSmsPhoneMsg("App is missing Supabase config.");
-      return;
-    }
-    const api = getApiBase();
-    if (!api?.trim()) {
-      setSmsPhoneMsg("Set EXPO_PUBLIC_API_URL to your website URL to save.");
-      return;
-    }
-    const digits = normalizePhoneDigits(smsPhone);
-    if (digits.length !== 10) {
-      setSmsPhoneMsg("Enter a valid 10-digit US mobile number.");
-      return;
-    }
-    if (!smsConsentChecked) {
-      setSmsPhoneMsg(
-        "Check the agreement box to receive campaign reminder texts, or tap Cancel."
-      );
-      return;
-    }
-    const { data: sess } = await supabase.auth.getSession();
-    const tok = sess.session?.access_token;
-    if (!tok) {
-      setSmsPhoneMsg("Not signed in.");
-      return;
-    }
-    setSmsPhoneBusy(true);
-    try {
-      const res = await saveSmsPhoneViaWebApi(tok, {
-        smsRemindersOptIn: true,
-        phone: smsPhone,
-      });
-      if (res.ok) {
-        setSmsPhoneMsg("Saved.");
-        setSmsConsentChecked(false);
-        await supabase.auth.refreshSession();
-        await load();
-        setSmsPhoneEditing(false);
-      } else {
-        setSmsPhoneMsg(res.error);
-      }
-    } finally {
-      setSmsPhoneBusy(false);
-    }
-  }
-
-  async function clearSmsReminders() {
-    setSmsPhoneMsg(null);
-    if (!hasSupabaseConfig()) return;
-    const { data: sess } = await supabase.auth.getSession();
-    const tok = sess.session?.access_token;
-    if (!tok) {
-      setSmsPhoneMsg("Not signed in.");
-      return;
-    }
-    setSmsPhoneBusy(true);
-    try {
-      const res = await saveSmsPhoneViaWebApi(tok, { smsRemindersOptIn: false });
-      if (res.ok) {
-        setSmsPhoneMsg("SMS reminders turned off.");
-        setSmsPhone("");
-        setSmsPhoneSavedSnapshot("");
-        setSmsPhoneEditing(false);
-        setSmsConsentChecked(false);
-        await supabase.auth.refreshSession();
-        await load();
-      } else {
-        setSmsPhoneMsg(res.error);
-      }
-    } finally {
-      setSmsPhoneBusy(false);
-    }
-  }
 
   async function onRefresh() {
     setRefreshing(true);
@@ -1011,150 +879,20 @@ export default function DashboardScreen() {
         <View style={[styles.card, styles.contactInfoCard]}>
           <Text style={styles.cardTitle}>Your Contact Info</Text>
           <View style={styles.contactInfoBlock}>
-            <Text style={styles.smsSavedLabel}>Email or username</Text>
+            <Text style={styles.contactInfoLabel}>Email or username</Text>
             <Text style={styles.contactInfoValue} selectable>
               {accountIdentity ?? "—"}
             </Text>
           </View>
-          {(() => {
-            const hasSavedReminderPhone = smsPhoneSavedSnapshot.length === 10;
-            if (hasSavedReminderPhone && !smsPhoneEditing) {
-              return (
-                <>
-                  <View style={styles.smsSavedRow}>
-                    <View style={styles.smsSavedTextBlock}>
-                      <Text style={styles.smsSavedLabel}>Phone</Text>
-                      <Text style={styles.smsSavedNumber}>
-                        {formatReminderPhoneDisplay(smsPhoneSavedSnapshot)}
-                      </Text>
-                    </View>
-                    <Pressable
-                      style={styles.smsEditBtn}
-                      onPress={() => {
-                        setSmsPhoneMsg(null);
-                        setSmsPhone(smsPhoneSavedSnapshot);
-                        setSmsConsentChecked(false);
-                        setSmsPhoneEditing(true);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Edit phone number"
-                    >
-                      <Text style={styles.smsEditBtnText}>Edit</Text>
-                    </Pressable>
-                  </View>
-                  <Pressable
-                    style={styles.smsTurnOffBtn}
-                    disabled={smsPhoneBusy}
-                    onPress={() => void clearSmsReminders()}
-                    accessibilityRole="button"
-                    accessibilityLabel="Turn off SMS reminders"
-                  >
-                    <Text style={styles.smsTurnOffBtnText}>
-                      Turn off SMS reminders
-                    </Text>
-                  </Pressable>
-                </>
-              );
-            }
-            return (
-              <>
-                <Text style={styles.smsSavedLabel}>Phone</Text>
-                {smsDeclinedAtSignup ? (
-                  <Text style={styles.smsDeclinedHint}>
-                    You chose not to receive texts when you created your account.
-                    Enter your number below and tap Save to opt in.
-                  </Text>
-                ) : null}
-                <Text style={styles.sectionHint}>
-                  {hasSavedReminderPhone
-                    ? "Update your number, check the agreement box, then Save."
-                    : "Optional US mobile for campaign reminders. Check the agreement box before Save."}
-                </Text>
-                <TextInput
-                  style={styles.smsPhoneInput}
-                  value={smsPhone}
-                  onChangeText={setSmsPhone}
-                  keyboardType="phone-pad"
-                  placeholder="Mobile Number"
-                  maxLength={14}
-                />
-                <Pressable
-                  style={styles.smsCheckRow}
-                  onPress={() => setSmsConsentChecked((v) => !v)}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: smsConsentChecked }}
-                >
-                  <View
-                    style={[
-                      styles.smsCheckBox,
-                      smsConsentChecked && styles.smsCheckBoxOn,
-                    ]}
-                  >
-                    {smsConsentChecked ? (
-                      <Text style={styles.smsCheckMark}>✓</Text>
-                    ) : null}
-                  </View>
-                  <Text style={styles.smsCheckLabel}>
-                    {SMS_REMINDER_CONSENT_CHECKBOX_COPY} See{" "}
-                    <Text
-                      style={styles.smsInlineLink}
-                      onPress={() => openLegalUrl("/terms")}
-                    >
-                      Terms
-                    </Text>
-                    ,{" "}
-                    <Text
-                      style={styles.smsInlineLink}
-                      onPress={() => openLegalUrl("/privacy")}
-                    >
-                      Privacy
-                    </Text>
-                    , and our{" "}
-                    <Text style={styles.smsInlineLink} onPress={openSmsProgramPage}>
-                      SMS program page
-                    </Text>
-                    . Program rules for organizations are in our Terms of service
-                    (Fundraising Services Agreement) on the website.
-                  </Text>
-                </Pressable>
-                <View style={styles.smsActionsRow}>
-                  <Pressable
-                    style={[
-                      styles.smsPhoneSave,
-                      smsPhoneBusy && styles.smsPhoneSaveDisabled,
-                    ]}
-                    disabled={smsPhoneBusy}
-                    onPress={() => void saveSmsPhone()}
-                  >
-                    {smsPhoneBusy ? (
-                      <ActivityIndicator color="#fff" />
-                    ) : (
-                      <Text style={styles.smsPhoneSaveText}>Save Number</Text>
-                    )}
-                  </Pressable>
-                  {hasSavedReminderPhone ? (
-                    <Pressable
-                      style={styles.smsCancelBtn}
-                      disabled={smsPhoneBusy}
-                      onPress={() => {
-                        setSmsPhone(smsPhoneSavedSnapshot);
-                        setSmsPhoneEditing(false);
-                        setSmsConsentChecked(false);
-                        setSmsPhoneMsg(null);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Cancel editing phone number"
-                    >
-                      <Text style={styles.smsCancelBtnText}>Cancel</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              </>
-            );
-          })()}
-          {smsPhoneMsg ? (
-            <Text style={styles.smsPhoneFeedback}>{smsPhoneMsg}</Text>
-          ) : null}
+          <Text style={styles.legalText}>
+            <Text style={styles.legalLink} onPress={() => openLegalUrl("/terms")}>
+              Terms
+            </Text>
+            {" · "}
+            <Text style={styles.legalLink} onPress={() => openLegalUrl("/privacy")}>
+              Privacy
+            </Text>
+          </Text>
         </View>
       </ScrollView>
       {showConfetti ? (
@@ -1228,135 +966,12 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   noticeBannerText: { fontSize: 14, color: "#78350f", lineHeight: 20 },
-  smsPhoneInput: {
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-    backgroundColor: "#fff",
-  },
-  smsSavedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    marginTop: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    backgroundColor: "#f8fafc",
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  smsSavedTextBlock: { flex: 1, minWidth: 0 },
-  smsSavedLabel: { fontSize: 12, fontWeight: "600", color: "#64748b" },
-  smsSavedNumber: {
-    marginTop: 4,
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#1A1A2E",
-  },
-  smsEditBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: "#C0392B",
-    backgroundColor: "#fff",
-  },
-  smsEditBtnText: { color: "#C0392B", fontWeight: "700", fontSize: 15 },
-  smsActionsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 10,
-    marginTop: 10,
-  },
-  smsPhoneSave: {
-    backgroundColor: "#C0392B",
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 10,
-  },
-  smsCancelBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-  },
-  smsCancelBtnText: { color: "#475569", fontWeight: "600", fontSize: 15 },
-  smsPhoneSaveDisabled: { opacity: 0.65 },
-  smsPhoneSaveText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  smsCheckRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    marginTop: 12,
-    paddingVertical: 4,
-  },
-  smsCheckBox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: "#94a3b8",
-    marginTop: 2,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#fff",
-  },
-  smsCheckBoxOn: {
-    borderColor: "#C0392B",
-    backgroundColor: "#fef2f2",
-  },
-  smsCheckMark: {
-    color: "#C0392B",
-    fontSize: 16,
-    fontWeight: "800",
-    lineHeight: 18,
-  },
-  smsCheckLabel: {
-    flex: 1,
-    fontSize: 13,
-    lineHeight: 19,
-    color: "#334155",
-  },
-  smsInlineLink: {
+  contactInfoLabel: { fontSize: 12, fontWeight: "600", color: "#64748b" },
+  legalText: { fontSize: 14, color: "#64748b" },
+  legalLink: {
     color: "#C0392B",
     fontWeight: "600",
     textDecorationLine: "underline",
-  },
-  smsTurnOffBtn: {
-    marginTop: 10,
-    alignSelf: "flex-start",
-    paddingVertical: 6,
-  },
-  smsTurnOffBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#64748b",
-    textDecorationLine: "underline",
-  },
-  smsPhoneFeedback: {
-    marginTop: 8,
-    fontSize: 13,
-    color: "#64748b",
-  },
-  smsDeclinedHint: {
-    marginBottom: 8,
-    fontSize: 13,
-    lineHeight: 18,
-    color: "#92400e",
-    backgroundColor: "#fffbeb",
-    padding: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#fcd34d",
   },
   campaignWindowBanner: {
     backgroundColor: "#fef3c7",

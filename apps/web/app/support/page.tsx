@@ -57,14 +57,6 @@ export default function SupportPage() {
               Terms of Service
             </Link>
           </li>
-          <li>
-            <Link
-              href="/sms-reminders"
-              className="text-hh-primary underline underline-offset-2 hover:text-hh-primary/90"
-            >
-              SMS Program — Fundraising Reminder Texts
-            </Link>
-          </li>
         </ul>
 
         <p className="mt-10 text-center text-sm text-slate-500">

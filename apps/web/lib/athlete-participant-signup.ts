@@ -2,11 +2,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { maybeSendFundraiserJoinCopy } from "@/lib/participant-copy-email";
 
-/**
- * Participant account creation — no SMS opt-in fields. Twilio/US carrier policy:
- * agreeing to SMS must not appear bundled with signup; opt-in is a separate
- * step post-account (dashboard or sms-phone API after session exists).
- */
+/** Participant account creation. */
 export const athleteSignupBodySchema = z.object({
   fundraiserId: z.string().uuid(),
   email: z.string().email().transform((e) => e.toLowerCase().trim()),

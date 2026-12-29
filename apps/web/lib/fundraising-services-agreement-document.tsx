@@ -6,7 +6,7 @@ import {
 } from "@heart-and-hustle/shared";
 
 /** Bump when the document body text changes (SuperAdmin + public /terms/fundraiser). */
-export const FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION = "15" as const;
+export const FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION = "16" as const;
 
 type Props = {
   pfrReg: string;
@@ -243,20 +243,6 @@ export function FundraisingServicesAgreementBody({
           Organization and participants remain solely responsible for how those
           tools are used.
         </p>
-        <p className="mt-2">
-          Separately, the Service may send <strong>optional</strong>, consent-based
-          automated fundraiser reminder SMS to users who opt in as described in
-          the Service&apos;s SMS disclosures (including the publicly posted{" "}
-          <Link
-            href="/sms-reminders"
-            className="font-semibold text-hh-primary underline underline-offset-2"
-          >
-            SMS reminders
-          </Link>{" "}
-          page). Those messages are operational reminders tied to an active
-          campaign—not substitute for Organization&apos;s own compliance
-          obligations for participant-originated outreach.
-        </p>
       </section>
 
       <section>
@@ -362,18 +348,6 @@ export function FundraisingServicesAgreementBody({
           comply with applicable laws regarding participation of minors in
           fundraising and the collection of personal information, including when
           parental or guardian consent is required.
-        </p>
-        <p className="mt-2">
-          Optional fundraiser reminder SMS to participants—consent, frequency,
-          opt-out (STOP), and related disclosures—is described on our publicly
-          posted{" "}
-          <Link
-            href="/sms-reminders"
-            className="font-semibold text-hh-primary underline underline-offset-2"
-          >
-            SMS reminders
-          </Link>{" "}
-          page.
         </p>
       </section>
 
@@ -595,16 +569,14 @@ export function FundraisingServicesAgreementBody({
         </h3>
         <p className="mt-2">
           Organization consents to receive from Company, at the contact points
-          Organization provides (including email addresses and, where
-          applicable, phone numbers for SMS), electronic communications
+          Organization provides (including email addresses), electronic
+          communications
           including: (a) service, account, and security notices; (b) donation and
           payment-related receipts and confirmations, including those delivered
           by or through our payment processor (e.g. Stripe); (c) campaign,
           program, and platform updates; and (d) operational messages related
           to active or recent fundraisers, consistent with our publicly posted
-          terms and privacy practices. Where users have opted in as disclosed on
-          the Service, Company may also send consent-based fundraiser reminder SMS
-          through its messaging vendors. Organization is responsible for keeping
+          terms and privacy practices. Organization is responsible for keeping
           contact information accurate. Organization agrees that (i) this
           Agreement and related documents may be accepted and signed
           electronically where offered, and (ii) electronic records and

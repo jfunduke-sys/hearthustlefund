@@ -24,7 +24,7 @@ export default function FundraiserTermsPage() {
     <TermsPageShell title="Fundraiser Agreement">
       <TermsAgreementNav current="fundraiser" />
       <p className="mt-4 text-xs text-slate-500">
-        Last updated: May 5, 2026. This page is the published{" "}
+        Last updated: December 29, 2026. This page is the published{" "}
         <strong>Fundraising Services Agreement</strong> of Heart and Hustle
         Fundraising LLC (the &quot;Company&quot;). Document version{" "}
         <span className="font-mono">
