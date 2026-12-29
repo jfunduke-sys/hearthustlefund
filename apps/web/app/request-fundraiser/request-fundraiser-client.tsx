@@ -656,7 +656,7 @@ export default function RequestFundraiserClient({
                     <p className="text-sm leading-relaxed text-slate-700">
                       Read the{" "}
                       <Link
-                        href="/terms"
+                        href="/terms/fundraiser"
                         target="_blank"
                         rel="noreferrer"
                         className="font-semibold text-hh-primary underline underline-offset-2"

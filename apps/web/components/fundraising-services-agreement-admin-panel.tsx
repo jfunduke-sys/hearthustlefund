@@ -88,8 +88,9 @@ export function FundraisingServicesAgreementAdminPanel() {
         <CardHeader className="print:hidden">
           <CardTitle>Fundraiser Agreement</CardTitle>
           <p className="text-sm text-slate-600">
-            Same text as the public <strong>Terms of Service</strong> page. Each
-            fundraiser still needs the organizer&apos;s e-signature.
+            Same text as the public{" "}
+            <strong>Fundraiser Agreement</strong> page. Each fundraiser still
+            needs the organizer&apos;s e-signature.
           </p>
           <p className="text-xs text-slate-500">
             Document version:{" "}

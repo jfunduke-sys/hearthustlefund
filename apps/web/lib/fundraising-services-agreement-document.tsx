@@ -5,7 +5,7 @@ import {
   FSA_SECTION_3_SPLIT_90_10,
 } from "@heart-and-hustle/shared";
 
-/** Bump when the document body text changes (SuperAdmin + public /terms). */
+/** Bump when the document body text changes (SuperAdmin + public /terms/fundraiser). */
 export const FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION = "15" as const;
 
 type Props = {
@@ -13,8 +13,9 @@ type Props = {
   /** When set (e.g. "/privacy"), Section 9 links to the public Privacy Policy. */
   privacyPolicyHref?: string;
   /**
-   * Campaign-specific structure from the signed request. Omit on public /terms
-   * so both options are described; the signed campaign PDF prints only the one chosen.
+   * Campaign-specific structure from the signed request. Omit on public
+   * /terms/fundraiser so both options are described; the signed campaign PDF
+   * prints only the one chosen.
    */
   feeModel?: FeeModel | null;
 };
@@ -57,7 +58,7 @@ function FundraisingStructureSection({ feeModel }: { feeModel?: FeeModel | null 
 }
 
 /**
- * Full Fundraising Services Agreement — used on public /terms and in SuperAdmin (print/copy).
+ * Full Fundraising Services Agreement — used on public /terms/fundraiser and in SuperAdmin (print/copy).
  */
 export function FundraisingServicesAgreementBody({
   pfrReg,

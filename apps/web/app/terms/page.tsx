@@ -1,51 +1,74 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BRAND } from "@/lib/brand";
-import { MarketingSiteHeader } from "@/components/marketing-site-header";
-import {
-  FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION,
-  FundraisingServicesAgreementBody,
-} from "@/lib/fundraising-services-agreement-document";
-
-const pfrReg =
-  process.env.NEXT_PUBLIC_IL_PFR_REGISTRATION_NUMBER?.trim() || "[YOUR NUMBER]";
+import { TermsPageShell } from "@/components/terms-page-shell";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
   description:
-    "Heart and Hustle Fundraising LLC — Fundraising Services Agreement (terms of service).",
+    "Choose the Heart & Hustle Organization Agreement, Fundraiser Agreement, or view both.",
   alternates: { canonical: "/terms" },
 };
 
 export default function TermsPage() {
   return (
-    <div className="hh-paper min-h-screen">
-      <MarketingSiteHeader />
-      <main className="mx-auto max-w-3xl px-4 py-12 text-slate-700">
-      <Link href="/" className="text-sm text-hh-primary hover:underline">
-        ← Home
-      </Link>
-      <h1 className="mt-6 font-display text-4xl font-medium tracking-tight text-hh-dark">Terms of Service</h1>
-      <p className="mt-2 text-sm text-slate-500">
-        {BRAND.name}
-        <span className="text-slate-400"> · </span>
-        <Link href="/privacy" className="text-hh-primary hover:underline">
-          Privacy Policy
+    <TermsPageShell title="Terms of Service">
+      <p className="mt-4 text-sm leading-relaxed text-slate-600">
+        Heart &amp; Hustle uses two program agreements. Choose one to view, or
+        open both. Organization payments and events use the Organization
+        Agreement. Illinois fundraising uses the Fundraiser Agreement.
+      </p>
+
+      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <Link
+          href="/terms/organization"
+          className="flex flex-col border border-black/10 bg-white p-5 hover:border-hh-primary"
+        >
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-hh-primary">
+            Payments &amp; Events
+          </p>
+          <h2 className="mt-2 font-display text-2xl font-medium tracking-tight text-hh-dark">
+            Organization Agreement
+          </h2>
+          <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600">
+            Terms for Organization Accounts, payment campaigns, and ticketed
+            events. Available nationwide.
+          </p>
+          <span className="mt-4 text-sm font-semibold text-hh-primary">
+            View Organization Agreement →
+          </span>
+        </Link>
+
+        <Link
+          href="/terms/fundraiser"
+          className="flex flex-col border border-black/10 bg-white p-5 hover:border-hh-primary"
+        >
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-hh-primary">
+            Illinois Fundraising
+          </p>
+          <h2 className="mt-2 font-display text-2xl font-medium tracking-tight text-hh-dark">
+            Fundraiser Agreement
+          </h2>
+          <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600">
+            Fundraising Services Agreement for 100% return campaigns. Each
+            fundraiser still needs the organizer&apos;s e-signature.
+          </p>
+          <span className="mt-4 text-sm font-semibold text-hh-primary">
+            View Fundraiser Agreement →
+          </span>
+        </Link>
+      </div>
+
+      <p className="mt-6">
+        <Link
+          href="/terms/both"
+          className="inline-flex items-center bg-hh-primary px-5 py-2.5 text-sm font-medium tracking-[0.04em] text-white hover:bg-[#a33225]"
+        >
+          View both agreements
         </Link>
       </p>
-      <p className="mt-4 text-xs text-slate-500">
-        Last updated: May 5, 2026. This page is the published{" "}
-        <strong>Fundraising Services Agreement</strong> of Heart and Hustle
-        Fundraising LLC (the &quot;Company&quot;). It serves as the{" "}
-        <strong>terms of service</strong> for use of our platform and program.
-        Document version{" "}
-        <span className="font-mono">{FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION}</span>
-        . Approved organizations also execute a signed copy with a W-9 for
-        payouts. Organization and participant data practices are in our separate{" "}
-        <Link href="/privacy" className="text-hh-primary underline">
-          Privacy Policy
-        </Link>
-        . Donor-facing policies are published at{" "}
+
+      <p className="mt-8 text-xs leading-relaxed text-slate-500">
+        Donor-facing policies are published at{" "}
         <Link href="/donor-privacy" className="text-hh-primary underline">
           Donor Privacy Policy
         </Link>{" "}
@@ -53,38 +76,12 @@ export default function TermsPage() {
         <Link href="/donor-terms" className="text-hh-primary underline">
           Donor terms
         </Link>
-        . Participant SMS disclosures (opt-in, frequency, STOP/HELP):{" "}
+        . Participant SMS disclosures:{" "}
         <Link href="/sms-reminders" className="text-hh-primary underline">
           SMS Reminders
         </Link>
         .
       </p>
-
-      <div className="mt-8 rounded-xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-6">
-        <h2 className="text-center text-xl font-bold tracking-tight text-hh-dark sm:text-2xl">
-          HEART AND HUSTLE FUNDRAISING LLC
-        </h2>
-        <p className="mt-2 text-center text-lg font-bold text-hh-dark">
-          FUNDRAISING SERVICES AGREEMENT
-        </p>
-        <FundraisingServicesAgreementBody
-          pfrReg={pfrReg}
-          privacyPolicyHref="/privacy"
-        />
-      </div>
-
-      <p className="mt-10 text-center text-sm text-slate-500">
-        Questions:{" "}
-        <a className="text-hh-primary underline" href="mailto:support@hearthustlefund.com">
-          support@hearthustlefund.com
-        </a>
-        . Privacy:{" "}
-        <a className="text-hh-primary underline" href="mailto:privacy@hearthustlefund.com">
-          privacy@hearthustlefund.com
-        </a>
-        .
-      </p>
-      </main>
-    </div>
+    </TermsPageShell>
   );
 }
