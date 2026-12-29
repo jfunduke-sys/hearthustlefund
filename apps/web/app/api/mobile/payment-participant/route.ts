@@ -28,6 +28,9 @@ type MembershipDto = {
   admitQrUrl: string | null;
   ticketStatus: string | null;
   complimentary: boolean;
+  lightShowEnabled: boolean;
+  lightShowJoinCode: string | null;
+  lightShowUrl: string | null;
 };
 
 /**
@@ -138,16 +141,25 @@ export async function GET(request: Request) {
 
   const campaignQuery = await admin
     .from("payment_campaigns")
-    .select("id, title, amount_due, kind")
+    .select(
+      "id, title, amount_due, kind, light_show_enabled, light_show_join_code"
+    )
     .in("id", campaignIds);
-  const campaigns = campaignQuery.error?.message.includes("kind")
-    ? (
-        await admin
-          .from("payment_campaigns")
-          .select("id, title, amount_due")
-          .in("id", campaignIds)
-      ).data
-    : campaignQuery.data;
+  let campaigns: Array<Record<string, unknown>> | null = campaignQuery.data;
+  if (campaignQuery.error) {
+    const withoutLightShow = await admin
+      .from("payment_campaigns")
+      .select("id, title, amount_due, kind")
+      .in("id", campaignIds);
+    campaigns = withoutLightShow.error?.message.includes("kind")
+      ? (
+          await admin
+            .from("payment_campaigns")
+            .select("id, title, amount_due")
+            .in("id", campaignIds)
+        ).data
+      : withoutLightShow.data;
+  }
 
   const [{ data: accounts }, { data: bills }] = await Promise.all([
     admin
@@ -163,7 +175,7 @@ export async function GET(request: Request) {
   ]);
 
   const campById = new Map(
-    (campaigns ?? []).map((c) => [c.id as string, c] as const)
+    (campaigns ?? []).map((c) => [String(c.id), c] as const)
   );
   const acctById = new Map(
     (accounts ?? []).map((a) => [a.id as string, a] as const)
@@ -300,6 +312,24 @@ export async function GET(request: Request) {
     const admitQrUrl = admitUrl
       ? `${site}/api/qr?url=${encodeURIComponent(admitUrl)}`
       : null;
+    const campaignKind =
+      ((camp as { kind?: string | null } | undefined)?.kind as
+        | string
+        | undefined) ?? "payment";
+    const lightShowJoinCodeRaw = (
+      camp as { light_show_join_code?: string | null } | undefined
+    )?.light_show_join_code;
+    const lightShowEnabled =
+      campaignKind === "event" &&
+      (camp as { light_show_enabled?: boolean | null } | undefined)
+        ?.light_show_enabled === true &&
+      Boolean(lightShowJoinCodeRaw);
+    const lightShowJoinCode = lightShowEnabled
+      ? String(lightShowJoinCodeRaw)
+      : null;
+    const lightShowUrl = lightShowJoinCode
+      ? `${site}/show/${encodeURIComponent(lightShowJoinCode)}`
+      : null;
 
     memberships.push({
       participantId: row.id as string,
@@ -317,12 +347,15 @@ export async function GET(request: Request) {
       qrUrl,
       billKind: (bill?.kind as string | undefined) ?? "team_dues",
       proofCode: admitCode ?? token,
-      campaignKind: ((camp as { kind?: string | null } | undefined)?.kind as string | undefined) ?? "payment",
+      campaignKind,
       admitCode,
       admitUrl,
       admitQrUrl,
       ticketStatus: ticket?.status ?? null,
       complimentary,
+      lightShowEnabled,
+      lightShowJoinCode,
+      lightShowUrl,
     });
   }
 

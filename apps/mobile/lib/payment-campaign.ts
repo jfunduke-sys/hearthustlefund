@@ -32,6 +32,9 @@ export type PaymentMembership = {
   admitQrUrl?: string | null;
   ticketStatus?: string | null;
   complimentary?: boolean;
+  lightShowEnabled?: boolean;
+  lightShowJoinCode?: string | null;
+  lightShowUrl?: string | null;
 };
 
 export function isEventMembership(m: PaymentMembership): boolean {

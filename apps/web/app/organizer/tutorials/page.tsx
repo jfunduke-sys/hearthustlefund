@@ -296,8 +296,9 @@ export default async function OrganizerTutorialsPage() {
                 unknown code shows Do Not Admit.
               </li>
               <li>
-                After a valid scan, the guest ticket page can show a Join the
-                light show link if the light show is on.
+                After a valid scan, the guest ticket page and the My Events
+                admit pass in the app can show a Join the flashlight show link
+                if the light show is on.
               </li>
               <li>
                 Invite co-organizers if more than one entrance needs a scanner.
@@ -325,8 +326,9 @@ export default async function OrganizerTutorialsPage() {
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
               <li>Open the event and turn the light show toggle on.</li>
               <li>
-                Guests who already have tickets can use the Join the light show
-                link on the ticket. After check-in, that link is also on the
+                Guests who already have tickets can use the Join the flashlight
+                show link on the ticket, including the admit pass in My Events
+                in the app. After check-in, that link is also on the
                 confirmation page.
               </li>
               <li>
@@ -501,7 +503,9 @@ export default async function OrganizerTutorialsPage() {
               </li>
               <li>
                 Tickets, payments, and fundraising stay in one place in the
-                app. Organizer setup and management stay on the website.
+                app. When the light show is on, the My Events admit pass
+                includes Join the flashlight show. Organizer setup and
+                management stay on the website.
               </li>
             </ol>
           </section>

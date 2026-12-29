@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -30,36 +30,48 @@ export default function EventsTab() {
   const [error, setError] = useState<string | null>(null);
   const [events, setEvents] = useState<PaymentMembership[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const loadGen = useRef(0);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) {
-        router.replace("/");
-        return;
+  const load = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const gen = ++loadGen.current;
+      if (!opts?.silent) setError(null);
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session?.access_token) {
+          router.replace("/");
+          return;
+        }
+        const rows = await fetchPaymentMemberships(session.access_token);
+        if (gen !== loadGen.current) return;
+        setEvents(rows.filter(isEventMembership));
+        setError(null);
+      } catch (e: unknown) {
+        if (gen !== loadGen.current) return;
+        setError(e instanceof Error ? e.message : "Could not load events.");
+      } finally {
+        if (gen === loadGen.current) setLoading(false);
       }
-      const rows = await fetchPaymentMemberships(session.access_token);
-      setEvents(rows.filter(isEventMembership));
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Could not load events.");
-    } finally {
-      setLoading(false);
-    }
-  }, [router]);
+    },
+    [router]
+  );
 
   useFocusEffect(
     useCallback(() => {
       setLoading(true);
       void load();
+      const poll = setInterval(() => {
+        void load({ silent: true });
+      }, 4000);
+      return () => clearInterval(poll);
     }, [load])
   );
 
   async function onRefresh() {
     setRefreshing(true);
-    await load();
+    await load({ silent: true });
     setRefreshing(false);
   }
 
@@ -194,6 +206,22 @@ export default function EventsTab() {
             </Text>
           )}
 
+          {ticketReady(m) && m.ticketStatus !== "void" && m.lightShowUrl ? (
+            <View style={styles.lightShowBox}>
+              <Text style={styles.lightShowCopy}>
+                {m.ticketStatus === "checked_in"
+                  ? "Join the flashlight show now and keep that page open for every sequence."
+                  : "You can join the flashlight show now, or after you are checked in. Keep that page open for every sequence."}
+              </Text>
+              <Pressable
+                style={styles.btnPrimary}
+                onPress={() => void Linking.openURL(m.lightShowUrl!)}
+              >
+                <Text style={styles.btnText}>Join the flashlight show</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           {ticketReady(m) && m.admitUrl ? (
             <View style={styles.actions}>
               <Pressable style={styles.btnDark} onPress={() => void copyTicket(m)}>
@@ -312,6 +340,20 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontSize: 14,
     color: "#64748b",
+  },
+  lightShowBox: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 12,
+    padding: 12,
+    backgroundColor: "#f8fafc",
+  },
+  lightShowCopy: {
+    fontSize: 13,
+    color: "#475569",
+    lineHeight: 18,
+    textAlign: "center",
   },
   qr: {
     marginTop: 14,
