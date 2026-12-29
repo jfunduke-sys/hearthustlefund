@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { linkedPass, loadPassesForCampaign } from "@/lib/event-passes";
 
 function escapeCsv(s: string) {
   if (s.includes(",") || s.includes('"') || s.includes("\n")) {
@@ -149,6 +150,10 @@ export async function GET(request: NextRequest) {
     "contact_phone",
   ];
   const lines = [header.join(",")];
+  const passes = await loadPassesForCampaign(campaignId);
+  const studentIds = new Set(
+    passes.filter((p) => p.pass_kind === "student").map((p) => p.payment_campaign_participant_id)
+  );
 
   for (const part of participants ?? []) {
     const id = part.id as string;
@@ -167,7 +172,11 @@ export async function GET(request: NextRequest) {
         "",
         "",
         paid.toFixed(2),
-        paid > 0 ? "has_payments" : "awaiting_payment",
+        paid > 0
+          ? "has_payments"
+          : studentIds.has(id)
+            ? "free_student_pass"
+            : "awaiting_payment",
         "",
         part.created_at
           ? new Date(part.created_at as string).toISOString()
@@ -225,6 +234,31 @@ export async function GET(request: NextRequest) {
           : "",
         "",
         "",
+      ].join(",")
+    );
+  }
+
+  // Attendance rows for guests and student passes. Money stays on payment rows.
+  for (const p of passes) {
+    if (p.pass_kind === "double_main") continue;
+    const guest = p.pass_kind === "double_guest";
+    const detail = guest
+      ? [
+          `Guest of ${linkedPass(p, passes)?.holder_name ?? ""}`,
+          p.guest_outside ? `Outside guest (${p.guest_school ?? ""})` : "",
+          p.approval_status ?? "",
+        ].filter(Boolean).join("; ")
+      : "Free Student Pass";
+    lines.push(
+      [
+        guest ? "double_ticket_guest" : "free_student_pass",
+        escapeCsv(p.holder_name),
+        "", "", "", "",
+        p.status,
+        "",
+        new Date(p.issued_at).toISOString(),
+        escapeCsv(detail),
+        "", "", "",
       ].join(",")
     );
   }

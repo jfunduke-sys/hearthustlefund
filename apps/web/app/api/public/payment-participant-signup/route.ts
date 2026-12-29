@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { joinPaymentCampaignAndCreatePayLink } from "@/app/actions/payment-campaign-participants";
+import { isStudentPassCodeFormat } from "@heart-and-hustle/shared";
+import { clientIpFromHeaders, createStudentPassAccount } from "@/lib/event-pass-ops";
+import { passErrorResponse } from "@/lib/event-pass-http";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +13,8 @@ const bodySchema = z.object({
   email: z.string().email().transform((e) => e.toLowerCase().trim()),
   password: z.string().min(8).max(128),
   fullName: z.string().trim().min(2).max(200),
+  firstName: z.string().trim().max(100).optional(),
+  lastName: z.string().trim().max(100).optional(),
   phone: z.string().trim().max(40).nullable().optional(),
   confirmAge13OrOlder: z.literal(true, {
     message:
@@ -38,6 +43,24 @@ export async function POST(request: Request) {
   }
 
   const { joinCode, email, password, fullName, phone } = parsed.data;
+  if (isStudentPassCodeFormat(joinCode)) {
+    // The student signs in next and then claims the pass.
+    try {
+      await createStudentPassAccount({
+        code: joinCode,
+        ip: clientIpFromHeaders(request.headers),
+        email,
+        password,
+        fullName,
+        firstName: parsed.data.firstName,
+        lastName: parsed.data.lastName,
+      });
+      return NextResponse.json({ ok: true, freeStudentPass: true });
+    } catch (e) {
+      return passErrorResponse(e);
+    }
+  }
+
   const admin = createAdminClient();
 
   const { data: created, error: cuErr } = await admin.auth.admin.createUser({

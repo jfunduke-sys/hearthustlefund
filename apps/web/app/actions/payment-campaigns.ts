@@ -1,5 +1,7 @@
 "use server";
 
+import { parseEventPassSettings, type EventPassSettingsInput } from "@heart-and-hustle/shared";
+import { saveEventPassSettings } from "@/lib/event-passes";
 import { revalidatePath } from "next/cache";
 import Stripe from "stripe";
 import { createClient } from "@/lib/supabase/server";
@@ -186,6 +188,7 @@ export async function createPaymentCampaign(input: {
   eventDate?: string | null;
   eventStartTime?: string | null;
   eventFinishTime?: string | null;
+  passSettings?: EventPassSettingsInput | null;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -201,6 +204,8 @@ export async function createPaymentCampaign(input: {
     input.amountDue,
     input.freeEvent === true
   );
+  const passSettings = parseEventPassSettings(input.passSettings, { kind, amountDue });
+  if (!passSettings.ok) throw new Error(passSettings.error);
 
   const startDate = kind === "event" ? null : parseOptionalYmd(input.startDate);
   const endDate = kind === "event" ? null : parseOptionalYmd(input.endDate);
@@ -362,6 +367,15 @@ export async function createPaymentCampaign(input: {
     throw new Error(error?.message ?? "Could not create campaign.");
   }
 
+  if (passSettings.value.doubleEnabled || passSettings.value.studentEnabled) {
+    try {
+      await saveEventPassSettings(data.id, user.id, passSettings.value);
+    } catch (e) {
+      await admin.from("payment_campaigns").delete().eq("id", data.id);
+      throw e;
+    }
+  }
+
   let inviteToken: string | null = null;
   let inviteUrl: string | null = null;
   let emailSent = false;
@@ -449,6 +463,7 @@ export async function updatePaymentCampaign(input: {
   eventDate?: string | null;
   eventStartTime?: string | null;
   eventFinishTime?: string | null;
+  passSettings?: EventPassSettingsInput | null;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -461,7 +476,7 @@ export async function updatePaymentCampaign(input: {
   const admin = createAdminClient();
   const { data: existingCampaign } = await admin
     .from("payment_campaigns")
-    .select("kind")
+    .select("kind, amount_due")
     .eq("id", input.campaignId)
     .eq("payment_account_id", input.paymentAccountId)
     .maybeSingle();
@@ -513,6 +528,12 @@ export async function updatePaymentCampaign(input: {
   if (kind === "event" && input.maxTickets !== undefined) {
     patch.max_tickets = parseOptionalMaxTickets(input.maxTickets);
   }
+  const nextAmount = Number(patch.amount_due ?? existingCampaign?.amount_due ?? 0);
+  const passSettings =
+    kind === "event" && (input.passSettings || nextAmount === 0)
+      ? parseEventPassSettings(input.passSettings, { kind, amountDue: nextAmount })
+      : null;
+  if (passSettings && !passSettings.ok) throw new Error(passSettings.error);
   const { error } = await admin
     .from("payment_campaigns")
     .update(patch)
@@ -540,6 +561,10 @@ export async function updatePaymentCampaign(input: {
       );
     }
     throw new Error(error.message);
+  }
+  if (passSettings?.ok) {
+    await saveEventPassSettings(input.campaignId, user.id, passSettings.value);
+    revalidatePath(`/org/payments/c/${input.campaignId}`);
   }
   revalidate();
 }

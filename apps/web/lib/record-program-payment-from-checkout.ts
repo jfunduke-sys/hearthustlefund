@@ -6,6 +6,7 @@ import {
   isStripePaymentIntentId,
 } from "@/lib/stripe-donation-fee";
 import { issueEventTicketForPaidBill } from "@/lib/event-tickets";
+import { fulfillDoubleOrder } from "@/lib/event-pass-ops";
 
 export async function recordProgramPaymentFromCheckoutSession(
   session: Stripe.Checkout.Session,
@@ -57,6 +58,14 @@ export async function recordProgramPaymentFromCheckoutSession(
     const existingBillId = (existing.bill_id as string | null) || billId;
     if (existingBillId) {
       try {
+        if (md.double_order_id) {
+          await fulfillDoubleOrder({
+            orderId: md.double_order_id,
+            billId: existingBillId,
+            paymentId: existing.id as string,
+          });
+          return { inserted: false, skipped: false };
+        }
         await issueEventTicketForPaidBill({
           billId: existingBillId,
           paymentId: existing.id as string,
@@ -177,6 +186,28 @@ export async function recordProgramPaymentFromCheckoutSession(
       return { inserted: false, skipped: false };
     }
     return { inserted: false, skipped: false, error: insErr.message };
+  }
+
+  if (md.double_order_id) {
+    // One payment covers the whole double order and issues both passes.
+    try {
+      const { data: saved, error: savedErr } = await admin
+        .from("program_payments")
+        .select("id")
+        .eq("stripe_payment_id", paymentId)
+        .single();
+      if (savedErr || !saved) throw new Error(savedErr?.message ?? "Payment not found.");
+      await fulfillDoubleOrder({
+        orderId: md.double_order_id,
+        billId,
+        paymentId: saved.id as string,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Could not issue ticket.";
+      console.error("[double ticket]", message);
+      return { inserted: true, skipped: false, error: message };
+    }
+    return { inserted: true, skipped: false };
   }
 
   const paidFull = await admin

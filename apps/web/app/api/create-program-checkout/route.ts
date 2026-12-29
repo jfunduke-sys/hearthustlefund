@@ -6,7 +6,16 @@ import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import { eventHasCapacity } from "@/lib/event-tickets";
 import { sumActiveProgramPayments } from "@/lib/program-payment-totals";
 import {
+  EventPassError,
+  attachDoubleOrderSession,
+  billHasSettledDoubleOrder,
+  createDoubleOrder,
+  openDoubleOrderSessions,
+} from "@/lib/event-pass-ops";
+import {
   HH_PRODUCT_PROGRAM_PAYMENT,
+  TICKET_RECEIPT_EMAIL_REQUIRED,
+  normalizeTicketReceiptEmail,
   computeProgramPaymentCheckout,
   paymentCampaignAcceptsNewPayments,
   paymentCampaignShouldAutoClose,
@@ -26,6 +35,20 @@ const bodySchema = z.object({
   payer_email: z.string().nullable().optional(),
   payer_phone: z.string().nullable().optional(),
   student_name: z.string().nullable().optional(),
+  doubleTicket: z
+    .object({
+      attendeeName: z.string().max(200),
+      attendeeConfirmed: z.boolean(),
+      expectedPrice: z.number().nullable().optional(),
+      guest: z.object({
+        firstName: z.string().max(100),
+        lastName: z.string().max(100),
+        outsideSchool: z.boolean(),
+        school: z.string().max(200).nullable().optional(),
+      }),
+    })
+    .nullable()
+    .optional(),
 });
 
 export async function POST(request: Request) {
@@ -65,6 +88,7 @@ export async function POST(request: Request) {
   let programLabel = "Program";
   /** Payment campaigns: default payer covers EPF (added on top). */
   let campaignPayerCoversEpf: boolean | null = null;
+  let isEventTicket = bill.kind === "event_ticket";
   if (bill.payment_account_id) {
     const { data: acct } = await admin
       .from("payment_accounts")
@@ -109,6 +133,7 @@ export async function POST(request: Request) {
         campaignPayerCoversEpf = true;
       } else if (campaign) {
         campaignPayerCoversEpf = campaign.payer_covers_epf !== false;
+        if ((campaign as { kind?: string | null }).kind === "event") isEventTicket = true;
         if (
           !paymentCampaignAcceptsNewPayments({
             status: campaign.status as string,
@@ -178,6 +203,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid payment link" }, { status: 400 });
   }
 
+  if ((isEventTicket || b.doubleTicket) && bill.payment_campaign_id) {
+    const receiptEmail = normalizeTicketReceiptEmail(b.payer_email);
+    if (!receiptEmail) {
+      return NextResponse.json({ error: TICKET_RECEIPT_EMAIL_REQUIRED }, { status: 400 });
+    }
+    b.payer_email = receiptEmail;
+  }
+
   const { data: lines } = await admin
     .from("program_bill_lines")
     .select("quantity, unit_amount")
@@ -187,8 +220,24 @@ export async function POST(request: Request) {
     0
   );
   const already = await sumActiveProgramPayments(admin, bill.id as string);
-  const remaining = Math.round((stated - already) * 100) / 100;
-  if (
+  let remaining = Math.round((stated - already) * 100) / 100;
+  let doubleOrder: Awaited<ReturnType<typeof createDoubleOrder>> | null = null;
+  if (b.doubleTicket) {
+    try {
+      doubleOrder = await createDoubleOrder({
+        bill,
+        checkout: b.doubleTicket,
+        payerEmail: b.payer_email,
+      });
+    } catch (e) {
+      if (e instanceof EventPassError) {
+        return NextResponse.json({ error: e.message }, { status: e.status });
+      }
+      console.error("[double ticket checkout]", e);
+      return NextResponse.json({ error: "Could not start checkout." }, { status: 500 });
+    }
+    remaining = doubleOrder.price;
+  } else if (
     bill.payment_campaign_id &&
     (bill.kind === "event_ticket" || remaining > 0)
   ) {
@@ -198,6 +247,12 @@ export async function POST(request: Request) {
       .eq("id", bill.payment_campaign_id)
       .maybeSingle();
     if (camp?.kind === "event" || bill.kind === "event_ticket") {
+      if (await billHasSettledDoubleOrder(bill.id as string)) {
+        return NextResponse.json(
+          { error: "This double ticket was refunded. Join the event again to buy a new ticket." },
+          { status: 400 }
+        );
+      }
       const { data: existingTicket } = await admin
         .from("event_tickets")
         .select("id, status")
@@ -259,13 +314,16 @@ export async function POST(request: Request) {
   const base =
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "http://localhost:3000";
 
+  const productName = doubleOrder
+    ? `${String(bill.title)} · Double ticket`
+    : String(bill.title);
   const line_items: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
   if (feeMode === "donor_covered") {
     line_items.push({
       price_data: {
         currency: "usd",
         product_data: {
-          name: String(bill.title),
+          name: productName,
           description: `Payment to ${programLabel} at ${orgLabel} (not a donation)`,
         },
         unit_amount: statedCents,
@@ -293,7 +351,7 @@ export async function POST(request: Request) {
       price_data: {
         currency: "usd",
         product_data: {
-          name: String(bill.title),
+          name: productName,
           description: "Amount after Electronic Payment Fee (not a donation)",
         },
         unit_amount: orgCents,
@@ -318,6 +376,7 @@ export async function POST(request: Request) {
   const billStudentName =
     typeof bill.student_name === "string" ? bill.student_name.trim() : "";
   const studentName =
+    doubleOrder?.holderName ??
     (b.student_name?.trim() || billStudentName || "").slice(0, 120);
   const participantId =
     typeof bill.payment_campaign_participant_id === "string"
@@ -355,6 +414,7 @@ export async function POST(request: Request) {
       org_allocation_cents: String(orgCents),
       total_charged_cents: String(totalCents),
       amount_cents: String(orgCents),
+      ...(doubleOrder ? { double_order_id: doubleOrder.orderId } : {}),
     },
   };
 
@@ -380,6 +440,14 @@ export async function POST(request: Request) {
     };
   }
 
+  if (doubleOrder) {
+    // Close earlier unpaid double checkouts for this link.
+    for (const id of await openDoubleOrderSessions(bill.id as string)) {
+      await stripe.checkout.sessions.expire(id).catch(() => undefined);
+    }
+  }
+
   const session = await stripe.checkout.sessions.create(sessionParams);
+  if (doubleOrder) await attachDoubleOrderSession(doubleOrder.orderId, session.id);
   return NextResponse.json({ sessionId: session.id });
 }

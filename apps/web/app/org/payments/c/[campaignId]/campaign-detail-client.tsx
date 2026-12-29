@@ -44,6 +44,23 @@ import {
 } from "@/lib/campaign-logo";
 import { campaignIsArchived } from "@/lib/campaign-archive";
 import { redirectToStripeConnect } from "@/lib/connect-onboarding";
+import type { EventPassDashboard } from "@/lib/event-pass-dashboard";
+import {
+  EventPassSettingsFields,
+  eventPassDraft,
+  eventPassSettingsFromDraft,
+} from "@/components/event-pass-settings-fields";
+import {
+  DOUBLE_REFUND_CONFIRM,
+  PassActionNote,
+  PassHolderInfo,
+  PassRowActions,
+  PendingGuestApprovals,
+  StudentPassPanel,
+  passTypeLabel,
+  pendingGuests,
+  usePassAction,
+} from "./event-pass-panels";
 
 type Campaign = {
   id: string;
@@ -141,6 +158,7 @@ export default function CampaignDetailClient({
   connect,
   campaign,
   payments,
+  passDashboard = null,
 }: {
   paymentAccountId: string;
   schoolName: string;
@@ -155,6 +173,7 @@ export default function CampaignDetailClient({
   };
   campaign: Campaign;
   payments: PaymentRow[];
+  passDashboard?: EventPassDashboard | null;
 }) {
   const router = useRouter();
   const isAdmin = role === "owner";
@@ -198,6 +217,33 @@ export default function CampaignDetailClient({
   const [compName, setCompName] = useState("");
   const [compEmail, setCompEmail] = useState("");
   const [compBulk, setCompBulk] = useState("");
+
+  const [editPasses, setEditPasses] = useState(() => eventPassDraft(passDashboard?.settings));
+  const [holderFilter, setHolderFilter] = useState<"all" | "pending" | "double" | "student">("all");
+  const [holderSearch, setHolderSearch] = useState("");
+  const passAction = usePassAction(campaign.id);
+  const savedPasses = JSON.stringify(passDashboard?.settings ?? null);
+  useEffect(() => {
+    setEditPasses(eventPassDraft(JSON.parse(savedPasses)));
+  }, [savedPasses]);
+
+  const passById = new Map((passDashboard?.passes ?? []).map((p) => [p.ticketId, p]));
+  const allPasses = passDashboard?.passes ?? [];
+  const hasDouble = allPasses.some((p) => p.orderId);
+  const hasStudent = allPasses.some((p) => p.kind === "student");
+  const pendingCount = pendingGuests(passDashboard).length;
+  const holderQuery = holderSearch.trim().toLowerCase();
+  const visibleHolders = (campaign.eventTickets ?? []).filter((t) => {
+    const pass = passById.get(t.id);
+    if (holderQuery) {
+      const haystack = [t.holderName, t.email, pass?.linkedName].join(" ").toLowerCase();
+      if (!haystack.includes(holderQuery)) return false;
+    }
+    if (holderFilter === "pending") return pass?.approvalStatus === "pending";
+    if (holderFilter === "double") return Boolean(pass?.orderId);
+    if (holderFilter === "student") return pass?.kind === "student";
+    return true;
+  });
 
   const freeEvent = campaign.kind === "event" && (campaign.amountDue ?? 0) === 0;
   const participantsPaidCount = campaign.participants.filter((p) => {
@@ -521,6 +567,10 @@ export default function CampaignDetailClient({
           </div>
         </section>
 
+        {passDashboard && (passDashboard.settings.doubleEnabled || hasDouble) ? (
+          <PendingGuestApprovals dashboard={passDashboard} campaignId={campaign.id} />
+        ) : null}
+
         {campaign.kind === "event" ? (
           <section className="rounded-xl border bg-white p-5">
             <h2 className="font-semibold text-hh-dark">Flashlight Show</h2>
@@ -554,6 +604,8 @@ export default function CampaignDetailClient({
             <p className="mt-2 text-sm font-semibold tabular-nums text-hh-dark">
               {freeEvent
                 ? "Free Event — $0.00"
+                : passDashboard?.settings.doubleEnabled && passDashboard.settings.doublePrice != null
+                ? `Single ticket: $${campaign.amountDue.toFixed(2)} · Double ticket: $${passDashboard.settings.doublePrice.toFixed(2)}`
                 : `Amount due per participant: $${campaign.amountDue.toFixed(2)}`}
             </p>
           ) : (
@@ -644,6 +696,16 @@ export default function CampaignDetailClient({
             </Button>
           )}
         </section>
+
+        {passDashboard && (passDashboard.studentCode || hasStudent) ? (
+          <StudentPassPanel
+            dashboard={passDashboard}
+            campaignId={campaign.id}
+            appBase={appBase}
+            eventTitle={campaign.title}
+            isAdmin={isAdmin}
+          />
+        ) : null}
 
         {campaign.kind === "event" ? (
           <section className="rounded-xl border bg-white p-5">
@@ -772,7 +834,7 @@ export default function CampaignDetailClient({
 
         {campaign.kind === "event" ? (
           <section className="rounded-xl border bg-white p-5">
-            <details>
+            <details open={allPasses.length > 0 || undefined}>
               <summary className="cursor-pointer font-semibold text-hh-dark">
                 Ticket holders ({campaign.eventTickets?.length ?? 0})
               </summary>
@@ -780,6 +842,41 @@ export default function CampaignDetailClient({
                 Everyone who has a ticket for this event, including purchased,
                 free, and comp tickets.
               </p>
+              {allPasses.length > 0 ? (
+                <div className="mt-3 space-y-3">
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Filter ticket holders">
+                    {(
+                      [
+                        ["all", "All", true],
+                        ["pending", `Pending Guest Approvals (${pendingCount})`, hasDouble],
+                        ["double", "Double tickets", hasDouble],
+                        ["student", "Free Student Pass", hasStudent],
+                      ] as const
+                    )
+                      .filter(([, , show]) => show)
+                      .map(([value, label]) => (
+                        <Button
+                          key={value}
+                          type="button"
+                          size="sm"
+                          variant={holderFilter === value ? "default" : "secondary"}
+                          aria-pressed={holderFilter === value}
+                          onClick={() => setHolderFilter(value)}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                  </div>
+                  <Input
+                    className="max-w-sm"
+                    aria-label="Search ticket holders"
+                    placeholder="Search by name"
+                    value={holderSearch}
+                    onChange={(e) => setHolderSearch(e.target.value)}
+                  />
+                  <PassActionNote action={passAction} />
+                </div>
+              ) : null}
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b text-xs uppercase text-slate-500">
@@ -798,28 +895,49 @@ export default function CampaignDetailClient({
                           No tickets have been issued yet.
                         </td>
                       </tr>
+                    ) : visibleHolders.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-2 py-4 text-slate-500">
+                          No ticket holders match this filter.
+                        </td>
+                      </tr>
                     ) : (
-                      (campaign.eventTickets ?? []).map((ticket) => (
-                        <tr key={ticket.id} className="border-t align-top">
-                          <td className="px-2 py-2">
+                      visibleHolders.map((ticket) => {
+                        const pass = passById.get(ticket.id);
+                        const isGuest = pass?.kind === "double_guest";
+                        return (
+                        <tr
+                          key={ticket.id}
+                          className={
+                            pass?.orderId
+                              ? `align-top bg-slate-50 ${isGuest && holderFilter !== "pending" ? "" : "border-t-2 border-slate-300"}`
+                              : "border-t align-top"
+                          }
+                        >
+                          <td className={`px-2 py-2 ${pass?.orderId ? "border-l-4 border-l-hh-primary" : ""} ${isGuest ? "pl-6" : ""}`}>
                             <p className="font-medium text-hh-dark">
                               {ticket.holderName}
                             </p>
-                            {ticket.email ? (
+                            {pass ? <PassHolderInfo pass={pass} /> : null}
+                            {ticket.email && !isGuest ? (
                               <p className="text-xs text-slate-500">
                                 {ticket.email}
                               </p>
                             ) : null}
                           </td>
                           <td className="px-2 py-2 capitalize text-slate-700">
-                            {ticket.ticketType === "comp"
+                            {pass
+                              ? passTypeLabel(pass)
+                              : ticket.ticketType === "comp"
                               ? "Comp"
                               : ticket.ticketType === "free"
                                 ? "Free"
                                 : "Purchased"}
                           </td>
                           <td className="px-2 py-2 font-mono text-xs">
-                            {formatAdmitCodeDisplay(ticket.admitCode)}
+                            {pass?.approvalStatus === "pending" || pass?.approvalStatus === "declined"
+                              ? "Locked"
+                              : formatAdmitCodeDisplay(ticket.admitCode)}
                           </td>
                           <td className="px-2 py-2 text-slate-600">
                             {ticket.refunded
@@ -830,7 +948,19 @@ export default function CampaignDetailClient({
                           </td>
                           <td className="px-2 py-2">
                             <div className="flex flex-wrap gap-2">
-                              {ticket.ticketType === "purchased" &&
+                              {pass ? (
+                                <PassRowActions
+                                  pass={pass}
+                                  action={passAction}
+                                  refund={
+                                    isAdmin && ticket.canRefund && ticket.paymentId
+                                      ? { paymentAccountId, campaignId: campaign.id, paymentId: ticket.paymentId }
+                                      : null
+                                  }
+                                />
+                              ) : null}
+                              {!isGuest &&
+                              ticket.ticketType === "purchased" &&
                               ticket.participantId &&
                               ticket.email &&
                               !ticket.refunded ? (
@@ -851,6 +981,7 @@ export default function CampaignDetailClient({
                                 </button>
                               ) : null}
                               {isAdmin &&
+                              !isGuest &&
                               ticket.ticketType === "purchased" &&
                               ticket.paymentId &&
                               !ticket.refunded ? (
@@ -862,7 +993,9 @@ export default function CampaignDetailClient({
                                     onClick={() => {
                                       if (
                                         !window.confirm(
-                                          "Refund this ticket payment? The full amount charged will be returned to the payer."
+                                          pass?.orderId
+                                            ? DOUBLE_REFUND_CONFIRM
+                                            : "Refund this ticket payment? The full amount charged will be returned to the payer."
                                         )
                                       ) {
                                         return;
@@ -904,7 +1037,8 @@ export default function CampaignDetailClient({
                             </div>
                           </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -1311,7 +1445,9 @@ export default function CampaignDetailClient({
               <div>
                 <Label>
                   {campaign.kind === "event"
-                    ? "Ticket price per person ($)"
+                    ? editPasses.doubleEnabled && !editFreeEvent
+                      ? "Single ticket price ($)"
+                      : "Ticket price per person ($)"
                     : "Amount due per participant ($)"}
                 </Label>
                 {campaign.kind === "event" && editFreeEvent ? (
@@ -1339,6 +1475,9 @@ export default function CampaignDetailClient({
                   keep the amount they were created with.
                 </p>
               </div>
+              {isEvent && !editFreeEvent ? (
+                <EventPassSettingsFields idPrefix="edit" value={editPasses} onChange={setEditPasses} editing />
+              ) : null}
               {campaign.kind === "event" ? (
                 <div>
                   <Label>Ticket limit (optional)</Label>
@@ -1469,6 +1608,7 @@ export default function CampaignDetailClient({
                         ? editEventFinishTime || null
                         : null,
                       payerCoversEpf: editPayerCoversEpf,
+                      passSettings: isEvent ? eventPassSettingsFromDraft(editPasses, amountDue) : null,
                     });
                     router.refresh();
                     return "Campaign updated.";

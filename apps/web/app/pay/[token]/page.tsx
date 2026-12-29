@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { loadPublicPassesForBill } from "@/lib/event-passes";
+import { billHasSettledDoubleOrder, doubleOfferForBill } from "@/lib/event-pass-ops";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markProgramBillViewed } from "@/app/actions/program-bills";
 import PayForm from "./pay-form";
+import { saveTicketPrompt } from "@/components/save-ticket-prompt";
 import {
   fulfillFreeEventTicket,
   loadEventTicketByBillId,
@@ -125,6 +128,17 @@ export default async function PayPage({
     loadedTicket && loadedTicket.status !== "void" ? loadedTicket : null;
   const isEventTicket =
     campaignKind === "event" || bill.kind === "event_ticket";
+  let doublePrice: number | null = null;
+  if (isEventTicket && bill.payment_campaign_id) {
+    const passes =
+      loadedTicket || bill.status === "refunded" || bill.status === "cancelled"
+        ? await loadPublicPassesForBill(bill.id as string)
+        : null;
+    if (passes?.passes[0]) redirect(passes.passes[0].passPath);
+    if (bill.status !== "paid" && stated > 0 && !(await billHasSettledDoubleOrder(bill.id as string))) {
+      doublePrice = await doubleOfferForBill(bill);
+    }
+  }
   const lightShow = bill.payment_campaign_id
     ? await publicLightShowStateForCampaign(bill.payment_campaign_id as string)
     : null;
@@ -164,6 +178,8 @@ export default async function PayPage({
           : null
       }
       isEventTicket={isEventTicket}
+      doublePrice={doublePrice}
+      accountPrompt={ticket && bill.status === "paid" && stated > 0 ? await saveTicketPrompt(params.token) : null}
       parentPayHref={
         isEventTicket
           ? `/pay/${encodeURIComponent(params.token)}/share`

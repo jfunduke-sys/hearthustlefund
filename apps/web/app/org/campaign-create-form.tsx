@@ -9,6 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+import {
+  EventPassSettingsFields,
+  eventPassDraft,
+  eventPassSettingsFromDraft,
+} from "@/components/event-pass-settings-fields";
 
 export default function CampaignCreateForm({
   paymentAccountId,
@@ -33,6 +38,7 @@ export default function CampaignCreateForm({
   const [payerCoversEpf, setPayerCoversEpf] = useState(true);
   const [freeEvent, setFreeEvent] = useState(false);
   const [maxTickets, setMaxTickets] = useState("");
+  const [passDraft, setPassDraft] = useState(() => eventPassDraft());
   const isEvent = kind === "event";
   const backHref = isEvent ? "/org/events" : "/org/payments";
 
@@ -109,7 +115,9 @@ export default function CampaignCreateForm({
             <div>
               <Label>
                 {isEvent
-                  ? "Ticket price per person ($)"
+                  ? passDraft.doubleEnabled && !freeEvent
+                    ? "Single ticket price ($)"
+                    : "Ticket price per person ($)"
                   : "Amount due per participant ($)"}
               </Label>
               {isEvent && freeEvent ? (
@@ -151,6 +159,10 @@ export default function CampaignCreateForm({
               />
             </div>
           </div>
+
+          {isEvent && !freeEvent ? (
+            <EventPassSettingsFields idPrefix="create" value={passDraft} onChange={setPassDraft} />
+          ) : null}
 
           {isEvent ? (
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -297,6 +309,7 @@ export default function CampaignCreateForm({
                       ? coEmails.split(/[\n,;]+/)
                       : [],
                     kind,
+                    passSettings: isEvent ? eventPassSettingsFromDraft(passDraft, due) : null,
                   });
                   router.push(`/org/payments/c/${encodeURIComponent(res.id)}`);
                   router.refresh();

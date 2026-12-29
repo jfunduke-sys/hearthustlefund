@@ -21,6 +21,7 @@ import {
   type PaymentMembership,
 } from "../../lib/payment-campaign";
 import { supabase } from "../../lib/supabase";
+import EventPassCards from "../../components/event-pass-cards";
 
 export default function EventsTab() {
   const router = useRouter();
@@ -137,7 +138,23 @@ export default function EventsTab() {
       </Text>
       {error ? <Text style={styles.err}>{error}</Text> : null}
 
-      {events.map((m) => (
+      {events.map((m) =>
+        m.passes?.length ? (
+          <View key={m.participantId} style={styles.card}>
+            <Text style={styles.cardTitle}>{m.campaignTitle}</Text>
+            <Text style={styles.cardSub}>
+              {m.organizationName}
+              {m.programName ? ` · ${m.programName}` : ""}
+            </Text>
+            {m.amountDue > 0 ? (
+              <Text style={styles.amount}>
+                ${m.amountDue.toFixed(2)}
+                {m.passes.length > 1 ? " · Double ticket" : ""}
+              </Text>
+            ) : null}
+            <EventPassCards passes={m.passes} eventTitle={m.campaignTitle} />
+          </View>
+        ) : (
         <View key={m.participantId} style={styles.card}>
           <View style={styles.cardTop}>
             <View style={{ flex: 1 }}>
@@ -254,7 +271,8 @@ export default function EventsTab() {
             </Pressable>
           ) : null}
         </View>
-      ))}
+        )
+      )}
 
       <Pressable style={styles.linkBtn} onPress={() => router.push("/(tabs)/scan")}>
         <Text style={styles.linkBtnText}>Scan / Enter Code</Text>

@@ -90,6 +90,11 @@ export default function AppSignInPage() {
             Open the Heart &amp; Hustle app
           </a>
         ) : null}
+        {appHref ? (
+          <a className="block text-sm text-hh-primary underline" href="/my/events">
+            Continue on the website
+          </a>
+        ) : null}
         <AppStoreLinks description="If the app is not installed, download it to keep tickets, events, payments, and fundraising in one place." />
       </div>
     </div>

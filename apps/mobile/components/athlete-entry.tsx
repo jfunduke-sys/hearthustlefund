@@ -34,6 +34,10 @@ import {
   isLegacyNumericJoinCode,
   isValidTeamJoinCodeFormat,
   normalizeTeamJoinCode,
+  FREE_STUDENT_PASS_LABEL,
+  STUDENT_ID_NOTE,
+  STUDENT_PASS_CODE_LENGTH,
+  isStudentPassCodeFormat,
 } from "@heart-and-hustle/shared";
 
 const APP_LOGO = require("../assets/heart-logo.png");
@@ -47,7 +51,11 @@ type Fr = {
 };
 
 function canLookup(code: string): boolean {
-  return isValidTeamJoinCodeFormat(code) || isLegacyNumericJoinCode(code);
+  return (
+    isValidTeamJoinCodeFormat(code) ||
+    isLegacyNumericJoinCode(code) ||
+    isStudentPassCodeFormat(code)
+  );
 }
 
 /** Unique logo URLs (school + team often share the same image after single upload). */
@@ -127,7 +135,9 @@ export default function AthleteEntry({
   useEffect(() => {
     if (prefilledCode) {
       setCode(
-        isLegacyNumericJoinCode(prefilledCode)
+        isStudentPassCodeFormat(prefilledCode)
+          ? normalizeTeamJoinCode(prefilledCode)
+          : isLegacyNumericJoinCode(prefilledCode)
           ? prefilledCode.replace(/\D/g, "").slice(0, 6)
           : normalizeTeamJoinCode(prefilledCode).slice(0, TEAM_JOIN_CODE_LENGTH)
       );
@@ -217,6 +227,14 @@ export default function AthleteEntry({
       return first || second || "Code not found. Check with your coach or organizer.";
     };
     try {
+      if (isStudentPassCodeFormat(segment)) {
+        try {
+          setPaymentCampaign(await lookupPaymentCampaign(segment));
+        } catch (e: unknown) {
+          setError(e instanceof Error ? e.message : "Code not found.");
+        }
+        return;
+      }
       if (preferPayment) {
         let payErr: unknown;
         try {
@@ -374,7 +392,7 @@ export default function AthleteEntry({
       return;
     }
     let out = "";
-    for (const c of u.slice(0, TEAM_JOIN_CODE_LENGTH)) {
+    for (const c of u.slice(0, STUDENT_PASS_CODE_LENGTH)) {
       if (TEAM_JOIN_CHARSET.includes(c)) out += c;
     }
     setCode(out);
@@ -499,6 +517,31 @@ export default function AthleteEntry({
                 </Pressable>
                 {error ? <Text style={styles.err}>{error}</Text> : null}
               </>
+            ) : paymentCampaign?.freeStudentPass ? (
+              <View style={styles.card}>
+                <Text style={[styles.foundLabel, { color: "#6d28d9" }]}>
+                  {FREE_STUDENT_PASS_LABEL}
+                </Text>
+                <Text style={styles.school}>{paymentCampaign.organizationName}</Text>
+                <Text style={styles.team}>{paymentCampaign.campaignTitle}</Text>
+                <Text style={styles.createHint}>{STUDENT_ID_NOTE}</Text>
+                <Pressable
+                  style={styles.btnPrimary}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/student-pass",
+                      params: { code: paymentCampaign.joinCode },
+                    })
+                  }
+                >
+                  <Text style={styles.btnText}>
+                    {signedIn ? "Continue" : "Sign In or Create Account"}
+                  </Text>
+                </Pressable>
+                <Pressable style={styles.linkBtn} onPress={clearTeamChoice} hitSlop={12}>
+                  <Text style={styles.linkBtnText}>Use a Different Code</Text>
+                </Pressable>
+              </View>
             ) : paymentCampaign ? (
               <View style={styles.card}>
                 <Text style={styles.foundLabel}>
@@ -520,6 +563,12 @@ export default function AthleteEntry({
                     ? "Free event"
                     : `Amount due: $${paymentCampaign.amountDue.toFixed(2)}`}
                 </Text>
+                {paymentCampaign.doublePrice ? (
+                  <Text style={styles.createHint}>
+                    Double ticket for two: ${paymentCampaign.doublePrice.toFixed(2)}.
+                    Choose Single or Double at checkout.
+                  </Text>
+                ) : null}
                 <Text style={styles.createHint}>
                   {signedIn
                     ? paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
@@ -557,6 +606,19 @@ export default function AthleteEntry({
                       : "Create Account"}
                   </Text>
                 </Pressable>
+                {paymentCampaign.studentPassOffered ? (
+                  <Pressable
+                    style={styles.linkBtn}
+                    onPress={() => {
+                      clearTeamChoice();
+                      setCode("");
+                      setError("Enter your 9-character Free Student Pass code.");
+                    }}
+                    hitSlop={12}
+                  >
+                    <Text style={styles.linkBtnText}>I have a Free Student Pass code</Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
                   style={styles.linkBtn}
                   onPress={clearTeamChoice}

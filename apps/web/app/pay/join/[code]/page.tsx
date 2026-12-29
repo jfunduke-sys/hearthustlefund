@@ -6,6 +6,8 @@ import {
 } from "@/lib/payment-campaign-join-code";
 import { lookupPaymentCampaignByJoinCode } from "@/app/actions/payment-campaign-participants";
 import JoinPaymentCampaignForm from "./join-form";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { loadEventPassSettings } from "@/lib/event-passes";
 
 export async function generateMetadata({
   params,
@@ -49,8 +51,25 @@ export default async function PayJoinPage({
     );
   }
 
+  let doublePrice: number | null = null;
+  let studentPassOffered = false;
+  if (looked.kind === "event" && looked.amountDue > 0) {
+    const { data: camp } = await createAdminClient()
+      .from("payment_campaigns")
+      .select("id")
+      .eq("join_code", looked.joinCode)
+      .maybeSingle();
+    if (camp) {
+      const settings = await loadEventPassSettings(camp.id as string);
+      doublePrice = settings.doubleEnabled ? settings.doublePrice : null;
+      studentPassOffered = settings.studentEnabled;
+    }
+  }
+
   return (
     <JoinPaymentCampaignForm
+      doublePrice={doublePrice}
+      studentPassOffered={studentPassOffered}
       joinCode={looked.joinCode}
       error={null}
       campaignTitle={looked.campaignTitle}

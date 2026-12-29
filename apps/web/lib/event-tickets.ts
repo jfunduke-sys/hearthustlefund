@@ -5,9 +5,18 @@ import {
   parseAdmitScanPayload,
   paymentCampaignKind,
   type EventCheckInResult,
+  type EventPassDetails,
   type PaymentCampaignKind,
 } from "@heart-and-hustle/shared";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  escapePassHtml,
+  loadPassBy,
+  loadPassesForBills,
+  passDetails,
+  sendDoubleTicketEmail,
+} from "@/lib/event-passes";
+import { loadTicketPurchase, ticketReceiptExtras } from "@/lib/ticket-receipt";
 
 export type IssuedEventTicket = {
   id: string;
@@ -149,11 +158,29 @@ export async function issueEventTicketForPaidBill(
     return null;
   }
 
-  const { data: existing } = await admin
+  const { data: existingRows } = await admin
     .from("event_tickets")
     .select("id, admit_code, holder_name, status, payment_campaign_id")
-    .eq("program_bill_id", input.billId)
-    .maybeSingle();
+    .eq("program_bill_id", input.billId);
+  const existing = existingRows?.[0] ?? null;
+
+  if (existing) {
+    // Double and student passes are issued elsewhere and are never restored.
+    const passes = await loadPassesForBills([input.billId]);
+    const main = passes[0];
+    if (main) {
+      if (main.status === "void") return null;
+      if (main.pass_kind === "double_main") await sendDoubleTicketEmail(passes);
+      return {
+        id: main.id,
+        admitCode: main.admit_code,
+        holderName: main.holder_name,
+        status: main.status,
+        campaignId: main.payment_campaign_id,
+        campaignTitle: await campaignTitle(admin, main.payment_campaign_id),
+      };
+    }
+  }
 
   if (existing) {
     const title = await campaignTitle(admin, existing.payment_campaign_id as string);
@@ -264,12 +291,16 @@ export async function loadEventTicketByBillId(
   billId: string
 ): Promise<IssuedEventTicket | null> {
   const admin = createAdminClient();
-  const { data, error } = await admin
+  const { data: rows, error } = await admin
     .from("event_tickets")
     .select("id, admit_code, holder_name, status, payment_campaign_id")
-    .eq("program_bill_id", billId)
-    .maybeSingle();
+    .eq("program_bill_id", billId);
+  let data = rows?.[0] ?? null;
   if (error || !data) return null;
+  if (rows!.length > 1) {
+    const main = (await loadPassesForBills([billId]))[0];
+    data = rows!.find((row) => row.id === main?.id) ?? data;
+  }
   return {
     id: data.id as string,
     admitCode: data.admit_code as string,
@@ -323,6 +354,7 @@ export type CheckInEventTicketResult = {
   admitCode: string | null;
   checkedInAt: string | null;
   stationLabel: string | null;
+  pass?: EventPassDetails & { ticketId: string };
 };
 
 export async function checkInEventTicket(input: {
@@ -330,10 +362,15 @@ export async function checkInEventTicket(input: {
   rawCode: string;
   scannerUserId: string;
   stationLabel?: string | null;
+  /** Staff checked the student ID for a Free Student Pass. */
+  confirmStudentId?: boolean;
 }): Promise<CheckInEventTicketResult> {
   const admin = createAdminClient();
   const parsed = parseAdmitScanPayload(input.rawCode);
-  const { data, error } = await admin.rpc("check_in_event_ticket", {
+  const rpc = input.confirmStudentId === true
+    ? "confirm_student_pass_check_in"
+    : "check_in_event_ticket";
+  const { data, error } = await admin.rpc(rpc, {
     p_campaign_id: input.campaignId,
     p_code: parsed ?? input.rawCode,
     p_scanner_user_id: input.scannerUserId,
@@ -348,7 +385,18 @@ export async function checkInEventTicket(input: {
   }
   const row = (data ?? {}) as Record<string, unknown>;
   const result = String(row.result ?? "invalid") as EventCheckInResult;
+  let pass: CheckInEventTicketResult["pass"];
+  if (parsed && result !== "invalid" && result !== "wrong_event") {
+    const special = await loadPassBy("admit_code", parsed);
+    if (special && special.payment_campaign_id === input.campaignId) {
+      const all = special.double_order_id
+        ? await loadPassesForBills([special.program_bill_id])
+        : [special];
+      pass = { ...passDetails(special, all), ticketId: special.id };
+    }
+  }
   return {
+    ...(pass ? { pass } : {}),
     result,
     holderName: (row.holderName as string | null) ?? null,
     admitCode: (row.admitCode as string | null) ?? parsed,
@@ -379,7 +427,7 @@ export async function sendPaidEventTicketEmailIfNeeded(
   const { data: ticket } = await admin
     .from("event_tickets")
     .select(
-      "id, admit_code, holder_name, status, payment_campaign_id, payment_campaign_participant_id, program_bill_id, ticket_email_sent_at"
+      "id, admit_code, holder_name, status, payment_campaign_id, payment_campaign_participant_id, program_bill_id, program_payment_id, ticket_email_sent_at"
     )
     .eq("id", ticketId)
     .maybeSingle();
@@ -388,6 +436,10 @@ export async function sendPaidEventTicketEmailIfNeeded(
   }
   if (!force && ticket.ticket_email_sent_at) {
     return { sent: false, skipped: true, error: null };
+  }
+  const passes = await loadPassesForBills([ticket.program_bill_id as string]);
+  if (passes[0]?.pass_kind === "double_main") {
+    return sendDoubleTicketEmail(passes, force);
   }
 
   const stated = ticket.program_bill_id
@@ -410,48 +462,47 @@ export async function sendPaidEventTicketEmailIfNeeded(
     return { sent: false, skipped: true, error: null };
   }
 
-  const [{ data: campaign }, { data: participant }, { data: bill }] =
-    await Promise.all([
-      admin
-        .from("payment_campaigns")
-        .select("title, payment_account_id")
-        .eq("id", ticket.payment_campaign_id)
-        .maybeSingle(),
-      ticket.payment_campaign_participant_id
-        ? admin
-            .from("payment_campaign_participants")
-            .select("email, complimentary, user_id")
-            .eq("id", ticket.payment_campaign_participant_id)
-            .maybeSingle()
-        : Promise.resolve({ data: null }),
-      ticket.program_bill_id
-        ? admin
-            .from("program_bills")
-            .select("payer_email")
-            .eq("id", ticket.program_bill_id)
-            .maybeSingle()
-        : Promise.resolve({ data: null }),
-    ]);
-  if (participant && (participant as { complimentary?: boolean }).complimentary) {
+  if (passes[0]?.pass_kind === "student") {
     return { sent: false, skipped: true, error: null };
   }
-  const participantUserId =
-    (participant as { user_id?: string | null } | null)?.user_id ?? null;
-  if (participantUserId) {
+  const [{ data: campaign }, purchase] = await Promise.all([
+    admin
+      .from("payment_campaigns")
+      .select("title, payment_account_id")
+      .eq("id", ticket.payment_campaign_id)
+      .maybeSingle(),
+    loadTicketPurchase(admin, {
+      billId: ticket.program_bill_id as string,
+      participantId: ticket.payment_campaign_participant_id as string | null,
+      paymentId: ticket.program_payment_id as string | null,
+    }),
+  ]);
+  // A paid ticket receipt always goes out. Tickets with no payment keep the
+  // account holder's email copies setting.
+  if (!purchase.hasPayment && purchase.userId && !force) {
     const { participantEmailCopiesEnabled } = await import(
       "@/lib/participant-account"
     );
-    if (!(await participantEmailCopiesEnabled(participantUserId))) {
+    if (!(await participantEmailCopiesEnabled(purchase.userId))) {
       return { sent: false, skipped: true, error: null };
     }
   }
 
-  const to =
-    (typeof participant?.email === "string" && participant.email.trim()) ||
-    (typeof bill?.payer_email === "string" && bill.payer_email.trim()) ||
-    "";
+  const to = purchase.email;
   if (!to) {
     return { sent: false, skipped: true, error: "No email on this ticket." };
+  }
+
+  // Claim the send so a webhook and the thank-you page cannot both email.
+  const stamp = new Date().toISOString();
+  if (!force) {
+    const { data: claimed } = await admin
+      .from("event_tickets")
+      .update({ ticket_email_sent_at: stamp })
+      .eq("id", ticketId)
+      .is("ticket_email_sent_at", null)
+      .select("id");
+    if (!claimed?.length) return { sent: false, skipped: true, error: null };
   }
 
   const { data: account } = campaign?.payment_account_id
@@ -473,18 +524,23 @@ export async function sendPaidEventTicketEmailIfNeeded(
   const { appStoreEmailHtml, appStoreEmailText } = await import(
     "@/lib/app-store-email"
   );
+  const extras = ticketReceiptExtras(purchase, base);
+  const e = escapePassHtml;
   const result = await sendTransactionalEmail({
     to,
-    subject: `Your ticket for ${eventTitle}`,
-    text: `Hi ${guestName},\n\nYour ticket for ${eventTitle} is ready.\nAdmit code: ${display}\n${admitUrl}\n\nShow this code at the door. It works once.\n\n${appStoreEmailText()}`,
-    html: `<p>Hi ${guestName},</p><p>Your ticket for <strong>${eventTitle}</strong> from ${orgName} is ready.</p><p>Admit code: <strong>${display}</strong></p><p><a href="${admitUrl}">Open your ticket</a></p><p>Show this code at the door. It works once.</p>${appStoreEmailHtml()}`,
+    subject: `Your ticket receipt for ${eventTitle}`,
+    text: `Hi ${guestName},\n\nYour ticket for ${eventTitle} from ${orgName} is ready.\nAdmit code: ${display}\n${admitUrl}\n\nShow this code at the door. It works once.\n\n${extras.text}${appStoreEmailText()}`,
+    html: `<p>Hi ${e(guestName)},</p><p>Your ticket for <strong>${e(eventTitle)}</strong> from ${e(orgName)} is ready.</p><p>Admit code: <strong>${display}</strong></p><p><a href="${admitUrl}">Open your ticket</a></p><p>Show this code at the door. It works once.</p>${extras.html}${appStoreEmailHtml()}`,
   });
   if (!result.ok) {
+    if (!force) {
+      await admin.from("event_tickets").update({ ticket_email_sent_at: null }).eq("id", ticketId);
+    }
     return { sent: false, skipped: Boolean(result.skipped), error: result.error };
   }
   await admin
     .from("event_tickets")
-    .update({ ticket_email_sent_at: new Date().toISOString() })
+    .update({ ticket_email_sent_at: stamp })
     .eq("id", ticketId);
   return { sent: true, skipped: false, error: null };
 }

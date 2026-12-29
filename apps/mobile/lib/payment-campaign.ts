@@ -1,3 +1,4 @@
+import type { PublicEventPass } from "@heart-and-hustle/shared";
 import { getApiBase } from "./supabase";
 
 export type PaymentCampaignLookup = {
@@ -8,6 +9,9 @@ export type PaymentCampaignLookup = {
   joinCode: string;
   amountDue: number;
   kind?: "payment" | "event";
+  freeStudentPass?: boolean;
+  doublePrice?: number | null;
+  studentPassOffered?: boolean;
 };
 
 export type PaymentMembership = {
@@ -35,6 +39,8 @@ export type PaymentMembership = {
   lightShowEnabled?: boolean;
   lightShowJoinCode?: string | null;
   lightShowUrl?: string | null;
+  /** Double ticket or Free Student passes, with absolute URLs. */
+  passes?: PublicEventPass[];
 };
 
 export function isEventMembership(m: PaymentMembership): boolean {

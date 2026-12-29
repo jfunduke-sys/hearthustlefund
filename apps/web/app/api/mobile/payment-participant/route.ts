@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { isPaymentMembershipVisibleToParticipant } from "@heart-and-hustle/shared";
+import {
+  isPaymentMembershipVisibleToParticipant,
+  type PublicEventPass,
+} from "@heart-and-hustle/shared";
+import { loadPassesForBills, toPublicPass } from "@/lib/event-passes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSiteUrl } from "@/lib/site-config";
 
@@ -32,6 +36,8 @@ type MembershipDto = {
   lightShowEnabled: boolean;
   lightShowJoinCode: string | null;
   lightShowUrl: string | null;
+  /** Double ticket or Free Student passes. Paths are absolute URLs here. */
+  passes?: PublicEventPass[];
 };
 
 /**
@@ -74,7 +80,8 @@ export async function GET(request: Request) {
 
   const admin = createAdminClient();
   const email = user.email?.trim().toLowerCase() || null;
-  if (email) {
+  // Accounts made from a ticket purchase only hold tickets saved explicitly.
+  if (email && user.app_metadata?.ticket_link_only !== true) {
     const { data: unlinked } = await admin
       .from("payment_campaign_participants")
       .select("id, payment_campaign_id")
@@ -259,6 +266,8 @@ export async function GET(request: Request) {
       }
     }
   }
+  const specialPasses = await loadPassesForBills(billIds);
+  const absolute = (path: string | null) => (path ? `${site}${path}` : null);
   const memberships: MembershipDto[] = [];
 
   for (const row of rows) {
@@ -372,6 +381,33 @@ export async function GET(request: Request) {
       lightShowJoinCode,
       lightShowUrl,
     });
+
+    const rows = billId ? specialPasses.filter((p) => p.program_bill_id === billId) : [];
+    if (rows.length) {
+      const passes = rows.map((row) => {
+        const p = toPublicPass(row, rows, lightShowEnabled);
+        return {
+          ...p,
+          passPath: `${site}${p.passPath}`,
+          qrSrc: absolute(p.qrSrc),
+          lightShowPath: absolute(p.lightShowPath),
+        };
+      });
+      const main = passes[0]!;
+      const dto = memberships[memberships.length - 1]!;
+      Object.assign(dto, {
+        passes,
+        fullName: main.holderName,
+        admitCode: main.admitCode,
+        admitUrl: main.passPath,
+        admitQrUrl: main.qrSrc,
+        ticketStatus: main.status,
+        proofCode: main.admitCode ?? token,
+        lightShowEnabled: Boolean(main.lightShowPath),
+        lightShowJoinCode: main.lightShowPath ? main.lightShowPath.split("/show/")[1] : null,
+        lightShowUrl: main.lightShowPath,
+      });
+    }
   }
 
   return NextResponse.json({ memberships });

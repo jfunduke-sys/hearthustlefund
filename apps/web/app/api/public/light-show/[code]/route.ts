@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import {
   loadLightShowCampaignByCode,
+  loadLightShowCampaignById,
   loadOrCreateLightShowSession,
   toPublicLightShowState,
 } from "@/lib/light-show-server";
+import { parsePassLightShowCode } from "@heart-and-hustle/shared";
+import { resolvePassLightShow } from "@/lib/event-passes";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +14,20 @@ export async function GET(
   _request: Request,
   { params }: { params: { code: string } }
 ) {
-  const campaign = await loadLightShowCampaignByCode(params.code);
+  const passToken = parsePassLightShowCode(params.code);
+  let campaign;
+  if (passToken) {
+    const access = await resolvePassLightShow(passToken);
+    if (!access.ok) {
+      return NextResponse.json(
+        { error: access.error },
+        { status: access.status, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    campaign = await loadLightShowCampaignById(access.campaignId);
+  } else {
+    campaign = await loadLightShowCampaignByCode(params.code);
+  }
   if (!campaign) {
     return NextResponse.json({ error: "Show not found." }, { status: 404 });
   }
@@ -23,7 +39,8 @@ export async function GET(
   }
   try {
     const session = await loadOrCreateLightShowSession(campaign);
-    return NextResponse.json(toPublicLightShowState(campaign, session), {
+    const state = toPublicLightShowState(campaign, session);
+    return NextResponse.json(passToken ? { ...state, joinCode: params.code } : state, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (e: unknown) {

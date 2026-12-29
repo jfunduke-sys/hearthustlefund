@@ -23,6 +23,7 @@ export default function RootLayout() {
         <Stack.Screen name="pay-join" options={{ title: "Join" }} />
         <Stack.Screen name="setup" options={{ title: "Your Profile" }} />
         <Stack.Screen name="pay-setup" options={{ title: "Create Account" }} />
+        <Stack.Screen name="student-pass" options={{ title: "Free Student Pass" }} />
         <Stack.Screen name="login" options={{ title: "Sign In" }} />
         <Stack.Screen name="auth-callback" options={{ title: "Sign In" }} />
         <Stack.Screen name="account" options={{ title: "Account Info" }} />

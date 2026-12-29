@@ -6,7 +6,12 @@ import { loadStripe } from "@stripe/stripe-js";
 import { BRAND, MIN_DONATION_DOLLARS } from "@/lib/brand";
 import {
   SALES_TAX_ORG_RESPONSIBILITY,
+  TICKET_RECEIPT_EMAIL_LABEL,
+  TICKET_RECEIPT_EMAIL_REQUIRED,
+  normalizeTicketReceiptEmail,
   computeProgramPaymentCheckout,
+  parseAttendingStudentName,
+  parseGuestDetails,
   formatProgramBillStatus,
   programPaymentCardFeeDescription,
   type CheckoutPaymentMethod,
@@ -20,6 +25,7 @@ import { Label } from "@/components/ui/label";
 import { CheckoutQrBlock } from "@/components/checkout-qr";
 import { AppStoreLinks } from "@/components/app-store-links";
 import { normalizePhoneDigits } from "@/lib/phone";
+import { EMPTY_GUEST, GuestDetailsFields } from "@/components/guest-details-fields";
 
 const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
   ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
@@ -57,6 +63,10 @@ type Props = {
   lightShowHref?: string | null;
   isEventTicket?: boolean;
   parentPayHref?: string | null;
+  /** Full price for a double ticket when the event offers one. */
+  doublePrice?: number | null;
+  /** Offer to save a paid ticket to an account. */
+  accountPrompt?: React.ReactNode;
 };
 
 export default function PayForm({
@@ -77,12 +87,22 @@ export default function PayForm({
   lightShowHref = null,
   isEventTicket = false,
   parentPayHref = null,
+  doublePrice = null,
+  accountPrompt = null,
 }: Props) {
-  const remaining = Math.round((stated - paid) * 100) / 100;
+  const singleRemaining = Math.round((stated - paid) * 100) / 100;
   const closed =
     bill.status === "cancelled" ||
     bill.status === "paid" ||
-    remaining < MIN_DONATION_DOLLARS;
+    singleRemaining < MIN_DONATION_DOLLARS;
+  const [ticketChoice, setTicketChoice] = useState<"single" | "double">("single");
+  const [attendeeName, setAttendeeName] = useState(studentNamePrefill ?? bill.studentName ?? "");
+  const [attendeeConfirmed, setAttendeeConfirmed] = useState(false);
+  const [guest, setGuest] = useState(EMPTY_GUEST);
+  const offersDouble = doublePrice != null && !closed;
+  const isDouble = offersDouble && ticketChoice === "double";
+  const remaining = isDouble ? doublePrice! : singleRemaining;
+  const needsApprovalEmail = isDouble && guest.outsideSchool;
 
   const [payerName, setPayerName] = useState(bill.payerName ?? "");
   const [payerEmail, setPayerEmail] = useState(bill.payerEmail ?? "");
@@ -123,6 +143,26 @@ export default function PayForm({
       setError("Participant name is required on this pay link.");
       return;
     }
+    if (isDouble) {
+      const attendee = parseAttendingStudentName(attendeeName);
+      const parsedGuest = parseGuestDetails(guest);
+      const problem = !attendee.ok
+        ? attendee.error
+        : !attendeeConfirmed
+          ? "Confirm the name of the student who is attending."
+          : !parsedGuest.ok
+            ? parsedGuest.error
+              : null;
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+    if (isEventTicket && !normalizeTicketReceiptEmail(payerEmail)) {
+      setError(TICKET_RECEIPT_EMAIL_REQUIRED);
+      document.getElementById("payerEmail")?.focus();
+      return;
+    }
     const digits = normalizePhoneDigits(payerPhone);
     if (payerPhone.trim() && digits.length < 10) {
       setError("Enter a valid 10-digit U.S. mobile number or leave phone blank.");
@@ -146,6 +186,16 @@ export default function PayForm({
           payer_email: payerEmail.trim() || null,
           payer_phone: digits.length >= 10 ? digits : null,
           student_name: collectStudentName ? studentName.trim() : null,
+          ...(isDouble
+            ? {
+                doubleTicket: {
+                  attendeeName: attendeeName.trim(),
+                  attendeeConfirmed,
+                  expectedPrice: doublePrice,
+                  guest,
+                },
+              }
+            : {}),
         }),
       });
       const body = await res.json().catch(() => ({}));
@@ -209,8 +259,47 @@ export default function PayForm({
           </p>
         ) : null}
 
+        {offersDouble ? (
+          <fieldset className="grid grid-cols-2 gap-3">
+            <legend className="mb-2 text-sm font-semibold text-hh-dark">Choose your ticket</legend>
+            {(
+              [
+                ["single", "Single", "1 person", singleRemaining],
+                ["double", "Double", "2 people", doublePrice!],
+              ] as const
+            ).map(([value, label, people, price]) => (
+              <label
+                key={value}
+                className={`cursor-pointer rounded-xl border-2 bg-white p-4 ${
+                  ticketChoice === value ? "border-hh-primary" : "border-slate-200"
+                }`}
+              >
+                <span className="flex items-center gap-2 font-semibold text-hh-dark">
+                  <input
+                    type="radio"
+                    name="ticket-choice"
+                    checked={ticketChoice === value}
+                    onChange={() => {
+                      setTicketChoice(value);
+                      setError(null);
+                    }}
+                  />
+                  {label}
+                </span>
+                <span className="mt-1 block text-xl font-bold tabular-nums text-hh-dark">
+                  ${price.toFixed(2)}
+                </span>
+                <span className="block text-xs text-slate-500">{people}</span>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+
         <ul className="divide-y rounded-xl border bg-white text-sm">
-          {lines.map((l, i) => (
+          {(isDouble
+            ? [{ description: `${bill.title} · Double ticket`, quantity: 1, unit_amount: remaining }]
+            : lines
+          ).map((l, i) => (
             <li key={i} className="flex justify-between px-4 py-3">
               <span>
                 {l.description}
@@ -256,7 +345,44 @@ export default function PayForm({
           </div>
         ) : (
           <div className="space-y-4 rounded-xl border bg-white p-5">
-            {collectStudentName ? (
+            {isDouble ? (
+              <>
+                <div>
+                  <Label htmlFor="attendeeName">Attending student&apos;s first and last name</Label>
+                  <Input
+                    id="attendeeName"
+                    className="mt-1"
+                    required
+                    maxLength={120}
+                    value={attendeeName}
+                    onChange={(e) => {
+                      setAttendeeName(e.target.value);
+                      setAttendeeConfirmed(false);
+                    }}
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Paying for someone else? Enter the name of the student who will attend.
+                  </p>
+                  <label className="mt-2 flex items-start gap-2 text-sm text-slate-800">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4"
+                      checked={attendeeConfirmed}
+                      onChange={(e) => setAttendeeConfirmed(e.target.checked)}
+                    />
+                    I confirm this is the student attending the event.
+                  </label>
+                </div>
+                <div className="border-t pt-4">
+                  <GuestDetailsFields
+                    idPrefix="guest"
+                    value={guest}
+                    onChange={setGuest}
+                    outsideHint="The organizer must approve guests from another school. The guest pass stays locked until then."
+                  />
+                </div>
+              </>
+            ) : collectStudentName ? (
               <div>
                 <Label htmlFor="studentName">
                   {studentNameLocked
@@ -293,14 +419,26 @@ export default function PayForm({
               />
             </div>
             <div>
-              <Label htmlFor="payerEmail">Email (optional receipt)</Label>
+              <Label htmlFor="payerEmail">
+                {isEventTicket ? TICKET_RECEIPT_EMAIL_LABEL : "Email (optional receipt)"}
+              </Label>
               <Input
                 id="payerEmail"
                 type="email"
                 value={payerEmail}
                 onChange={(e) => setPayerEmail(e.target.value)}
                 className="mt-1"
+                required={isEventTicket}
+                autoComplete="email"
+                aria-describedby={isEventTicket ? "payerEmail-hint" : undefined}
               />
+              {isEventTicket ? (
+                <p id="payerEmail-hint" className="mt-1 text-xs text-slate-500">
+                  {needsApprovalEmail
+                    ? "We will email your ticket receipt and your guest approval update here."
+                    : "We will email your ticket receipt here so you can find your ticket later."}
+                </p>
+              ) : null}
             </div>
             <div>
               <Label htmlFor="payerPhone">Mobile phone (optional)</Label>
@@ -360,7 +498,9 @@ export default function PayForm({
             >
               {loading
                 ? "Redirecting…"
-                : isEventTicket
+                : isDouble
+                  ? `Pay for double ticket — $${breakdown.totalCharged.toFixed(2)}`
+                  : isEventTicket
                   ? `Pay for ticket — $${breakdown.totalCharged.toFixed(2)}`
                   : `Continue — pay $${breakdown.totalCharged.toFixed(2)}`}
             </Button>
@@ -373,6 +513,8 @@ export default function PayForm({
             ) : null}
           </div>
         )}
+
+        {accountPrompt}
 
         {pageUrl && !(isEventTicket && closed) ? (
           <CheckoutQrBlock

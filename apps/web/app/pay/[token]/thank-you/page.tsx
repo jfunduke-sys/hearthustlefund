@@ -7,6 +7,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { loadEventTicketByBillId } from "@/lib/event-tickets";
 import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 import { formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
+import { loadPublicPassesForBill } from "@/lib/event-passes";
+import { EventPassCards } from "@/components/event-pass-cards";
+import { saveTicketPrompt } from "@/components/save-ticket-prompt";
+import { loadTicketPurchase } from "@/lib/ticket-receipt";
 
 export default async function PayThankYouPage({
   params,
@@ -51,8 +55,22 @@ export default async function PayThankYouPage({
     ? await publicLightShowStateForCampaign(bill.payment_campaign_id as string)
     : null;
 
+  const passes = ticket ? await loadPublicPassesForBill(bill!.id as string) : null;
+  const accountPrompt = ticket ? await saveTicketPrompt(params.token) : null;
+  let receiptEmail: string | null = null;
+  if (ticket) {
+    const { data: sent } = await admin
+      .from("event_tickets")
+      .select("ticket_email_sent_at")
+      .eq("id", ticket.id)
+      .maybeSingle();
+    if (sent?.ticket_email_sent_at) {
+      receiptEmail = (await loadTicketPurchase(admin, { billId: bill!.id as string })).email;
+    }
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
       <div className="w-full max-w-md rounded-2xl border bg-white p-8 text-center">
         <h1 className="text-2xl font-bold text-hh-dark">Payment Received</h1>
         <p className="mt-2 text-sm text-slate-600">
@@ -63,7 +81,11 @@ export default async function PayThankYouPage({
             ${amount.toFixed(2)}
           </p>
         ) : null}
-        {ticket ? (
+        {passes ? (
+          <div className="mt-6">
+            <EventPassCards initial={passes} />
+          </div>
+        ) : ticket ? (
           <div className="mt-6 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
             <p className="text-sm font-semibold text-emerald-900">
               Your admit code
@@ -96,6 +118,12 @@ export default async function PayThankYouPage({
             ) : null}
           </div>
         ) : null}
+        {receiptEmail ? (
+          <p className="mt-4 break-words text-sm text-slate-600">
+            We emailed your ticket receipt to <strong>{receiptEmail}</strong>.
+          </p>
+        ) : null}
+        {accountPrompt ? <div className="mt-6">{accountPrompt}</div> : null}
         <div className="mt-6">
           <AppStoreLinks description="Download the app to keep this payment, ticket, and event details in one place." />
         </div>

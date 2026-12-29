@@ -7,7 +7,14 @@ import {
   formatAdmitCodeDisplay,
   parseAdmitScanPayload,
   type EventCheckInResult,
+  CHECK_STUDENT_ID_PROMPT,
+  FREE_STUDENT_PASS_LABEL,
+  GUEST_APPROVAL_LABEL,
+  isPassLocked,
+  linkedPersonLabel,
+  type EventPassDetails,
 } from "@heart-and-hustle/shared";
+import { OutsideGuestBadges } from "@/components/event-pass-cards";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,7 +36,32 @@ type ScanOutcome = {
   stationLabel: string | null;
   remaining: number;
   admittedCount: number;
+  pass?: EventPassDetails & { ticketId: string };
 };
+
+function PassCheckInInfo({ pass }: { pass: EventPassDetails }) {
+  if (pass.kind === "student") {
+    return (
+      <span className="mt-1 inline-block rounded bg-violet-700 px-2 py-0.5 text-xs font-black tracking-wider text-white">
+        {FREE_STUDENT_PASS_LABEL}
+      </span>
+    );
+  }
+  return (
+    <span className="mt-1 block space-y-1 text-sm">
+      <span className="block font-semibold">{linkedPersonLabel(pass.kind, pass.linkedName)}</span>
+      {pass.outsideGuest ? (
+        <>
+          <OutsideGuestBadges pass={pass} />
+          <span className="block">
+            School: {pass.school}
+            {pass.approvalStatus ? ` · ${GUEST_APPROVAL_LABEL[pass.approvalStatus]}` : ""}
+          </span>
+        </>
+      ) : null}
+    </span>
+  );
+}
 
 const STATION_KEY = "hh-event-checkin-station";
 const RETRY_KEY = "hh-event-checkin-retry";
@@ -44,6 +76,7 @@ type LookupMatch = {
   admitCode: string;
   status: string;
   email: string | null;
+  pass?: EventPassDetails;
 };
 
 function beep(ok: boolean) {
@@ -108,6 +141,8 @@ export default function EventCheckInClient({
   const [admitted, setAdmitted] = useState(initialAdmitted);
   const [recent, setRecent] = useState<RecentScan[]>(initialRecent);
   const [busy, setBusy] = useState(false);
+  /** Holds further scans while staff check a student ID. */
+  const awaitingIdRef = useRef(false);
 
   const canAutoFocusScanner = useCallback(() => {
     if (typeof window === "undefined") return false;
@@ -164,10 +199,10 @@ export default function EventCheckInClient({
   }, [campaignId]);
 
   const processQueue = useCallback(async () => {
-    if (busyRef.current) return;
+    if (busyRef.current || awaitingIdRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    while (queueRef.current.length > 0) {
+    while (queueRef.current.length > 0 && !awaitingIdRef.current) {
       const raw = queueRef.current[0]!;
       try {
         const res = await fetch("/api/org/event-check-in", {
@@ -193,6 +228,11 @@ export default function EventCheckInClient({
         setOutcome(data);
         setRemaining(data.remaining);
         setAdmitted(data.admittedCount);
+        if (data.result === "confirm_required") {
+          awaitingIdRef.current = true;
+          beep(true);
+          break;
+        }
         beep(eventCheckInSucceeded(data.result));
         setRecent((prev) =>
           [
@@ -316,7 +356,7 @@ export default function EventCheckInClient({
               visible?.code === parsed &&
               now - visible.lastSeen < SAME_CODE_CLEAR_MS;
             visibleCameraCodeRef.current = { code: parsed, lastSeen: now };
-            if (!sameCodeStillInView && now >= cameraLockUntilRef.current) {
+            if (!sameCodeStillInView && !awaitingIdRef.current && now >= cameraLockUntilRef.current) {
               cameraLockUntilRef.current = now + CAMERA_COOLDOWN_MS;
               enqueueScan(raw);
             }
@@ -341,9 +381,85 @@ export default function EventCheckInClient({
 
   useEffect(() => () => stopCamera(), [stopCamera]);
 
+  function releaseIdCheck(next: ScanOutcome | null) {
+    awaitingIdRef.current = false;
+    cameraLockUntilRef.current = Date.now() + CAMERA_COOLDOWN_MS;
+    setOutcome(next);
+    if (next) {
+      setRemaining(next.remaining);
+      setAdmitted(next.admittedCount);
+      setMatches((prev) =>
+        prev.map((m) =>
+          m.admitCode !== next.admitCode
+            ? m
+            : { ...m, status: next.result === "void" ? "void" : "checked_in" }
+        )
+      );
+    }
+    if (queueRef.current.length) void processQueue();
+    focusScanner();
+  }
+
+  async function resolveIdCheck(choice: "confirm" | "cancel" | "revoke") {
+    if (!outcome?.pass || busyRef.current) return;
+    setScanErr(null);
+    if (choice === "cancel") {
+      releaseIdCheck(null);
+      return;
+    }
+    if (choice === "revoke" && !window.confirm(`Revoke the Free Student Pass for ${outcome.holderName}? This cannot be undone.`)) {
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    let next: ScanOutcome | null = null;
+    try {
+      const res = await fetch(choice === "confirm" ? "/api/org/event-check-in" : "/api/org/event-passes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          choice === "confirm"
+            ? { campaignId, code: outcome.admitCode, stationLabel: station.trim() || null, confirmStudentId: true }
+            : { campaignId, action: "revoke", ticketId: outcome.pass.ticketId }
+        ),
+      });
+      const data = (await res.json().catch(() => ({}))) as ScanOutcome & { error?: string };
+      if (!res.ok) throw new Error(data.error || "Could not update this pass.");
+      if (choice === "confirm") {
+        next = data;
+        const done = data;
+        setRecent((prev) =>
+          [
+            {
+              id: `${Date.now()}-${done.admitCode}`,
+              result: done.result,
+              holder_name: done.holderName,
+              scanned_code: done.admitCode ?? "",
+              station_label: done.stationLabel,
+              created_at: new Date().toISOString(),
+            },
+            ...prev,
+          ].slice(0, 12)
+        );
+      } else {
+        next = { ...outcome, result: "void", remaining: Math.max(0, remaining - 1), admittedCount: admitted };
+      }
+      beep(eventCheckInSucceeded(next.result));
+    } catch (e) {
+      setScanErr(e instanceof Error ? e.message : "Network problem. Try again.");
+      beep(false);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+    if (next) releaseIdCheck(next);
+  }
+
+  const awaitingId = outcome?.result === "confirm_required";
   const success = outcome ? eventCheckInSucceeded(outcome.result) : null;
-  const bannerClass =
-    success == null
+  const bannerClass = awaitingId
+    ? "border-4 border-dashed border-violet-300 bg-violet-700"
+    : success == null
       ? "bg-slate-900"
       : success
         ? "bg-emerald-600"
@@ -356,7 +472,35 @@ export default function EventCheckInClient({
           className={`flex min-h-[7.5rem] flex-col items-center justify-center rounded-2xl px-4 py-4 text-center shadow-lg transition-colors md:min-h-[18rem] ${bannerClass}`}
           aria-live="assertive"
         >
-          {outcome ? (
+          {outcome && awaitingId ? (
+            <>
+              <p className="rounded-md bg-white px-3 py-1 text-lg font-black tracking-widest text-violet-800">
+                {FREE_STUDENT_PASS_LABEL}
+              </p>
+              <p className="mt-3 text-4xl font-black tracking-tight sm:text-5xl">{outcome.holderName}</p>
+              <p className="mt-3 text-2xl font-bold text-amber-200">{CHECK_STUDENT_ID_PROMPT}</p>
+              <p className="mt-1 text-sm text-white/90">
+                Not checked in yet. Confirm only if the ID matches this name.
+              </p>
+              <div className="mt-4 flex w-full max-w-sm flex-col gap-2">
+                <Button type="button" size="lg" disabled={busy}
+                  className="bg-white text-base font-bold text-violet-800 hover:bg-violet-100"
+                  onClick={() => void resolveIdCheck("confirm")}>
+                  ID matches — Confirm check-in
+                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button type="button" disabled={busy} className="bg-violet-900 text-white hover:bg-violet-950"
+                    onClick={() => void resolveIdCheck("cancel")}>
+                    Cancel
+                  </Button>
+                  <Button type="button" disabled={busy} className="bg-red-600 text-white hover:bg-red-700"
+                    onClick={() => void resolveIdCheck("revoke")}>
+                    Revoke pass
+                  </Button>
+                </div>
+              </div>
+            </>
+          ) : outcome ? (
             <>
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/80">
                 {EVENT_CHECK_IN_RESULT_LABEL[outcome.result]}
@@ -367,6 +511,7 @@ export default function EventCheckInClient({
               <p className="mt-2 text-xl font-semibold sm:text-2xl">
                 {outcome.holderName || "Unknown ticket"}
               </p>
+              {outcome.pass ? <PassCheckInInfo pass={outcome.pass} /> : null}
               {outcome.admitCode ? (
                 <p className="mt-1 font-mono text-sm text-white/80">
                   {formatAdmitCodeDisplay(outcome.admitCode)}
@@ -569,14 +714,25 @@ export default function EventCheckInClient({
                       <span className="ml-2 font-mono text-xs text-slate-500">
                         {formatAdmitCodeDisplay(row.admitCode)}
                       </span>
+                      {row.pass ? (
+                        <span className="block">
+                          <PassCheckInInfo pass={row.pass} />
+                        </span>
+                      ) : null}
                     </span>
                     <Button
                       type="button"
                       className="bg-hh-primary text-white"
-                      disabled={row.status === "checked_in"}
+                      disabled={row.status === "checked_in" || row.status === "void" || awaitingId || isPassLocked(row.pass?.approvalStatus)}
                       onClick={() => enqueueScan(row.admitCode)}
                     >
-                      {row.status === "checked_in" ? "Already in" : "Check in"}
+                      {row.status === "checked_in"
+                        ? "Already in"
+                        : row.status === "void"
+                          ? "Revoked"
+                          : isPassLocked(row.pass?.approvalStatus)
+                            ? "Locked"
+                            : "Check in"}
                     </Button>
                   </li>
                 ))}

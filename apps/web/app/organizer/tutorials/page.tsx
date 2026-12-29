@@ -220,6 +220,19 @@ export default async function OrganizerTutorialsPage() {
                 paying.
               </li>
               <li>
+                Optional for paid events: turn on Allow double ticket purchases
+                and enter the full price for the pair. Buyers choose Single or
+                Double at checkout, and each person gets their own pass. Review
+                guests from another school under Pending Guest Approvals on the
+                event page. You can change this later in Edit Campaign.
+              </li>
+              <li>
+                Optional for paid events: turn on Free Student Pass to let
+                students in free. Share the private code, link, or QR code from
+                the event page. Staff check each student&apos;s ID and confirm
+                before check-in.
+              </li>
+              <li>
                 Optional: set a ticket limit, description, team or activity
                 name, and co-organizer emails for door staff.
               </li>
@@ -236,6 +249,14 @@ export default async function OrganizerTutorialsPage() {
               <li>
                 Paid guests pay, then receive an admit code. Free-event guests
                 receive an admit code when they join.
+              </li>
+              <li>
+                Every paid ticket requires an email at checkout. The buyer
+                gets a ticket receipt with the admit code and a link. After
+                paying, they can create a free account to keep the ticket in
+                My Events on the website or in the app. If a buyer loses
+                their ticket, click Resend ticket or have door staff look
+                them up by name or email.
               </li>
               <li>
                 Open Ticket holders to see everyone with a purchased, free, or

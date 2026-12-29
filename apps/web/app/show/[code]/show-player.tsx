@@ -193,8 +193,16 @@ export default function ShowPlayer({ code }: { code: string }) {
       void fetch(`/api/public/light-show/${encodeURIComponent(code)}`, {
         cache: "no-store",
       })
-        .then((res) => res.json())
-        .then((data: LightShowState) => {
+        .then(async (res) => {
+          if (code.startsWith("pass-") && (res.status === 403 || res.status === 404)) {
+            const body = (await res.json().catch(() => ({}))) as { error?: string };
+            setErr(body.error || "This pass can no longer join the show.");
+            setPhase("notice");
+            return null;
+          }
+          return res.json();
+        })
+        .then((data: LightShowState | null) => {
           if (!data?.campaignId) return;
           const current = stateRef.current;
           if (

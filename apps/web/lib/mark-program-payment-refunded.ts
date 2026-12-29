@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { voidEventTicketForBill } from "@/lib/event-tickets";
+import { refundDoubleOrderForPayment } from "@/lib/event-pass-ops";
 
 /**
  * Marks a program payment refunded and refreshes the parent bill status.
@@ -32,6 +33,9 @@ export async function markProgramPaymentRefunded(input: {
   }
   if (!payment) return { ok: false, error: "Payment not found." };
   if (payment.refunded_at) {
+    await refundDoubleOrderForPayment(payment.id as string).catch((e) =>
+      console.error("[double ticket refund]", e)
+    );
     return { ok: true, alreadyRefunded: true };
   }
 
@@ -57,6 +61,10 @@ export async function markProgramPaymentRefunded(input: {
     }
     return { ok: false, error: updErr.message };
   }
+
+  await refundDoubleOrderForPayment(payment.id as string).catch((e) =>
+    console.error("[double ticket refund]", e)
+  );
 
   const billId = payment.bill_id as string | null;
   if (billId) {

@@ -2,6 +2,7 @@ import {
   isLegacyNumericJoinCode,
   isValidTeamJoinCodeFormat,
   normalizeTeamJoinCode,
+  parseStudentPassPayload,
 } from "@heart-and-hustle/shared";
 
 export type ParsedJoinPayload = {
@@ -29,6 +30,9 @@ function looksLikeJoinLink(value: string): boolean {
 export function parseJoinPayload(raw: string | null | undefined): ParsedJoinPayload {
   const value = raw?.trim() ?? "";
   if (!value) return {};
+
+  const studentCode = parseStudentPassPayload(value);
+  if (studentCode) return { code: studentCode, preferPayment: true };
 
   if (!looksLikeJoinLink(value)) {
     if (isValidTeamJoinCodeFormat(value) || isLegacyNumericJoinCode(value)) {

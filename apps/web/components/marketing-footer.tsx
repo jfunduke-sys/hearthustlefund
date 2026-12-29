@@ -25,6 +25,12 @@ export function MarketingFooter({
         }
         aria-label="Footer"
       >
+        <Link href="/my" className="underline underline-offset-2">
+          My Tickets
+        </Link>
+        <span className={dark ? "text-white/40" : "text-neutral-400"} aria-hidden>
+          ·
+        </span>
         <Link href="/how-it-works" className="underline underline-offset-2">
           How It Works
         </Link>

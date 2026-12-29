@@ -27,7 +27,9 @@ export type EventCheckInResult =
   | "already_used"
   | "invalid"
   | "void"
-  | "wrong_event";
+  | "wrong_event"
+  | "locked"
+  | "confirm_required";
 
 export const EVENT_CHECK_IN_RESULT_LABEL: Record<EventCheckInResult, string> = {
   admitted: "Admitted",
@@ -35,6 +37,8 @@ export const EVENT_CHECK_IN_RESULT_LABEL: Record<EventCheckInResult, string> = {
   invalid: "Not valid",
   void: "Ticket void",
   wrong_event: "Wrong event",
+  locked: "Guest not approved",
+  confirm_required: "Check student ID",
 };
 
 export function normalizeAdmitCode(raw: string): string {

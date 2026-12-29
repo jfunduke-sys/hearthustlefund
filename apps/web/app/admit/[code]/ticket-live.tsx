@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
 import { AppStoreLinks } from "@/components/app-store-links";
+import { RememberedSaveTicketCard } from "@/components/save-ticket-card";
 
 type TicketLiveState = {
   status: string;
@@ -125,6 +126,7 @@ export default function TicketLive({
         </div>
       ) : null}
 
+      <RememberedSaveTicketCard admitCode={admitCode} />
       <AppStoreLinks description="Download the app to keep this ticket with your events, payments, and fundraising in one place." />
     </main>
   );

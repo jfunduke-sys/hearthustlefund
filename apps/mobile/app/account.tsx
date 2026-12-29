@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
-import { NEW_PASSWORD_REQUIREMENT_COPY } from "@heart-and-hustle/shared";
+import { EMAIL_COPIES_DESCRIPTION, NEW_PASSWORD_REQUIREMENT_COPY } from "@heart-and-hustle/shared";
 import {
   biometricLabel,
   biometricUnlockAvailable,
@@ -292,8 +292,7 @@ export default function AccountInfoScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.switchTitle}>Email copies</Text>
             <Text style={styles.hint}>
-              Off by default. Turn on to email payment links, event signups,
-              tickets, and fundraiser links.
+              {EMAIL_COPIES_DESCRIPTION}
             </Text>
           </View>
           <Switch value={emailCopies} onValueChange={setEmailCopies} />

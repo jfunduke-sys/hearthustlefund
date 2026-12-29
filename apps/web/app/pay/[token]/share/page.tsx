@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { loadPassesForBills } from "@/lib/event-passes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import PayLinkShareClient from "./share-client";
 import {
@@ -8,6 +9,7 @@ import {
 } from "@/lib/event-tickets";
 import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 import {
+  eventPassPath,
   formatAdmitCodeDisplay,
   paymentCampaignKind,
 } from "@heart-and-hustle/shared";
@@ -34,6 +36,10 @@ export default async function PayLinkSharePage({
     .eq("unique_link_token", token)
     .maybeSingle();
   if (!bill) notFound();
+  if (bill.payment_campaign_id && ["paid", "refunded", "cancelled"].includes(bill.status as string)) {
+    const [pass] = await loadPassesForBills([bill.id as string]);
+    if (pass) redirect(eventPassPath(pass.pass_token));
+  }
   if (bill.status === "cancelled") notFound();
 
   let organizationName = "Organization";

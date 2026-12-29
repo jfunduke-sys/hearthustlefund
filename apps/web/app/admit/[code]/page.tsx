@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { parseAdmitScanPayload } from "@heart-and-hustle/shared";
+import { notFound, redirect } from "next/navigation";
+import { eventPassPath, parseAdmitScanPayload } from "@heart-and-hustle/shared";
+import { loadPassBy } from "@/lib/event-passes";
 import { BRAND } from "@/lib/brand";
 import { loadEventTicketByAdmitCode } from "@/lib/event-tickets";
 import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
@@ -23,6 +24,8 @@ export default async function AdmitTicketPage({
   if (!code) notFound();
   const ticket = await loadEventTicketByAdmitCode(code);
   if (!ticket) notFound();
+  const pass = await loadPassBy("id", ticket.id);
+  if (pass) redirect(eventPassPath(pass.pass_token));
 
   const base =
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||

@@ -18,6 +18,8 @@ type Props = {
   programName: string | null;
   amountDue: number | null;
   kind?: "payment" | "event";
+  doublePrice?: number | null;
+  studentPassOffered?: boolean;
 };
 
 export default function JoinPaymentCampaignForm({
@@ -28,6 +30,8 @@ export default function JoinPaymentCampaignForm({
   programName,
   amountDue,
   kind = "payment",
+  doublePrice = null,
+  studentPassOffered = false,
 }: Props) {
   const router = useRouter();
   const [studentName, setStudentName] = useState("");
@@ -90,6 +94,11 @@ export default function JoinPaymentCampaignForm({
               : `${kind === "event" ? "Ticket price" : "Amount due"}: $${amountDue.toFixed(2)}`}
           </p>
         ) : null}
+        {doublePrice != null && !closed ? (
+          <p className="text-sm text-slate-700">
+            Double ticket for two: ${doublePrice.toFixed(2)}. Choose Single or Double on the next page.
+          </p>
+        ) : null}
         <p className="text-xs text-slate-500">Powered by {BRAND.name}</p>
 
         {closed ? (
@@ -128,6 +137,11 @@ export default function JoinPaymentCampaignForm({
                 Set by the organizer for every participant on this campaign.
               </p>
             </div>
+            {paidEvent ? (
+              <p className="text-sm text-slate-600">
+                You will enter an email for your ticket receipt on the next page.
+              </p>
+            ) : (
             <div>
               <Label htmlFor="email">Email (optional)</Label>
               <Input
@@ -138,6 +152,7 @@ export default function JoinPaymentCampaignForm({
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
+            )}
             <div>
               <Label htmlFor="phone">Mobile phone (optional)</Label>
               <Input
@@ -170,6 +185,22 @@ export default function JoinPaymentCampaignForm({
             </Button>
           </form>
         )}
+        {studentPassOffered && !closed ? (
+          <p className="text-sm text-slate-700">
+            Have a Free Student Pass code?{" "}
+            <Link href="/student-pass" className="text-hh-primary underline">
+              Enter it here
+            </Link>
+          </p>
+        ) : null}
+        {kind === "event" ? (
+          <p className="text-sm text-slate-700">
+            Already have a ticket saved to your account?{" "}
+            <Link href="/my/events" className="text-hh-primary underline">
+              Open My Events
+            </Link>
+          </p>
+        ) : null}
         <AppStoreLinks
           description={
             kind === "event"

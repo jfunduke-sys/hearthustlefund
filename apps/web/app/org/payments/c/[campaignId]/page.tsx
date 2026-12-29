@@ -13,6 +13,7 @@ import {
 } from "@/app/actions/payment-campaigns";
 import CampaignDetailClient from "./campaign-detail-client";
 import { listLivePaymentMemberships } from "@/lib/payment-account-membership";
+import { loadEventPassDashboard } from "@/lib/event-pass-dashboard";
 
 export default async function OrgPaymentCampaignPage({
   params,
@@ -525,29 +526,37 @@ export default async function OrgPaymentCampaignPage({
   }
 
   const paidByParticipant: Record<string, number> = {};
+  const receiptEmailByParticipant: Record<string, string> = {};
   for (const p of paymentRows) {
     if (p.refunded_at) continue;
     const pid = p.payment_campaign_participant_id as string | null | undefined;
     if (!pid) continue;
+    const receiptEmail = (p as { payer_email?: string | null }).payer_email?.trim();
+    if (campaign.kind === "event" && receiptEmail && !receiptEmailByParticipant[pid]) {
+      receiptEmailByParticipant[pid] = receiptEmail;
+    }
     paidByParticipant[pid] =
       (paidByParticipant[pid] ?? 0) + Number(p.amount);
   }
+
+  const passData = campaign.kind === "event" ? await loadEventPassDashboard(campaignId) : null;
+  const passById = new Map((passData?.dashboard.passes ?? []).map((p) => [p.ticketId, p]));
 
   const participants = participantRows.map((p) => {
     const id = p.id as string;
     return {
       id,
       fullName: p.full_name as string,
-      email: (p.email as string | null | undefined) ?? null,
+      email: receiptEmailByParticipant[id] ?? (p.email as string | null | undefined) ?? null,
       phone: (p.phone as string | null | undefined) ?? null,
       paid: paidByParticipant[id] ?? 0,
       claimed: participantById[id]?.claimed ?? false,
-      complimentary:
+      complimentary: !passData?.studentParticipantIds.has(id) && (
         Boolean(p.complimentary) ||
         (campaign.kind === "event" &&
           Number(campaign.amount_due) > 0 &&
           (participantById[id]?.claimed ?? false) &&
-          (paidByParticipant[id] ?? 0) === 0),
+          (paidByParticipant[id] ?? 0) === 0)),
       billToken: participantById[id]?.billToken ?? null,
       createdAt: (p.created_at as string | null | undefined) ?? null,
     };
@@ -656,14 +665,15 @@ export default async function OrgPaymentCampaignPage({
         coOrganizers,
         pendingInvites,
         participants,
-        eventTickets: (checkedInRes.error ? [] : checkedInRes.data ?? []).map(
+        eventTickets: orderDoublePasses(checkedInRes.error ? [] : checkedInRes.data ?? [], passById).map(
           (row) => {
             const participantId =
               (row.payment_campaign_participant_id as string | null) ?? null;
             const participant = participants.find((p) => p.id === participantId);
             const paymentId =
               (row.program_payment_id as string | null | undefined) ?? null;
-            const payment =
+            const student = passById.get(row.id as string)?.kind === "student";
+            const payment = student ? null :
               payments.find((p) => p.id === paymentId) ??
               payments.find(
                 (p) => participantId && p.participantId === participantId
@@ -681,7 +691,7 @@ export default async function OrgPaymentCampaignPage({
               checkedInAt: (row.checked_in_at as string | null) ?? null,
               ticketType: complimentary
                 ? ("comp" as const)
-                : freeEventTicket
+                : freeEventTicket || student
                   ? ("free" as const)
                   : ("purchased" as const),
               participantId,
@@ -707,6 +717,32 @@ export default async function OrgPaymentCampaignPage({
           })),
       }}
       payments={payments}
+      passDashboard={passData?.dashboard ?? null}
     />
   );
+}
+
+/** Keeps each guest pass directly after the ticket holder on the same purchase. */
+function orderDoublePasses<T extends { id: unknown }>(
+  rows: T[],
+  passById: Map<string, { orderId: string | null; kind: string }>
+): T[] {
+  if (!passById.size) return rows;
+  const guests = new Map<string, T>();
+  for (const row of rows) {
+    const pass = passById.get(row.id as string);
+    if (pass?.kind === "double_guest" && pass.orderId) guests.set(pass.orderId, row);
+  }
+  const out: T[] = [];
+  for (const row of rows) {
+    const pass = passById.get(row.id as string);
+    if (pass?.kind === "double_guest") continue;
+    out.push(row);
+    const guest = pass?.orderId ? guests.get(pass.orderId) : undefined;
+    if (guest) {
+      out.push(guest);
+      guests.delete(pass!.orderId!);
+    }
+  }
+  return out.concat(Array.from(guests.values()));
 }

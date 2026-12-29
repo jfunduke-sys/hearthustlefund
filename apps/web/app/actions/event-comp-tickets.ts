@@ -127,9 +127,10 @@ export async function resendPaidEventTicket(input: {
     campaignId: input.campaignId,
   });
   const admin = createAdminClient();
+  // "*" tolerates databases without the optional complimentary column.
   const { data: part } = await admin
     .from("payment_campaign_participants")
-    .select("id, program_bill_id, complimentary")
+    .select("*")
     .eq("id", input.participantId)
     .eq("payment_campaign_id", input.campaignId)
     .maybeSingle();
@@ -254,6 +255,12 @@ export async function revokeEventCompTicket(input: {
   if (!part) throw new Error("Guest not found.");
   if (part.complimentary === false) {
     throw new Error("Only unused comp tickets can be revoked here.");
+  }
+  if (part.program_bill_id) {
+    const { loadPassesForBills } = await import("@/lib/event-passes");
+    if ((await loadPassesForBills([part.program_bill_id])).length) {
+      throw new Error("Only unused comp tickets can be revoked here.");
+    }
   }
   if (part.program_bill_id) {
     const ticket = await loadEventTicketByBillId(part.program_bill_id as string);

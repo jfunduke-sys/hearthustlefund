@@ -21,3 +21,5 @@ export * from "./payment-setup-code";
 export * from "./event-ticket";
 export * from "./event-status";
 export * from "./us-states";
+export * from "./event-passes";
+export * from "./ticket-account";

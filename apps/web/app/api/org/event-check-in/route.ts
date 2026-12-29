@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireEventCheckInAccess } from "@/lib/event-check-in-access";
 import { checkInEventTicket } from "@/lib/event-tickets";
+import { linkedPass, loadPassesForCampaign, passDetails } from "@/lib/event-passes";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Sign in to check in tickets." }, { status: 401 });
   }
 
-  let body: { campaignId?: string; code?: string; stationLabel?: string };
+  let body: { campaignId?: string; code?: string; stationLabel?: string; confirmStudentId?: boolean };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
       rawCode: code,
       scannerUserId: user.id,
       stationLabel: body.stationLabel ?? null,
+      confirmStudentId: body.confirmStudentId === true,
     });
 
     const admin = createAdminClient();
@@ -102,7 +104,22 @@ export async function GET(request: Request) {
         .eq("payment_campaign_id", campaignId)
         .or(`full_name.ilike.${like},email.ilike.${like}`)
         .limit(12);
-      const partIds = (parts ?? []).map((p) => p.id as string);
+      // Receipt emails entered at checkout live on the payment.
+      const { data: payers } = await admin
+        .from("program_payments")
+        .select("payment_campaign_participant_id, payer_email")
+        .eq("payment_campaign_id", campaignId)
+        .is("refunded_at", null)
+        .ilike("payer_email", like)
+        .limit(12);
+      const partIds = Array.from(
+        new Set([
+          ...(parts ?? []).map((p) => p.id as string),
+          ...(payers ?? [])
+            .map((p) => p.payment_campaign_participant_id as string | null)
+            .filter((id): id is string => Boolean(id)),
+        ])
+      );
       const { data: partTickets } = partIds.length
         ? await admin
             .from("event_tickets")
@@ -116,6 +133,11 @@ export async function GET(request: Request) {
       const emailByPart = new Map(
         (parts ?? []).map((p) => [p.id as string, (p.email as string | null) ?? null])
       );
+      for (const p of payers ?? []) {
+        if (p.payment_campaign_participant_id && p.payer_email) {
+          emailByPart.set(p.payment_campaign_participant_id as string, p.payer_email as string);
+        }
+      }
       const merged = new Map<string, {
         id: string;
         holderName: string;
@@ -133,7 +155,33 @@ export async function GET(request: Request) {
             emailByPart.get(row.payment_campaign_participant_id as string) ?? null,
         });
       }
-      return NextResponse.json({ matches: Array.from(merged.values()).slice(0, 12) });
+      const matches = Array.from(merged.values()).slice(0, 12);
+      const passes = matches.length ? await loadPassesForCampaign(campaignId) : [];
+      if (!passes.length) return NextResponse.json({ matches });
+
+      // Searching either name on a double ticket finds both people.
+      const out: Array<(typeof matches)[number] & { pass?: ReturnType<typeof passDetails> }> = [];
+      const seen = new Set<string>();
+      const add = (m: (typeof matches)[number]) => {
+        if (seen.has(m.id)) return;
+        seen.add(m.id);
+        const row = passes.find((p) => p.id === m.id);
+        out.push(row ? { ...m, pass: passDetails(row, passes) } : m);
+        const other = row ? linkedPass(row, passes) : null;
+        if (other && other.status !== "void" && !seen.has(other.id)) {
+          add(
+            merged.get(other.id) ?? {
+              id: other.id,
+              holderName: other.holder_name,
+              admitCode: other.admit_code,
+              status: other.status,
+              email: m.email,
+            }
+          );
+        }
+      };
+      matches.forEach(add);
+      return NextResponse.json({ matches: out });
     }
     const [{ count: issued }, { count: admitted }, recent] = await Promise.all([
       admin
