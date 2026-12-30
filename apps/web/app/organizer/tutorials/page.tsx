@@ -221,10 +221,18 @@ export default async function OrganizerTutorialsPage() {
               </li>
               <li>
                 Optional for paid events: turn on Allow double ticket purchases
-                and enter the full price for the pair. Buyers choose Single or
-                Double at checkout, and each person gets their own pass. Review
-                guests from another school under Pending Guest Approvals on the
-                event page. You can change this later in Edit Campaign.
+                and enter the full price for the pair. Buyers see both prices
+                when they enter the code, then choose Single or Double at
+                checkout. Each person gets their own pass. Review guests from
+                another school under Pending Guest Approvals on the event
+                page. You can change this later in Edit Event.
+              </li>
+              <li>
+                Optional with double tickets: add an Approval memo, such as
+                instructions for a permission slip or a link to a form. Buyers
+                bringing a guest from another school see it on their ticket
+                and in their receipt email. It disappears from the ticket once
+                you approve or decline the guest.
               </li>
               <li>
                 Optional for paid events: turn on Free Student Pass to let
@@ -234,7 +242,9 @@ export default async function OrganizerTutorialsPage() {
               </li>
               <li>
                 Optional: set a ticket limit, description, team or activity
-                name, and co-organizer emails for door staff.
+                name, and co-organizer emails for door staff. Turn on
+                Flashlight show if you want tickets to include the show link
+                from the start.
               </li>
               <li>Click Create Event.</li>
               <li>
@@ -351,7 +361,10 @@ export default async function OrganizerTutorialsPage() {
           <section id="light-show" className="rounded-xl border bg-white p-5">
             <h2 className="text-lg font-semibold text-hh-dark">Light show</h2>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
-              <li>Open the event and turn the light show toggle on.</li>
+              <li>
+                Turn on Flashlight show when you create the event, or open the
+                event later and turn the toggle on.
+              </li>
               <li>
                 Guests who already have tickets can use the Join the flashlight
                 show link on the ticket, including the admit pass they open in
@@ -535,9 +548,10 @@ export default async function OrganizerTutorialsPage() {
                 the pay page, then show in My Events after payment.
               </li>
               <li>
-                My Events lists each ticket by event title, date, and time.
-                Guests tap a ticket to open it and see the admit code, and tap
-                it again to close it. Ready tickets appear first, then Checked In tickets, then Past &amp;
+                My Events lists each ticket by event title, date, and time,
+                with a small status such as Paid, Unpaid, Ready, or Used. Guests
+                tap a ticket to open it and see the admit code, and tap it
+                again to close it. Ready tickets appear first, then Checked In tickets, then Past &amp;
                 Inactive Tickets for events that have closed.
               </li>
               <li>

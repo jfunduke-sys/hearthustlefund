@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import { AppStoreLinks } from "@/components/app-store-links";
 import { EventPassShell } from "@/components/event-pass-shell";
 import { createClient } from "@/lib/supabase/server";
 import MyAuthForm from "../auth-form";
@@ -21,7 +20,6 @@ export default async function MySignInPage() {
       <p className="text-sm text-slate-600">
         New here? Buy a ticket, then use the link in your receipt email to create an account.
       </p>
-      <AppStoreLinks />
     </EventPassShell>
   );
 }

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { AppStoreLinks } from "@/components/app-store-links";
 import { EventPassCards } from "@/components/event-pass-cards";
 import { EventPassShell } from "@/components/event-pass-shell";
 import { loadPassBy, loadPublicPassesByToken } from "@/lib/event-passes";
@@ -38,7 +37,6 @@ export default async function EventPassPage({ params }: { params: { token: strin
       </div>
       <EventPassCards initial={group} />
       {accountPrompt}
-      <AppStoreLinks description="Download the app to keep this ticket with your events, payments, and fundraising in one place." />
     </EventPassShell>
   );
 }

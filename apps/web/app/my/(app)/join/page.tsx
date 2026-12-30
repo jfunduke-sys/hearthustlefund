@@ -1,5 +1,6 @@
 "use client";
 
+import { TicketPriceOptions } from "@/components/ticket-price-options";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseWebJoinInput, saveTicketPath, studentPassClaimPath } from "@heart-and-hustle/shared";
@@ -99,11 +100,13 @@ export default function MyJoinPage() {
           <div>
             <h2 className="text-lg font-extrabold text-hh-dark">{campaign.campaignTitle}</h2>
             <p className="text-sm text-slate-600">{[campaign.programName, campaign.organizationName].filter(Boolean).join(" · ")}</p>
-            <p className="mt-2 font-semibold tabular-nums text-hh-dark">
-              {campaign.amountDue === 0 ? "Free" : `$${campaign.amountDue.toFixed(2)}`}
-              {campaign.doublePrice ? ` · Double ticket $${campaign.doublePrice.toFixed(2)}` : ""}
-            </p>
+            {campaign.doublePrice ? null : (
+              <p className="mt-2 font-semibold tabular-nums text-hh-dark">
+                {campaign.amountDue === 0 ? "Free" : `$${campaign.amountDue.toFixed(2)}`}
+              </p>
+            )}
           </div>
+          {campaign.doublePrice ? <TicketPriceOptions single={campaign.amountDue} double={campaign.doublePrice} /> : null}
           <Field id="join-name" label="Participant name" required minLength={2} maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
           <Button type="submit" disabled={busy}>
             {campaign.kind === "event" ? (campaign.amountDue > 0 ? "Continue to Payment" : "Get Free Ticket") : "Join"}

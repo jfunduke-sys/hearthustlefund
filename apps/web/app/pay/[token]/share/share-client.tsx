@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { GuestPageHeader } from "@/components/guest-page-header";
 import { BRAND } from "@/lib/brand";
 import { Button } from "@/components/ui/button";
-import { AppStoreLinks } from "@/components/app-store-links";
 
 export default function PayLinkShareClient({
   payUrl,
@@ -93,13 +93,7 @@ export default function PayLinkShareClient({
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-4">
-          <Link href="/" className="text-sm text-hh-primary">
-            ← {BRAND.name}
-          </Link>
-        </div>
-      </header>
+      <GuestPageHeader />
       <main className="mx-auto max-w-lg space-y-5 px-4 py-8">
         <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
           {showAdmit
@@ -113,7 +107,7 @@ export default function PayLinkShareClient({
             ? "Show this admit code at the door"
             : unpaidEvent
               ? "Pay to receive the admit code"
-              : "Send this to your parent or payer"}
+              : "Send this to your parent/guardian or payer"}
         </h1>
         <p className="text-slate-600">
           {studentName}
@@ -130,7 +124,7 @@ export default function PayLinkShareClient({
           {showAdmit
             ? "This admit code works once. Door staff can scan the QR with a camera or barcode scanner."
             : unpaidEvent
-              ? "Joining did not complete this ticket. Pay now, or send this payment link to a parent. The admit code is issued after payment."
+              ? "Joining did not complete this ticket. Pay now, or send this payment link to a parent/guardian. The admit code is issued after payment."
               : "Do not pay here yourself unless you are the payer. Copy the link or share the QR so someone else can open the payment page."}
         </p>
         {unpaidEvent && payHref ? (
@@ -178,7 +172,7 @@ export default function PayLinkShareClient({
 
         <section className="space-y-3 rounded-xl border bg-white p-5">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-            {unpaidEvent ? "Parent payment link" : "Payment link"}
+            {unpaidEvent ? "Parent/guardian payment link" : "Payment link"}
           </h2>
           <p className="break-all rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-hh-dark">
             {payUrl}
@@ -200,7 +194,7 @@ export default function PayLinkShareClient({
             {showAdmit
               ? "Door staff scan this QR to check in the ticket."
               : unpaidEvent
-                ? "A parent can scan this to open the ticket payment page. This is not an admit code."
+                ? "A parent/guardian can scan this to open the ticket payment page. This is not an admit code."
                 : "Someone can scan this to open the same payment page."}
           </p>
           {qrSrc ? (
@@ -246,13 +240,6 @@ export default function PayLinkShareClient({
           </p>
         ) : null}
 
-        <AppStoreLinks
-          description={
-            isEventTicket
-              ? "Download the app to keep this ticket and event details in one place."
-              : "Download the app to keep this payment with your tickets, events, and fundraising."
-          }
-        />
 
         <p className="text-center text-xs text-slate-500">
           Powered by {BRAND.name}

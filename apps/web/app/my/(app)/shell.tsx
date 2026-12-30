@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
-import { ANDROID_PLAY_STORE_URL, IOS_APP_STORE_URL } from "@/lib/mobile-store-urls";
+import { AppStoreButtons } from "@/components/app-store-links";
 import { myApi, type MyFundraiser, type MyMembership } from "@/lib/my-app-client";
 import type { ParticipantProfile } from "@/lib/participant-account";
 
@@ -30,17 +30,6 @@ const TABS = [
   { href: "/my/fundraisers", label: "Fundraisers" },
   { href: "/my/account", label: "Account" },
 ];
-
-function StoreButtons() {
-  const cls = "rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-hh-dark hover:bg-slate-100";
-  return (
-    <div className="flex items-center gap-2" aria-label="Download the app" role="group">
-      <span className="text-xs text-slate-500">Get the app</span>
-      <a href={IOS_APP_STORE_URL} target="_blank" rel="noreferrer" className={cls}>App Store</a>
-      <a href={ANDROID_PLAY_STORE_URL} target="_blank" rel="noreferrer" className={cls}>Google Play</a>
-    </div>
-  );
-}
 
 export function MyAppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -92,7 +81,7 @@ export function MyAppShell({ children }: { children: React.ReactNode }) {
         <header className="border-b bg-white">
           <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
             <Link href="/my" aria-label="Home"><BrandLogo className="h-9 w-auto" /></Link>
-            <StoreButtons />
+            <AppStoreButtons />
           </div>
           <nav aria-label="My account" className="mx-auto flex max-w-3xl justify-between overflow-x-auto px-2 sm:justify-start sm:gap-2">
             {TABS.map((t) => (

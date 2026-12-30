@@ -78,10 +78,11 @@ function get(path: string, user?: Row) {
   return new Request(`https://hh.test${path}`, { headers: user ? { authorization: `Bearer ${db.tokenFor(user)}` } : {} });
 }
 
-async function enable(opts: { double?: number; student?: boolean; cap?: number | null }) {
+async function enable(opts: { double?: number; student?: boolean; cap?: number | null; memo?: string | null }) {
   return saveEventPassSettings(event.id, owner.id, {
     doubleEnabled: opts.double != null,
     doublePrice: opts.double ?? null,
+    doubleMemo: opts.memo,
     studentEnabled: opts.student === true,
     studentCap: opts.cap ?? null,
   });
@@ -402,4 +403,26 @@ test("My Events lists both passes of a double purchase", async () => {
   assert.equal(m.passes.length, 2);
   assert.equal(m.fullName, "Alex Smith");
   assert.equal(m.passes[1].admitCode, null);
+});
+
+test("the approval memo shows only while an outside guest is pending", async () => {
+  await enable({ double: 35, memo: "Turn in the slip." });
+  const u = student();
+  const { bill, main, guest } = await buyDouble(true, u.id);
+  assert.ok(db.emails.some((m) => m.text.includes("Turn in the slip.")));
+  const group = await loadPublicPassesForBill(bill.id);
+  assert.equal(group!.passes[0]!.approvalMemo, undefined);
+  assert.equal(group!.passes[1]!.approvalMemo, "Turn in the slip.");
+  assert.equal((await loadPublicPassesByToken(guest.pass_token))!.passes[0]!.approvalMemo, "Turn in the slip.");
+  const m = (await (await mobileEvents(get("/", u))).json()).memberships[0];
+  assert.equal(m.passes[1].approvalMemo, "Turn in the slip.");
+  await decide(guest, "approved");
+  const after = await loadPublicPassesByToken(main.pass_token);
+  assert.ok(after!.passes.every((p) => !p.approvalMemo));
+
+  const same = await buyDouble(false);
+  assert.ok((await loadPublicPassesForBill(same.bill.id))!.passes.every((p) => !p.approvalMemo));
+  assert.equal((await enable({})).doubleMemo, "Turn in the slip.");
+  await enable({ double: 35, memo: null });
+  assert.equal((await loadEventPassSettings(event.id)).doubleMemo, null);
 });

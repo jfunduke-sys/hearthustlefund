@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { GuestPageHeader } from "@/components/guest-page-header";
 import { loadStripe } from "@stripe/stripe-js";
 import { BRAND, MIN_DONATION_DOLLARS } from "@/lib/brand";
 import {
-  SALES_TAX_ORG_RESPONSIBILITY,
   TICKET_RECEIPT_EMAIL_LABEL,
   TICKET_RECEIPT_EMAIL_REQUIRED,
   normalizeTicketReceiptEmail,
@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CheckoutQrBlock } from "@/components/checkout-qr";
-import { AppStoreLinks } from "@/components/app-store-links";
+import { ApprovalMemo } from "@/components/approval-memo";
 import { normalizePhoneDigits } from "@/lib/phone";
 import { EMPTY_GUEST, GuestDetailsFields } from "@/components/guest-details-fields";
 
@@ -65,6 +65,8 @@ type Props = {
   parentPayHref?: string | null;
   /** Full price for a double ticket when the event offers one. */
   doublePrice?: number | null;
+  /** Organizer memo for outside guests who need approval. */
+  doubleMemo?: string | null;
   /** Offer to save a paid ticket to an account. */
   accountPrompt?: React.ReactNode;
 };
@@ -88,6 +90,7 @@ export default function PayForm({
   isEventTicket = false,
   parentPayHref = null,
   doublePrice = null,
+  doubleMemo = null,
   accountPrompt = null,
 }: Props) {
   const singleRemaining = Math.round((stated - paid) * 100) / 100;
@@ -219,13 +222,7 @@ export default function PayForm({
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-4">
-          <Link href="/" className="text-sm text-hh-primary">
-            ← {BRAND.name}
-          </Link>
-        </div>
-      </header>
+      <GuestPageHeader />
       <main className="mx-auto max-w-lg space-y-5 px-4 py-8">
         {logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -295,12 +292,12 @@ export default function PayForm({
           </fieldset>
         ) : null}
 
-        <ul className="divide-y rounded-xl border bg-white text-sm">
+        <ul aria-label="Order summary" className="divide-y rounded-xl border bg-white text-sm">
           {(isDouble
             ? [{ description: `${bill.title} · Double ticket`, quantity: 1, unit_amount: remaining }]
             : lines
           ).map((l, i) => (
-            <li key={i} className="flex justify-between px-4 py-3">
+            <li key={i} className="flex justify-between gap-4 px-4 py-3">
               <span>
                 {l.description}
                 {Number(l.quantity) !== 1 ? ` × ${l.quantity}` : ""}
@@ -310,10 +307,31 @@ export default function PayForm({
               </span>
             </li>
           ))}
-          <li className="flex justify-between px-4 py-3 font-semibold">
-            <span>Amount due</span>
-            <span className="tabular-nums">${remaining.toFixed(2)}</span>
-          </li>
+          {closed ? (
+            <li className="flex justify-between px-4 py-3 font-semibold">
+              <span>Amount due</span>
+              <span className="tabular-nums">${remaining.toFixed(2)}</span>
+            </li>
+          ) : (
+            <>
+              {paid > 0 ? (
+                <li className="flex justify-between gap-4 px-4 py-3">
+                  <span>Already paid</span>
+                  <span className="tabular-nums">−${paid.toFixed(2)}</span>
+                </li>
+              ) : null}
+              {payerCoversEpf ? (
+                <li className="flex justify-between gap-4 px-4 py-3">
+                  <span>Electronic Payment Fee</span>
+                  <span className="tabular-nums">${breakdown.electronicPaymentFee.toFixed(2)}</span>
+                </li>
+              ) : null}
+              <li className="flex justify-between gap-4 px-4 py-3 text-base font-bold text-hh-dark">
+                <span>Total</span>
+                <span className="tabular-nums">${breakdown.totalCharged.toFixed(2)}</span>
+              </li>
+            </>
+          )}
         </ul>
 
         {closed ? (
@@ -373,13 +391,14 @@ export default function PayForm({
                     I confirm this is the student attending the event.
                   </label>
                 </div>
-                <div className="border-t pt-4">
+                <div className="space-y-3 border-t pt-4">
                   <GuestDetailsFields
                     idPrefix="guest"
                     value={guest}
                     onChange={setGuest}
                     outsideHint="The organizer must approve guests from another school. The guest pass stays locked until then."
                   />
+                  {needsApprovalEmail && doubleMemo ? <ApprovalMemo memo={doubleMemo} /> : null}
                 </div>
               </>
             ) : collectStudentName ? (
@@ -469,23 +488,6 @@ export default function PayForm({
                 Bank account (ACH) · 1% Electronic Payment Fee
               </label>
             </fieldset>
-            <p className="text-sm text-slate-700">
-              {payerCoversEpf ? (
-                <>
-                  Electronic Payment Fee (${breakdown.electronicPaymentFee.toFixed(2)}){" "}
-                  is included in your total so {schoolName} receives $
-                  {remaining.toFixed(2)}.
-                </>
-              ) : (
-                <>
-                  Electronic Payment Fee (${breakdown.electronicPaymentFee.toFixed(2)}){" "}
-                  is deducted from the amount due. You pay $
-                  {breakdown.totalCharged.toFixed(2)}; the organization receives $
-                  {breakdown.orgAllocation.toFixed(2)}.
-                </>
-              )}
-            </p>
-            <p className="text-xs text-slate-500">{SALES_TAX_ORG_RESPONSIBILITY}</p>
             {error ? (
               <p className="text-sm text-red-600" role="alert">
                 {error}
@@ -507,7 +509,7 @@ export default function PayForm({
             {isEventTicket && parentPayHref ? (
               <p className="text-center text-sm">
                 <Link href={parentPayHref} className="text-hh-primary underline">
-                  Have a parent pay
+                  Have a parent/guardian pay
                 </Link>
               </p>
             ) : null}
@@ -521,19 +523,12 @@ export default function PayForm({
             pageUrl={pageUrl}
             title={
               isEventTicket
-                ? "A parent can scan this to open the same ticket payment page."
+                ? "A parent/guardian can scan this to open the same ticket payment page."
                 : "Scan to open this payment page. The link does not include student contact details."
             }
             printHref={`/pay/${encodeURIComponent(bill.token)}/print`}
           />
         ) : null}
-        <AppStoreLinks
-          description={
-            isEventTicket
-              ? "Download the app to keep this ticket and event details with your payments and fundraising."
-              : "Download the app to keep this payment with your tickets, events, and fundraising."
-          }
-        />
       </main>
     </div>
   );

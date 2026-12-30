@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   DEFAULT_EVENT_PASS_SETTINGS,
+  DOUBLE_MEMO_HEADING,
   STUDENT_PASS_CODE_LENGTH,
   TEAM_JOIN_CHARSET,
   eventPassPath,
@@ -104,16 +105,30 @@ export function generateStudentPassCode(): string {
 
 export async function loadEventPassSettings(campaignId: string): Promise<StoredEventPassSettings> {
   const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("event_pass_settings")
-    .select("double_enabled, double_price, student_enabled, student_code, student_cap")
-    .eq("payment_campaign_id", campaignId)
-    .maybeSingle();
+  type SettingsRow = {
+    double_enabled: boolean;
+    double_price: number | string | null;
+    double_memo?: string | null;
+    student_enabled: boolean;
+    student_code: string | null;
+    student_cap: number | null;
+  };
+  const columns = "double_enabled, double_price, student_enabled, student_code, student_cap";
+  const load = async (select: string) =>
+    (await admin
+      .from("event_pass_settings")
+      .select(select)
+      .eq("payment_campaign_id", campaignId)
+      .maybeSingle()) as unknown as { data: SettingsRow | null; error: { code?: string; message: string } | null };
+  let { data, error } = await load(`${columns}, double_memo`);
+  // Keep ticket options working if the memo migration has not run.
+  if (error && isMissingPassSchema(error)) ({ data, error } = await load(columns));
   if (error && !isMissingPassSchema(error)) throw new Error(error.message);
   if (!data) return { ...DEFAULT_EVENT_PASS_SETTINGS, studentCode: null };
   return {
     doubleEnabled: data.double_enabled === true,
     doublePrice: data.double_price != null ? Number(data.double_price) : null,
+    doubleMemo: data.double_memo ?? null,
     studentEnabled: data.student_enabled === true,
     studentCap: data.student_cap != null ? Number(data.student_cap) : null,
     studentCode: (data.student_code as string | null) ?? null,
@@ -139,6 +154,8 @@ export async function saveEventPassSettings(
     doubleEnabled: next.doubleEnabled,
     // Remember earlier values so turning an option back on is easy.
     doublePrice: next.doubleEnabled ? next.doublePrice : current.doublePrice,
+    doubleMemo:
+      next.doubleEnabled && next.doubleMemo !== undefined ? next.doubleMemo : current.doubleMemo ?? null,
     studentEnabled: next.studentEnabled,
     studentCap: next.studentEnabled ? next.studentCap : current.studentCap,
     studentCode:
@@ -149,6 +166,7 @@ export async function saveEventPassSettings(
       payment_campaign_id: campaignId,
       double_enabled: saved.doubleEnabled,
       double_price: saved.doublePrice,
+      ...(saved.doubleMemo !== (current.doubleMemo ?? null) ? { double_memo: saved.doubleMemo } : {}),
       student_enabled: saved.studentEnabled,
       student_cap: saved.studentCap,
       student_code: saved.studentCode,
@@ -245,10 +263,32 @@ export function passRowUsable(row: EventPassRow): boolean {
   return isPassUsable({ status: row.status, approvalStatus: row.approval_status });
 }
 
+const awaitsApproval = (row: EventPassRow) => row.approval_status === "pending" && row.status === "issued";
+
+/** Organizer memos by event, loaded only for events with a guest awaiting approval. */
+export async function loadApprovalMemos(rows: EventPassRow[]): Promise<Map<string, string>> {
+  const ids = Array.from(new Set(rows.filter(awaitsApproval).map((r) => r.payment_campaign_id)));
+  const memos = new Map<string, string>();
+  if (!ids.length) return memos;
+  const { data, error } = await createAdminClient()
+    .from("event_pass_settings")
+    .select("payment_campaign_id, double_memo")
+    .in("payment_campaign_id", ids);
+  if (error) {
+    if (!isMissingPassSchema(error)) console.error("Could not load approval memos", error.message);
+    return memos;
+  }
+  for (const r of data ?? []) {
+    if (r.double_memo) memos.set(r.payment_campaign_id as string, r.double_memo as string);
+  }
+  return memos;
+}
+
 export function toPublicPass(
   row: EventPassRow,
   all: EventPassRow[],
-  lightShowEnabled: boolean
+  lightShowEnabled: boolean,
+  memo?: string | null
 ): PublicEventPass {
   const usable = passRowUsable(row);
   const admitUrl = `${passSiteUrl()}/admit/${encodeURIComponent(row.admit_code)}`;
@@ -261,16 +301,18 @@ export function toPublicPass(
     qrSrc: usable ? `/api/qr?url=${encodeURIComponent(admitUrl)}` : null,
     lightShowPath:
       usable && lightShowEnabled ? `/show/${passLightShowCode(row.pass_token)}` : null,
+    ...(memo && awaitsApproval(row) ? { approvalMemo: memo } : {}),
   };
 }
 
 async function buildGroup(rows: EventPassRow[], visible: EventPassRow[]): Promise<PublicEventPassGroup> {
   const admin = createAdminClient();
   const first = rows[0]!;
-  const [{ data: camp }, { data: acct }, show] = await Promise.all([
+  const [{ data: camp }, { data: acct }, show, memos] = await Promise.all([
     admin.from("payment_campaigns").select(`title, ${TICKET_EVENT_COLUMNS}`).eq("id", first.payment_campaign_id).maybeSingle(),
     admin.from("payment_accounts").select("organization_name").eq("id", first.payment_account_id).maybeSingle(),
     publicLightShowStateForCampaign(first.payment_campaign_id),
+    loadApprovalMemos(visible),
   ]);
   const info = ticketEventInfoFromRow(camp);
   return {
@@ -278,7 +320,7 @@ async function buildGroup(rows: EventPassRow[], visible: EventPassRow[]): Promis
     organizationName: (acct?.organization_name as string) || "Organization",
     eventDateLabel: info.eventDateLabel,
     eventEnded: info.eventEnded,
-    passes: visible.map((r) => toPublicPass(r, rows, show?.enabled === true && !info.eventEnded)),
+    passes: visible.map((r) => toPublicPass(r, rows, show?.enabled === true && !info.eventEnded, info.eventEnded ? null : memos.get(r.payment_campaign_id))),
   };
 }
 
@@ -364,6 +406,7 @@ export function buildDoubleTicketEmail(input: {
   eventTitle: string;
   organizationName: string;
   rows: EventPassRow[];
+  memo?: string | null;
   footerText?: string;
   footerHtml?: string;
 }) {
@@ -379,6 +422,10 @@ export function buildDoubleTicketEmail(input: {
     `<p>Hi ${e(input.buyerName)},</p>`,
     `<p>Your double ticket for <strong>${e(input.eventTitle)}</strong> from ${e(input.organizationName)} is confirmed. Each person has their own pass and can check in separately.</p>`,
   ];
+  if (input.memo && input.rows.some(awaitsApproval)) {
+    text.push(`${DOUBLE_MEMO_HEADING}:`, input.memo, "");
+    html.push(`<p><strong>${DOUBLE_MEMO_HEADING}</strong><br/>${e(input.memo).replace(/\n/g, "<br/>")}</p>`);
+  }
   for (const row of input.rows) {
     const url = `${site}${eventPassPath(row.pass_token)}`;
     const details = describePass(passDetails(row, input.rows));
@@ -448,6 +495,7 @@ export async function sendDoubleTicketEmail(
       eventTitle: (camp?.title as string) || "Event",
       organizationName: (acct?.organization_name as string) || "the organizer",
       rows,
+      memo: (await loadApprovalMemos(rows)).get(main.payment_campaign_id),
       footerText: extras.text + appStoreEmailText(),
       footerHtml: extras.html + appStoreEmailHtml(),
     }),

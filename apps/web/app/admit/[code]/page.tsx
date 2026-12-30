@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { GuestPageHeader } from "@/components/guest-page-header";
 import { notFound, redirect } from "next/navigation";
 import { eventPassPath, parseAdmitScanPayload } from "@heart-and-hustle/shared";
 import { loadPassBy } from "@/lib/event-passes";
-import { BRAND } from "@/lib/brand";
 import { loadEventTicketByAdmitCode } from "@/lib/event-tickets";
 import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 import TicketLive from "./ticket-live";
@@ -41,13 +40,7 @@ export default async function AdmitTicketPage({
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-4">
-          <Link href="/" className="text-sm text-hh-primary">
-            ← {BRAND.name}
-          </Link>
-        </div>
-      </header>
+      <GuestPageHeader />
       <TicketLive
         admitCode={ticket.admitCode}
         qrSrc={qrSrc}

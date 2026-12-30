@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { formatAdmitCodeDisplay, inactiveTicketCopy, myEventDateParts, myEventSection } from "@heart-and-hustle/shared";
+import { collapsedTicketLabels, formatAdmitCodeDisplay, inactiveTicketCopy, myEventDateParts, myEventSection } from "@heart-and-hustle/shared";
 import { EventPassCards } from "@/components/event-pass-cards";
 import { Button } from "@/components/ui/button";
 import { isMyEvent, localPath, type MyMembership } from "@/lib/my-app-client";
@@ -26,7 +26,18 @@ export function CollapsibleEventCard({ m, open, onToggle }: { m: MyMembership; o
           className={`flex w-full items-center justify-between gap-3 p-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hh-primary sm:px-5 ${past ? "hover:bg-slate-200/60" : "hover:bg-slate-50"}`}
         >
           <span className="block min-w-0">
-            <span className={`block text-lg font-extrabold ${past ? "text-slate-600" : "text-hh-dark"}`}>{m.campaignTitle}</span>
+            <span className="flex flex-wrap items-center gap-2">
+              <span className={`text-lg font-extrabold ${past ? "text-slate-600" : "text-hh-dark"}`}>{m.campaignTitle}</span>
+              {(open && !m.passes?.length ? [] : collapsedTicketLabels(m)).map((label) => (
+                <span key={label.text} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  label.tone === "good" ? "bg-emerald-100 text-emerald-900"
+                  : label.tone === "wait" ? "bg-amber-100 text-amber-900"
+                  : label.tone === "bad" ? "bg-red-100 text-red-900"
+                  : label.tone === "info" ? "bg-violet-100 text-violet-900"
+                  : "bg-slate-200 text-slate-700"
+                }`}>{label.text}</span>
+              ))}
+            </span>
             {date ? (
               <span className={`mt-1 block text-sm font-semibold ${past ? "text-slate-600" : "text-slate-700"}`}>
                 {date.day}

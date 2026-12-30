@@ -9,6 +9,7 @@ import {
   OUTSIDE_GUEST_BADGE,
   STUDENT_ID_NOTE,
   formatAdmitCodeDisplay,
+  groupApprovalMemo,
   linkedPersonLabel,
   type EventPassDetails,
   type GuestApprovalStatus,
@@ -16,6 +17,7 @@ import {
   type PublicEventPassGroup,
 } from "@heart-and-hustle/shared";
 import { Button } from "@/components/ui/button";
+import { ApprovalMemo } from "@/components/approval-memo";
 
 const APPROVAL_STYLE: Record<GuestApprovalStatus, string> = {
   pending: "bg-amber-100 text-amber-900",
@@ -189,8 +191,11 @@ export function EventPassCards({ initial }: { initial: PublicEventPassGroup }) {
     };
   }, [token]);
 
+  const memo = groupApprovalMemo(group.passes, group.eventEnded === true);
+
   return (
     <div className="space-y-4">
+      {memo ? <ApprovalMemo memo={memo} /> : null}
       {group.passes.map((pass) => (
         <PassCard key={pass.token} pass={pass} eventTitle={group.campaignTitle} canShare={group.passes.length > 1} ended={group.eventEnded === true} />
       ))}

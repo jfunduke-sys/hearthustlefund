@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { BRAND } from "@/lib/brand";
 import { AppStoreLinks } from "@/components/app-store-links";
 import {
   NEW_PASSWORD_REQUIREMENT_COPY,
@@ -16,13 +14,7 @@ export default function JoinAppDownload() {
         aria-hidden
       />
       <div className="relative mx-auto max-w-lg px-4 py-14 text-center">
-        <Link
-          href="/"
-          className="text-sm font-medium text-white/80 hover:text-white"
-        >
-          ← {BRAND.name}
-        </Link>
-        <p className="mt-10 text-4xl drop-shadow-sm" aria-hidden>
+        <p className="text-4xl drop-shadow-sm" aria-hidden>
           📱
         </p>
         <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white md:text-4xl">

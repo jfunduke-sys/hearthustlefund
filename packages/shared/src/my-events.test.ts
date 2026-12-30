@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatTicketEventDate, ticketEventInfo } from "./event-status";
-import { groupMyEvents, inactiveTicketCopy, myEventDateParts, myEventSection } from "./my-events";
+import { groupMyEvents, collapsedTicketLabels, inactiveTicketCopy, myEventDateParts, myEventSection } from "./my-events";
 
 const now = new Date("2026-12-29T14:00:00-06:00");
 
@@ -54,4 +54,30 @@ test("collapsed ticket date parts", () => {
   assert.deepEqual(myEventDateParts("Mon, Dec 28, 2026 · starts 7:00 PM"), { day: "Mon, Dec 28, 2026", hours: "Starts 7:00 PM" });
   assert.deepEqual(myEventDateParts("Mon, Dec 28, 2026"), { day: "Mon, Dec 28, 2026", hours: null });
   assert.equal(myEventDateParts(null), null);
+});
+
+test("collapsed ticket labels", () => {
+  const paid = { paid: true, amountDue: 20, ticketStatus: "issued" };
+  const text = (o: object) => collapsedTicketLabels({ ...paid, ...o }).map((l) => l.text).join(", ");
+  const main = (status = "issued") => ({ kind: "double_main", status, approvalStatus: null });
+  const guest = (status = "issued", approvalStatus: string | null = null) => ({ kind: "double_guest", status, approvalStatus });
+  const student = (status = "issued") => ({ kind: "student", status, approvalStatus: null });
+  assert.equal(text({}), "Paid");
+  assert.equal(text({ paid: false, ticketStatus: null }), "Unpaid");
+  assert.equal(text({ amountDue: 0, complimentary: true }), "Ready");
+  assert.equal(text({ paid: false, amountDue: 0, admitCode: "AAAA2222" }), "Ready");
+  assert.equal(text({ ticketStatus: "checked_in" }), "Used");
+  assert.equal(text({ eventEnded: true }), "Expired");
+  assert.equal(text({ ticketStatus: null, eventEnded: true }), "Ended");
+  assert.equal(text({ ticketStatus: "void" }), "Void");
+  assert.equal(text({ amountDue: 0, passes: [student()] }), "Free Student Pass");
+  assert.equal(text({ passes: [student("checked_in")] }), "Free Student Pass, Used");
+  assert.equal(text({ passes: [main(), guest()] }), "Double ticket, Paid");
+  assert.equal(text({ passes: [main("checked_in"), guest()] }), "Double ticket, Paid");
+  assert.equal(text({ passes: [main(), guest("issued", "pending")] }), "Paid, Guest Pending");
+  assert.equal(text({ passes: [main("checked_in"), guest("issued", "pending")] }), "Guest Pending");
+  assert.equal(text({ passes: [main(), guest("issued", "declined")] }), "Paid, Guest Declined");
+  assert.equal(text({ passes: [main("checked_in"), guest("checked_in")] }), "Double ticket, Used");
+  assert.equal(text({ eventEnded: true, passes: [main(), guest("issued", "pending")] }), "Expired");
+  assert.equal(text({ passes: [main("void"), guest("void")] }), "Void");
 });

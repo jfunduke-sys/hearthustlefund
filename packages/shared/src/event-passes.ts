@@ -24,6 +24,7 @@ const MAX_DOUBLE_TICKET_PRICE = 100000;
 export type EventPassSettingsInput = {
   doubleEnabled?: boolean;
   doublePrice?: number | string | null;
+  doubleMemo?: string | null;
   studentEnabled?: boolean;
   studentCap?: number | string | null;
 };
@@ -31,6 +32,8 @@ export type EventPassSettingsInput = {
 export type EventPassSettings = {
   doubleEnabled: boolean;
   doublePrice: number | null;
+  /** Organizer note for outside guests awaiting approval. Undefined keeps the saved memo. */
+  doubleMemo?: string | null;
   studentEnabled: boolean;
   studentCap: number | null;
 };
@@ -79,6 +82,42 @@ export function parseStudentPassCap(raw: unknown): Parsed<number | null> {
   return { ok: true, value: cap };
 }
 
+export const MAX_DOUBLE_MEMO_LENGTH = 500;
+export const DOUBLE_MEMO_HEADING = "Before approval";
+export const TICKET_CHOICE_AT_CHECKOUT = "You'll choose Single or Double at checkout.";
+
+/** Keeps line breaks and trims extra blank space. */
+export function parseDoubleMemo(raw: unknown): Parsed<string | null> {
+  const text = (typeof raw === "string" ? raw : "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (text.length > MAX_DOUBLE_MEMO_LENGTH) {
+    return { ok: false, error: `Keep the approval memo to ${MAX_DOUBLE_MEMO_LENGTH} characters or fewer.` };
+  }
+  return { ok: true, value: text || null };
+}
+
+export type MemoPart = { text: string; href?: string };
+
+/** Splits a memo so web links in it can be tapped. */
+export function memoParts(memo: string): MemoPart[] {
+  const parts: MemoPart[] = [];
+  let last = 0;
+  const re = /(?:https?:\/\/|www\.)[^\s<>"]+/gi;
+  for (let m = re.exec(memo); m; m = re.exec(memo)) {
+    const link = m[0].replace(/[.,;:!?)\]]+$/, "");
+    if (m.index > last) parts.push({ text: memo.slice(last, m.index) });
+    parts.push({ text: link, href: /^www\./i.test(link) ? `https://${link}` : link });
+    last = m.index + link.length;
+  }
+  if (last < memo.length) parts.push({ text: memo.slice(last) });
+  return parts;
+}
+
 export function parseEventPassSettings(
   input: EventPassSettingsInput | null | undefined,
   event: { kind: string; amountDue: number }
@@ -97,10 +136,16 @@ export function parseEventPassSettings(
     };
   }
   let doublePrice: number | null = null;
+  let memo: { doubleMemo?: string | null } = {};
   if (doubleEnabled) {
     const price = parseDoubleTicketPrice(input?.doublePrice);
     if (!price.ok) return price;
     doublePrice = price.value;
+    if (input?.doubleMemo !== undefined) {
+      const parsedMemo = parseDoubleMemo(input.doubleMemo);
+      if (!parsedMemo.ok) return parsedMemo;
+      memo = { doubleMemo: parsedMemo.value };
+    }
   }
   let studentCap: number | null = null;
   if (studentEnabled) {
@@ -108,7 +153,7 @@ export function parseEventPassSettings(
     if (!cap.ok) return cap;
     studentCap = cap.value;
   }
-  return { ok: true, value: { doubleEnabled, doublePrice, studentEnabled, studentCap } };
+  return { ok: true, value: { doubleEnabled, doublePrice, ...memo, studentEnabled, studentCap } };
 }
 
 export function cleanPassText(raw: unknown): string {
@@ -211,7 +256,15 @@ export type PublicEventPass = EventPassDetails & {
   passPath: string;
   qrSrc: string | null;
   lightShowPath: string | null;
+  /** Organizer note, present only while this guest awaits approval. */
+  approvalMemo?: string | null;
 };
+
+/** The organizer memo for a group of passes, shown once above them. */
+export function groupApprovalMemo(passes: PublicEventPass[], ended = false): string | null {
+  if (ended) return null;
+  return passes.find((p) => p.approvalMemo && p.approvalStatus === "pending" && p.status === "issued")?.approvalMemo ?? null;
+}
 
 export type PublicEventPassGroup = {
   campaignTitle: string;

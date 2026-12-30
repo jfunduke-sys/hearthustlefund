@@ -8,6 +8,8 @@ import {
   linkedPersonLabel,
   parseAttendingStudentName,
   parseEventPassSettings,
+  parseDoubleMemo,
+  memoParts,
   parseGuestDetails,
   parsePassLightShowCode,
   parseStudentPassPayload,
@@ -73,4 +75,21 @@ test("student codes parse from typed codes and links", () => {
   const token = "123e4567-e89b-12d3-a456-426614174000";
   assert.equal(parsePassLightShowCode(passLightShowCode(token)), token);
   assert.equal(parsePassLightShowCode("ABCDEFG"), null);
+});
+
+test("double ticket approval memo", () => {
+  assert.deepEqual(parseDoubleMemo("  \n "), { ok: true, value: null });
+  assert.deepEqual(parseDoubleMemo(" Bring a slip.\r\n\r\n\r\nThanks "), { ok: true, value: "Bring a slip.\n\nThanks" });
+  assert.equal(parseDoubleMemo("x".repeat(501)).ok, false);
+  assert.deepEqual(parseEventPassSettings({ doubleEnabled: true, doublePrice: 40, doubleMemo: "Slip" }, paid), {
+    ok: true,
+    value: { ...off, doubleEnabled: true, doublePrice: 40, doubleMemo: "Slip" },
+  });
+  assert.deepEqual(memoParts("Form: https://a.org/f. Or www.b.org"), [
+    { text: "Form: " },
+    { text: "https://a.org/f", href: "https://a.org/f" },
+    { text: ". Or " },
+    { text: "www.b.org", href: "https://www.b.org" },
+  ]);
+  assert.deepEqual(memoParts("javascript:alert(1)"), [{ text: "javascript:alert(1)" }]);
 });

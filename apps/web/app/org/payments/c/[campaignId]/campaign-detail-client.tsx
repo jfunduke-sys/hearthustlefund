@@ -414,7 +414,7 @@ export default function CampaignDetailClient({
               <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
                 <StatusBadge status={displayStatus} />
                 <span>
-                  Campaign total ${campaign.campaignTotal.toFixed(2)} · Current
+                  {isEvent ? "Event" : "Campaign"} total ${campaign.campaignTotal.toFixed(2)} · Current
                   net ${campaign.netBalance.toFixed(2)}
                 </span>
               </p>
@@ -562,7 +562,7 @@ export default function CampaignDetailClient({
               campaign.coOrganizers.length === 0 &&
               campaign.pendingInvites.length === 0 ? (
                 <li className="text-sm text-slate-500">
-                  No co-organizers on this campaign yet.
+                  No co-organizers on this {isEvent ? "event" : "campaign"} yet.
                 </li>
               ) : null}
             </ul>
@@ -612,7 +612,7 @@ export default function CampaignDetailClient({
             </p>
           ) : (
             <p className="mt-2 text-sm text-amber-800">
-              Set an amount due in Edit Campaign before participants can join.
+              Set an amount due in {isEvent ? "Edit Event" : "Edit Campaign"} before participants can join.
             </p>
           )}
           {campaign.joinCode ? (
@@ -1111,7 +1111,7 @@ export default function CampaignDetailClient({
                 Participant Payment Links
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                Participants who joined via the campaign link, with their
+                Participants who joined via the {isEvent ? "event" : "campaign"} link, with their
                 personal pay link and payment status.
               </p>
             </div>
@@ -1404,10 +1404,10 @@ export default function CampaignDetailClient({
 
         {isAdmin ? (
           <section className="rounded-xl border bg-white p-5">
-            <h2 className="font-semibold text-hh-dark">Edit Campaign</h2>
+            <h2 className="font-semibold text-hh-dark">{isEvent ? "Edit Event" : "Edit Campaign"}</h2>
             <div className="mt-4 space-y-3">
               <div>
-                <Label>Campaign name</Label>
+                <Label>{isEvent ? "Event name" : "Campaign name"}</Label>
                 <Input
                   className="mt-1"
                   value={editTitle}
@@ -1613,7 +1613,7 @@ export default function CampaignDetailClient({
                       passSettings: isEvent ? eventPassSettingsFromDraft(editPasses, amountDue) : null,
                     });
                     router.refresh();
-                    return "Campaign updated.";
+                    return isEvent ? "Event updated." : "Campaign updated.";
                   })
                 }
               >
@@ -1726,7 +1726,7 @@ export default function CampaignDetailClient({
             </h2>
             <p className="mt-1 text-xs text-slate-600">
               Account Admin is always a co-organizer. Invite a coach, teacher,
-              or staff for this campaign only.
+              or staff for this {isEvent ? "event" : "campaign"} only.
               {campaign.kind === "event"
                 ? " For door check-in, invite each scanner. They sign in on their own phone or laptop and can scan at the same time."
                 : ""}

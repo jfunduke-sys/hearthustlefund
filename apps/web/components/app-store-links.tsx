@@ -68,3 +68,15 @@ export function AppStoreLinks({
     </div>
   );
 }
+
+/** Compact store links for a top bar. */
+export function AppStoreButtons() {
+  const cls = "rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-hh-dark hover:bg-slate-100";
+  return (
+    <div className="flex items-center gap-2" aria-label="Download the app" role="group">
+      <span className="text-xs text-slate-500">Get the app</span>
+      <a href={IOS_APP_STORE_URL} target="_blank" rel="noreferrer" className={cls}>App Store</a>
+      <a href={ANDROID_PLAY_STORE_URL} target="_blank" rel="noreferrer" className={cls}>Google Play</a>
+    </div>
+  );
+}

@@ -33,6 +33,7 @@ import {
   splitFullName,
 } from "../lib/participant-name";
 import { supabase } from "../lib/supabase";
+import TicketPriceOptions from "../components/ticket-price-options";
 
 function first(v: string | string[] | undefined) {
   if (Array.isArray(v)) return v[0];
@@ -51,6 +52,7 @@ export default function PaySetupScreen() {
     programName?: string | string[];
     amountDue?: string | string[];
     kind?: string | string[];
+    doublePrice?: string | string[];
   }>();
   const joinCode = first(params.joinCode) ?? "";
   const [campaignTitle, setCampaignTitle] = useState(
@@ -68,6 +70,7 @@ export default function PaySetupScreen() {
   const [kind, setKind] = useState<"event" | "payment">(
     first(params.kind) === "event" ? "event" : "payment"
   );
+  const [doublePrice, setDoublePrice] = useState(Number(first(params.doublePrice) ?? "0") || 0);
   const isEvent = kind === "event";
   const paidEvent = isEvent && Number.isFinite(amountDue) && amountDue > 0;
   const freeEvent = isEvent && Number.isFinite(amountDue) && amountDue === 0;
@@ -126,6 +129,7 @@ export default function PaySetupScreen() {
         setOrganizationName(campaign.organizationName);
         setProgramName(campaign.programName);
         setAmountDue(campaign.amountDue);
+        setDoublePrice(campaign.doublePrice ?? 0);
         setKind(campaign.kind === "event" ? "event" : "payment");
       })
       .catch(() => {
@@ -211,18 +215,26 @@ export default function PaySetupScreen() {
 
   const screenTitle = isEvent
     ? alreadySignedIn
-      ? "Join"
+      ? paidEvent
+        ? "Your Details"
+        : "Join"
       : "Create Account"
     : "Join Payment";
   const eyebrow = isEvent
     ? alreadySignedIn
-      ? "Join"
+      ? paidEvent
+        ? "Event tickets"
+        : "Join"
       : "Create Account"
     : "Payment collection";
   const buttonLabel = isEvent
     ? alreadySignedIn
-      ? "Join"
-      : "Create Account"
+      ? paidEvent
+        ? "Continue to Checkout"
+        : "Join"
+      : paidEvent
+        ? "Create Account & Continue"
+        : "Create Account"
     : alreadySignedIn
       ? "Join & Get Pay Link"
       : "Create Account & Get Pay Link";
@@ -246,6 +258,8 @@ export default function PaySetupScreen() {
         </Text>
         {freeEvent ? (
           <Text style={styles.amount}>Free event</Text>
+        ) : paidEvent && doublePrice > 0 ? (
+          <TicketPriceOptions single={amountDue} double={doublePrice} />
         ) : Number.isFinite(amountDue) && amountDue > 0 ? (
           <Text style={styles.amount}>
             {isEvent ? "Ticket price" : "Amount due"}: ${amountDue.toFixed(2)}

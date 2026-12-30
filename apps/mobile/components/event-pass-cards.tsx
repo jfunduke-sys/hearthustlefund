@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { Clipboard, Image, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import {
+  DOUBLE_MEMO_HEADING,
   EVENT_EXPIRED_NOTE,
   FREE_STUDENT_PASS_LABEL,
   GUEST_APPROVAL_LABEL,
   OUTSIDE_GUEST_BADGE,
   STUDENT_ID_NOTE,
   formatAdmitCodeDisplay,
+  groupApprovalMemo,
+  memoParts,
   linkedPersonLabel,
   type PublicEventPass,
 } from "@heart-and-hustle/shared";
@@ -35,8 +38,33 @@ export default function EventPassCards({ passes, eventTitle, ended = false }: { 
     }
   }
 
+  const memo = groupApprovalMemo(passes, ended);
+
   return (
     <>
+      {memo ? (
+        <View style={styles.memo}>
+          <View style={styles.memoIcon}>
+            <View style={styles.memoLine} />
+            <View style={styles.memoLine} />
+            <View style={[styles.memoLine, { width: 5 }]} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.memoHeading}>{DOUBLE_MEMO_HEADING} · From the organizer</Text>
+            <Text style={styles.memoText}>
+              {memoParts(memo).map((part, i) =>
+                part.href ? (
+                  <Text key={i} style={styles.memoLink} accessibilityRole="link" onPress={() => void Linking.openURL(part.href!).catch(() => {})}>
+                    {part.text}
+                  </Text>
+                ) : (
+                  part.text
+                )
+              )}
+            </Text>
+          </View>
+        </View>
+      ) : null}
       {passes.map((pass) => {
         const student = pass.kind === "student";
         const voided = pass.status === "void";
@@ -119,6 +147,24 @@ export default function EventPassCards({ passes, eventTitle, ended = false }: { 
 }
 
 const styles = StyleSheet.create({
+  memo: {
+    marginTop: 14,
+    flexDirection: "row",
+    gap: 10,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderLeftWidth: 4,
+    borderLeftColor: "#C0392B",
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+  },
+  memoIcon: { marginTop: 2, width: 16, height: 19, borderWidth: 1.5, borderColor: "#C0392B", borderRadius: 3, padding: 2.5, justifyContent: "space-between" },
+  memoLine: { height: 1.5, width: 8, backgroundColor: "#C0392B" },
+  memoHeading: { fontSize: 11, fontWeight: "700", letterSpacing: 0.6, textTransform: "uppercase", color: "#64748b" },
+  memoText: { marginTop: 4, fontSize: 14, lineHeight: 20, color: "#1e293b" },
+  memoLink: { color: "#C0392B", fontWeight: "600", textDecorationLine: "underline" },
   card: { marginTop: 14, borderWidth: 2, borderColor: "#e2e8f0", borderRadius: 12, overflow: "hidden", backgroundColor: "#fff" },
   studentCard: { borderColor: "#7c3aed" },
   endedCard: { backgroundColor: "#f1f5f9", borderColor: "#e2e8f0" },

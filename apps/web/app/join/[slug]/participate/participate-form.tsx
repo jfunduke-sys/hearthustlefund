@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { BRAND } from "@/lib/brand";
 import {
   NEW_PASSWORD_REQUIREMENT_COPY,
   PARTICIPANT_AGE_ATTESTATION_CHECKBOX_COPY,
@@ -152,10 +151,6 @@ export default function ParticipateForm({ fundraiser }: { fundraiser: Fr }) {
             For contacts and texting, open the {PLATFORM.shortName} app and sign
             in with the same email.
           </p>
-
-          <Link href="/" className="text-sm font-medium text-hh-primary hover:underline">
-            ← {BRAND.name}
-          </Link>
         </CardContent>
       </Card>
     );

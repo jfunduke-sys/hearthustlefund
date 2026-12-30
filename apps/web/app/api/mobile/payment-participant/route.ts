@@ -5,7 +5,7 @@ import {
   type PublicEventPass,
   type TicketEventInfo,
 } from "@heart-and-hustle/shared";
-import { loadPassesForBills, toPublicPass } from "@/lib/event-passes";
+import { loadApprovalMemos, loadPassesForBills, toPublicPass } from "@/lib/event-passes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSiteUrl } from "@/lib/site-config";
 import { ticketEventInfoFromRow } from "@/lib/ticket-event-info";
@@ -269,6 +269,7 @@ export async function GET(request: Request) {
     }
   }
   const specialPasses = await loadPassesForBills(billIds);
+  const approvalMemos = await loadApprovalMemos(specialPasses);
   const absolute = (path: string | null) => (path ? `${site}${path}` : null);
   const memberships: MembershipDto[] = [];
 
@@ -393,7 +394,7 @@ export async function GET(request: Request) {
     const rows = billId ? specialPasses.filter((p) => p.program_bill_id === billId) : [];
     if (rows.length) {
       const passes = rows.map((row) => {
-        const p = toPublicPass(row, rows, lightShowEnabled);
+        const p = toPublicPass(row, rows, lightShowEnabled, eventInfo.eventEnded ? null : approvalMemos.get(row.payment_campaign_id));
         return {
           ...p,
           passPath: `${site}${p.passPath}`,

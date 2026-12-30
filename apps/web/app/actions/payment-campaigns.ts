@@ -189,6 +189,8 @@ export async function createPaymentCampaign(input: {
   eventStartTime?: string | null;
   eventFinishTime?: string | null;
   passSettings?: EventPassSettingsInput | null;
+  /** Events only: turn the flashlight show on from the start. */
+  lightShowEnabled?: boolean;
 }) {
   const user = await requireUser();
   const membership = await assertMember(input.paymentAccountId, user.id);
@@ -271,9 +273,13 @@ export async function createPaymentCampaign(input: {
     if (eventStartTime) baseInsert.event_start_time = eventStartTime;
     if (eventFinishTime) baseInsert.event_finish_time = eventFinishTime;
   }
+  const lightShowEnabled = kind === "event" && input.lightShowEnabled === true;
+  if (lightShowEnabled && !lightShowJoinCode) {
+    throw new Error("Could not set up the flashlight show. Try again, or create the event without it.");
+  }
   if (lightShowJoinCode) {
     baseInsert.light_show_join_code = lightShowJoinCode;
-    baseInsert.light_show_enabled = false;
+    baseInsert.light_show_enabled = lightShowEnabled;
   }
 
   let data: { id: string; join_code: string | null } | null = null;

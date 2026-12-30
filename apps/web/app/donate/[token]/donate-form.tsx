@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { loadStripe } from "@stripe/stripe-js";
-import { BRAND, MIN_DONATION_DOLLARS } from "@/lib/brand";
+import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import {
   DONATE_MAJOR_TIERS,
   DONATE_QUICK_AMOUNTS,
@@ -260,13 +260,6 @@ export default function DonateForm({
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-100 via-white to-slate-50 px-4 py-8 pb-16 sm:py-12">
       <div className="mx-auto max-w-xl space-y-6">
-        <Link
-          href="/"
-          className="inline-flex text-sm font-medium text-hh-primary hover:underline"
-        >
-          ← {BRAND.name}
-        </Link>
-
         {/* Hero */}
         <header className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
           <div className="px-4 py-4 sm:px-5">

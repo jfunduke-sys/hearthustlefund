@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { GuestPageHeader } from "@/components/guest-page-header";
 import { useRouter } from "next/navigation";
 import { BRAND } from "@/lib/brand";
 import { joinPaymentCampaignAndCreatePayLink } from "@/app/actions/payment-campaign-participants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AppStoreLinks } from "@/components/app-store-links";
+import { TicketPriceOptions } from "@/components/ticket-price-options";
 
 type Props = {
   joinCode: string;
@@ -42,6 +43,7 @@ export default function JoinPaymentCampaignForm({
   const closed = Boolean(initialError) || !campaignTitle || amountDue == null;
   const freeEvent = kind === "event" && amountDue === 0;
   const paidEvent = kind === "event" && amountDue != null && amountDue > 0;
+  const offersDouble = paidEvent && !closed && doublePrice != null;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -67,13 +69,7 @@ export default function JoinPaymentCampaignForm({
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-4">
-          <Link href="/" className="text-sm text-hh-primary">
-            ← {BRAND.name}
-          </Link>
-        </div>
-      </header>
+      <GuestPageHeader />
       <main className="mx-auto max-w-lg space-y-5 px-4 py-8">
         <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
           Program payment — not a donation
@@ -87,16 +83,13 @@ export default function JoinPaymentCampaignForm({
             {organizationName}
           </p>
         ) : null}
-        {amountDue != null && !closed ? (
+        {offersDouble ? (
+          <TicketPriceOptions single={amountDue!} double={doublePrice!} />
+        ) : amountDue != null && !closed ? (
           <p className="text-lg font-semibold tabular-nums text-hh-dark">
             {freeEvent
               ? "Free event"
               : `${kind === "event" ? "Ticket price" : "Amount due"}: $${amountDue.toFixed(2)}`}
-          </p>
-        ) : null}
-        {doublePrice != null && !closed ? (
-          <p className="text-sm text-slate-700">
-            Double ticket for two: ${doublePrice.toFixed(2)}. Choose Single or Double on the next page.
           </p>
         ) : null}
         <p className="text-xs text-slate-500">Powered by {BRAND.name}</p>
@@ -115,7 +108,7 @@ export default function JoinPaymentCampaignForm({
                 ? "Enter the guest name to get a free ticket and a one-time admit code for the door."
                 : kind === "event"
                   ? "Enter the guest name, then pay for the ticket. The one-time admit code is issued after payment."
-                  : "Enter the participant name to get a personal pay link and QR code for the preset amount. Send that link to a parent or payer — payment is credited to this participant on the campaign."}
+                  : "Enter the participant name to get a personal pay link and QR code for the preset amount. Send that link to a parent/guardian or payer — payment is credited to this participant on the campaign."}
             </p>
             <div>
               <Label htmlFor="studentName">Participant name</Label>
@@ -128,6 +121,7 @@ export default function JoinPaymentCampaignForm({
                 autoComplete="name"
               />
             </div>
+            {offersDouble ? null : (
             <div>
               <Label>{freeEvent ? "Ticket" : "Amount due"}</Label>
               <p className="mt-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold tabular-nums text-hh-dark">
@@ -137,6 +131,7 @@ export default function JoinPaymentCampaignForm({
                 Set by the organizer for every participant on this campaign.
               </p>
             </div>
+            )}
             {paidEvent ? (
               <p className="text-sm text-slate-600">
                 You will enter an email for your ticket receipt on the next page.
@@ -201,13 +196,6 @@ export default function JoinPaymentCampaignForm({
             </Link>
           </p>
         ) : null}
-        <AppStoreLinks
-          description={
-            kind === "event"
-              ? "Download the app to keep this event ticket with your payments and fundraising."
-              : "Download the app to keep this payment with your tickets, events, and fundraising."
-          }
-        />
       </main>
     </div>
   );

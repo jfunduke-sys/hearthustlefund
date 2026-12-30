@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { BRAND } from "@/lib/brand";
 import { recordDonationFromCheckoutSession } from "@/lib/record-donation-from-checkout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ThankYouShareSection } from "./thank-you-share";
@@ -86,9 +84,6 @@ export default async function ThankYouPage({ params, searchParams }: Props) {
               athleteName={athleteName}
             />
           ) : null}
-          <Link href="/" className="inline-block text-hh-primary hover:underline">
-            ← {BRAND.name}
-          </Link>
         </CardContent>
       </Card>
     </div>

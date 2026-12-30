@@ -1,4 +1,4 @@
-import type { PublicEventPass } from "./event-passes";
+import { FREE_STUDENT_PASS_NAME, GUEST_APPROVAL_LABEL, isPassLocked, type PublicEventPass } from "./event-passes";
 import { PARTICIPANT_PAST_VISIBILITY_DAYS } from "./participant-visibility";
 
 export type MyEventSection = "active" | "checked_in" | "past";
@@ -80,4 +80,54 @@ export function myEventDateParts(label: string | null | undefined): { day: strin
   const [day, hours] = (label ?? "").split(" · ");
   if (!day) return null;
   return { day, hours: hours ? hours.charAt(0).toUpperCase() + hours.slice(1) : null };
+}
+
+export type CollapsedTicketLabel = { text: string; tone: "good" | "wait" | "bad" | "neutral" | "info" };
+
+type CollapsedTicketInput = Omit<MyEventInput, "passes"> & {
+  paid: boolean;
+  amountDue: number;
+  complimentary?: boolean;
+  admitCode?: string | null;
+  admitUrl?: string | null;
+  passes?: Pick<PublicEventPass, "status" | "approvalStatus" | "kind">[];
+};
+
+/** Short status labels shown on a collapsed My Events ticket. */
+export function collapsedTicketLabels(m: CollapsedTicketInput): CollapsedTicketLabel[] {
+  const neutral = (text: string): CollapsedTicketLabel[] => [{ text, tone: "neutral" }];
+  const paidLabel: CollapsedTicketLabel = {
+    text: m.complimentary || m.amountDue === 0 ? "Ready" : "Paid",
+    tone: "good",
+  };
+  const passes = m.passes ?? [];
+
+  if (!passes.length) {
+    const inactive = inactiveTicketCopy(m.ticketStatus, m.eventEnded);
+    if (inactive) return neutral(inactive.badge);
+    const ready = m.paid || (m.amountDue === 0 && Boolean(m.admitCode || m.admitUrl));
+    return [ready ? paidLabel : { text: "Unpaid", tone: "bad" }];
+  }
+
+  const live = passes.filter((p) => p.status !== "void");
+  const used = live.some((p) => p.status === "checked_in");
+  const unused = live.filter((p) => p.status !== "checked_in");
+  if (!live.length) return neutral("Void");
+  if (m.eventEnded) return neutral(unused.length ? "Expired" : "Used");
+
+  const pair = passes.length > 1;
+  const waiting = unused.some((p) => p.approvalStatus === "pending");
+  const declined = unused.some((p) => p.approvalStatus === "declined");
+  const labels: CollapsedTicketLabel[] = [];
+  if (passes[0]!.kind === "student") labels.push({ text: FREE_STUDENT_PASS_NAME, tone: "info" });
+  else if (pair && !waiting && !declined) labels.push({ text: "Double ticket", tone: "info" });
+
+  if (unused.some((p) => !isPassLocked(p.approvalStatus))) {
+    if (passes[0]!.kind !== "student") labels.push(paidLabel);
+  } else if (used && !waiting) {
+    labels.push({ text: "Used", tone: "neutral" });
+  }
+  if (waiting) labels.push({ text: pair ? "Guest Pending" : GUEST_APPROVAL_LABEL.pending, tone: "wait" });
+  if (declined) labels.push({ text: pair ? "Guest Declined" : GUEST_APPROVAL_LABEL.declined, tone: "bad" });
+  return labels;
 }

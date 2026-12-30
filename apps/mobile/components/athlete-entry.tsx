@@ -1,3 +1,4 @@
+import TicketPriceOptions from "./ticket-price-options";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
@@ -558,23 +559,24 @@ export default function AthleteEntry({
                     {paymentCampaign.programName}
                   </Text>
                 ) : null}
-                <Text style={styles.amountDue}>
-                  {paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
-                    ? "Free event"
-                    : `Amount due: $${paymentCampaign.amountDue.toFixed(2)}`}
-                </Text>
                 {paymentCampaign.doublePrice ? (
-                  <Text style={styles.createHint}>
-                    Double ticket for two: ${paymentCampaign.doublePrice.toFixed(2)}.
-                    Choose Single or Double at checkout.
+                  <TicketPriceOptions
+                    single={paymentCampaign.amountDue}
+                    double={paymentCampaign.doublePrice}
+                  />
+                ) : (
+                  <Text style={styles.amountDue}>
+                    {paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
+                      ? "Free event"
+                      : `${paymentCampaign.kind === "event" ? "Ticket price" : "Amount due"}: $${paymentCampaign.amountDue.toFixed(2)}`}
                   </Text>
-                ) : null}
+                )}
                 <Text style={styles.createHint}>
                   {signedIn
                     ? paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
                       ? "Join with your current account to get your free ticket and admit code."
                       : paymentCampaign.kind === "event"
-                        ? "Join with your current account, then pay for the ticket. The admit code is issued after payment."
+                        ? "Continue with your current account, then pay for the ticket. The admit code is issued after payment."
                         : "Join with your current account to get your personal pay link and QR."
                     : paymentCampaign.kind === "event" && paymentCampaign.amountDue === 0
                       ? "Create your account to get your free ticket and admit code."
@@ -594,6 +596,7 @@ export default function AthleteEntry({
                         programName: paymentCampaign.programName,
                         amountDue: String(paymentCampaign.amountDue),
                         kind: paymentCampaign.kind ?? "payment",
+                        ...(paymentCampaign.doublePrice ? { doublePrice: String(paymentCampaign.doublePrice) } : {}),
                       },
                     })
                   }
@@ -601,7 +604,9 @@ export default function AthleteEntry({
                   <Text style={styles.btnText}>
                     {signedIn
                       ? paymentCampaign.kind === "event"
-                        ? "Join"
+                        ? paymentCampaign.amountDue > 0
+                          ? "Continue"
+                          : "Join"
                         : "Join campaign"
                       : "Create Account"}
                   </Text>

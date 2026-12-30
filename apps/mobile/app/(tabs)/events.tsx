@@ -19,6 +19,7 @@ import {
   MY_EVENTS_LEDE,
   groupMyEvents,
   inactiveTicketCopy,
+  collapsedTicketLabels,
   myEventDateParts,
 } from "@heart-and-hustle/shared";
 import {
@@ -168,6 +169,8 @@ export default function EventsTab() {
             const past = section.key === "past";
             const open = openIds.includes(m.participantId);
             const date = myEventDateParts(m.eventDateLabel);
+            // The open standard ticket already shows its own badge.
+            const labels = open && !m.passes?.length ? [] : collapsedTicketLabels(m);
             const org = `${m.organizationName}${m.programName ? ` · ${m.programName}` : ""}`;
             const header = (
               <Pressable
@@ -175,11 +178,18 @@ export default function EventsTab() {
                 onPress={() => toggleTicket(m.participantId)}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: open }}
-                accessibilityLabel={[m.campaignTitle, m.eventDateLabel].filter(Boolean).join(", ")}
+                accessibilityLabel={[m.campaignTitle, ...labels.map((l) => l.text), m.eventDateLabel].filter(Boolean).join(", ")}
                 accessibilityHint={open ? "Closes this ticket" : "Opens this ticket"}
               >
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.cardTitle, past && styles.pastText]}>{m.campaignTitle}</Text>
+                  <View style={styles.titleRow}>
+                    <Text style={[styles.cardTitle, past && styles.pastText, styles.titleText]}>{m.campaignTitle}</Text>
+                    {labels.map((label) => (
+                      <View key={label.text} style={[styles.badge, BADGE_STYLES[label.tone].box]}>
+                        <Text style={[styles.badgeText, BADGE_STYLES[label.tone].text]}>{label.text}</Text>
+                      </View>
+                    ))}
+                  </View>
                   {date ? (
                     <>
                       <Text style={[styles.cardDate, past && styles.pastText]}>{date.day}</Text>
@@ -338,6 +348,14 @@ export default function EventsTab() {
   );
 }
 
+const BADGE_STYLES = {
+  good: { box: { backgroundColor: "#dcfce7" }, text: { color: "#166534" } },
+  wait: { box: { backgroundColor: "#fef3c7" }, text: { color: "#78350f" } },
+  bad: { box: { backgroundColor: "#fee2e2" }, text: { color: "#991b1b" } },
+  neutral: { box: { backgroundColor: "#e2e8f0" }, text: { color: "#475569" } },
+  info: { box: { backgroundColor: "#ede9fe" }, text: { color: "#5b21b6" } },
+} as const;
+
 const styles = StyleSheet.create({
   center: {
     flex: 1,
@@ -379,6 +397,8 @@ const styles = StyleSheet.create({
   chevronOpen: { marginTop: 5, transform: [{ rotate: "225deg" }] },
   cardTop: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   cardTitle: { fontSize: 17, fontWeight: "700", color: "#1A1A2E" },
+  titleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  titleText: { flexShrink: 1 },
   cardSub: { fontSize: 13, color: "#64748b" },
   cardName: { marginTop: 6, fontSize: 14, fontWeight: "600", color: "#334155" },
   cardDate: { marginTop: 6, fontSize: 15, fontWeight: "600", color: "#334155" },

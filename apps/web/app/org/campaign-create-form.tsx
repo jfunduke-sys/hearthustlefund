@@ -38,6 +38,7 @@ export default function CampaignCreateForm({
   const [payerCoversEpf, setPayerCoversEpf] = useState(true);
   const [freeEvent, setFreeEvent] = useState(false);
   const [maxTickets, setMaxTickets] = useState("");
+  const [lightShowEnabled, setLightShowEnabled] = useState(false);
   const [passDraft, setPassDraft] = useState(() => eventPassDraft());
   const isEvent = kind === "event";
   const backHref = isEvent ? "/org/events" : "/org/payments";
@@ -125,15 +126,18 @@ export default function CampaignCreateForm({
                   Free — $0.00
                 </p>
               ) : (
-                <Input
-                  className="mt-1"
-                  inputMode="decimal"
-                  value={amountDue}
-                  onChange={(e) =>
-                    setAmountDue(e.target.value.replace(/[^0-9.]/g, ""))
-                  }
-                  placeholder="75.00"
-                />
+                <div className="relative mt-1">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span>
+                  <Input
+                    className="pl-7"
+                    inputMode="decimal"
+                    value={amountDue}
+                    onChange={(e) =>
+                      setAmountDue(e.target.value.replace(/[^0-9.]/g, ""))
+                    }
+                    placeholder="75.00"
+                  />
+                </div>
               )}
             </div>
             {isEvent ? (
@@ -226,6 +230,22 @@ export default function CampaignCreateForm({
             </div>
           )}
 
+          {isEvent ? (
+            <div className="mt-4 rounded-lg border border-slate-200 p-4">
+              <ToggleSwitch
+                id="light-show-create"
+                checked={lightShowEnabled}
+                onCheckedChange={setLightShowEnabled}
+                label="Flashlight show"
+                description={
+                  lightShowEnabled
+                    ? "On — tickets include the Join the flashlight show link from the start. You run the show from the event page."
+                    : "Off — you can turn this on later from the event page."
+                }
+              />
+            </div>
+          ) : null}
+
           <div className="mt-3">
             <Label>Co-Organizer Emails (optional)</Label>
             <textarea
@@ -309,6 +329,7 @@ export default function CampaignCreateForm({
                       ? coEmails.split(/[\n,;]+/)
                       : [],
                     kind,
+                    lightShowEnabled: isEvent && lightShowEnabled,
                     passSettings: isEvent ? eventPassSettingsFromDraft(passDraft, due) : null,
                   });
                   router.push(`/org/payments/c/${encodeURIComponent(res.id)}`);
