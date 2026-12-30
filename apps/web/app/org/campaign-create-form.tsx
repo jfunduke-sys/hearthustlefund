@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SALES_TAX_ORG_ACKNOWLEDGMENT } from "@heart-and-hustle/shared";
 import { createPaymentCampaign } from "@/app/actions/payment-campaigns";
@@ -41,7 +40,6 @@ export default function CampaignCreateForm({
   const [lightShowEnabled, setLightShowEnabled] = useState(false);
   const [passDraft, setPassDraft] = useState(() => eventPassDraft());
   const isEvent = kind === "event";
-  const backHref = isEvent ? "/org/events" : "/org/payments";
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -55,12 +53,6 @@ export default function CampaignCreateForm({
               {isEvent ? "Create New Event" : "Create New Payment Campaign"}
             </h1>
           </div>
-          <Link
-            href={backHref}
-            className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
-          >
-            ← Back
-          </Link>
         </div>
       </header>
 
@@ -332,7 +324,7 @@ export default function CampaignCreateForm({
                     lightShowEnabled: isEvent && lightShowEnabled,
                     passSettings: isEvent ? eventPassSettingsFromDraft(passDraft, due) : null,
                   });
-                  router.push(`/org/payments/c/${encodeURIComponent(res.id)}`);
+                  router.replace(`/org/payments/c/${encodeURIComponent(res.id)}`);
                   router.refresh();
                 } catch (e) {
                   setErr(e instanceof Error ? e.message : "Could not create.");

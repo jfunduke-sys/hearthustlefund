@@ -3,6 +3,7 @@ import test, { beforeEach } from "node:test";
 import Stripe from "stripe";
 import { computeProgramPaymentCheckout, passLightShowCode } from "@heart-and-hustle/shared";
 import { createFakeSupabase, type Row } from "./test-support/fake-supabase";
+import { setShortCacheDisabled } from "./short-cache";
 import { loadEventPassSettings, loadPublicPassesByToken, loadPublicPassesForBill, saveEventPassSettings } from "./event-passes";
 import {
   STUDENT_CODE_USER_LIMIT,
@@ -48,6 +49,7 @@ stripeSessions.expire = async () => ({});
 globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => db.handle(input, init)) as typeof fetch;
 
 beforeEach(() => {
+  setShortCacheDisabled(true);
   db = createFakeSupabase();
   sessions = [];
   owner = db.addUser("owner@school.org", { full_name: "Olive Owner" });

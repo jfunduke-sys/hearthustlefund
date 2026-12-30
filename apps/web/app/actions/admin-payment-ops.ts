@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { campaignMoneyKey, stripeRefusedTransfer, TRANSFER_UNCONFIRMED, withMoneyLock } from "@/lib/money-lock";
 import { assertSuperAdmin } from "@/app/actions/admin";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import { allocatePaymentCampaignJoinCode } from "@/lib/payment-campaign-join-code";
@@ -129,6 +130,14 @@ export async function adminRequestCampaignPayout(
   campaignId: string,
   method: PayoutMethod = "connect"
 ) {
+  await assertSuperAdmin();
+  return withMoneyLock(campaignMoneyKey(String(campaignId)), () => adminRequestCampaignPayoutLocked(campaignId, method));
+}
+
+async function adminRequestCampaignPayoutLocked(
+  campaignId: string,
+  method: PayoutMethod = "connect"
+) {
   const user = await assertSuperAdmin();
   if (!isPayoutMethod(method)) throw new Error("Choose check or bank transfer.");
 
@@ -163,15 +172,17 @@ export async function adminRequestCampaignPayout(
       .eq("payment_campaign_id", campaignId);
     collectedAmounts = (basic.data ?? []).map((p) => Number(p.amount));
   } else {
+    if (paymentsFull.error) throw new Error(paymentsFull.error.message);
     collectedAmounts = (paymentsFull.data ?? [])
       .filter((p) => !p.refunded_at)
       .map((p) => Number(p.amount));
   }
-  const { data: payouts } = await admin
+  const { data: payouts, error: payoutsErr } = await admin
     .from("payment_campaign_payouts")
     .select("amount")
     .eq("payment_campaign_id", campaignId)
     .in("status", ["pending", "paid"]);
+  if (payoutsErr) throw new Error(payoutsErr.message);
   const balance = computePaymentCampaignBalance({
     collectedAmounts,
     paidOutAmounts: (payouts ?? []).map((p) => Number(p.amount)),
@@ -260,7 +271,7 @@ export async function adminRequestCampaignPayout(
         payout_method: "connect",
         fee_amount: String(option.feeAmount),
       },
-    });
+    }, { idempotencyKey: `payout-${payoutRow.id}` });
     await admin
       .from("payment_campaign_payouts")
       .update({
@@ -286,6 +297,11 @@ export async function adminRequestCampaignPayout(
     };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Stripe transfer failed.";
+    if (!stripeRefusedTransfer(e)) {
+      console.error("[payout unconfirmed]", payoutRow.id, message);
+      await admin.from("payment_campaign_payouts").update({ failure_message: message }).eq("id", payoutRow.id);
+      throw new Error(TRANSFER_UNCONFIRMED);
+    }
     await admin
       .from("payment_campaign_payouts")
       .update({ status: "failed", failure_message: message })
@@ -828,6 +844,18 @@ export async function adminGetProgramPaymentStripeRecord(paymentId: string) {
 }
 
 export async function adminRefundProgramPayment(paymentId: string) {
+  await assertSuperAdmin();
+  const { data: target, error } = await createAdminClient()
+    .from("program_payments")
+    .select("payment_campaign_id")
+    .eq("id", paymentId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!target) throw new Error("Payment not found.");
+  return withMoneyLock(campaignMoneyKey(String(target.payment_campaign_id ?? paymentId)), () => adminRefundProgramPaymentLocked(paymentId));
+}
+
+async function adminRefundProgramPaymentLocked(paymentId: string) {
   const user = await assertSuperAdmin();
   const admin = createAdminClient();
   const paymentFull = await admin
@@ -900,7 +928,7 @@ export async function adminRefundProgramPayment(paymentId: string) {
         refunded_by: user.id,
         initiated_by: "superadmin",
       },
-    });
+    }, { idempotencyKey: `refund-${payment.id}-${user.id}` });
   } catch (e: unknown) {
     const msg =
       e instanceof Error ? e.message : "Stripe could not refund this payment.";

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { startVisiblePoll, ticketPollDelay } from "@/lib/visible-poll";
 import {
   EVENT_EXPIRED_NOTE,
   FREE_STUDENT_PASS_LABEL,
@@ -164,32 +165,37 @@ function PassCard({ pass, eventTitle, canShare, ended }: { pass: PublicEventPass
   );
 }
 
+const passesAwaitingCheckIn = (g: PublicEventPassGroup) =>
+  g.eventEnded !== true && g.passes.some((p) => p.status === "issued");
+
 export function EventPassCards({ initial }: { initial: PublicEventPassGroup }) {
   const [group, setGroup] = useState(initial);
   const token = initial.passes[0]?.token;
+  const initiallyWaiting = passesAwaitingCheckIn(initial);
 
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
+    let waiting = initiallyWaiting;
     const load = async () => {
-      if (document.visibilityState === "hidden") return;
       try {
         const res = await fetch(`/api/public/event-pass/${encodeURIComponent(token)}`, { cache: "no-store" });
         if (!res.ok) return;
         const data = (await res.json()) as PublicEventPassGroup;
-        if (!cancelled && Array.isArray(data.passes)) setGroup(data);
+        if (!cancelled && Array.isArray(data.passes)) {
+          waiting = passesAwaitingCheckIn(data);
+          setGroup(data);
+        }
       } catch {
         /* keep the last state */
       }
     };
-    const poll = window.setInterval(() => void load(), 4000);
-    document.addEventListener("visibilitychange", load);
+    const stop = startVisiblePoll(load, (ms) => ticketPollDelay(waiting, ms));
     return () => {
       cancelled = true;
-      window.clearInterval(poll);
-      document.removeEventListener("visibilitychange", load);
+      stop();
     };
-  }, [token]);
+  }, [initiallyWaiting, token]);
 
   const memo = groupApprovalMemo(group.passes, group.eventEnded === true);
 

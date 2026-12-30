@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { escapeCsv } from "@/lib/safe-output";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -116,11 +117,4 @@ export async function GET(request: NextRequest) {
       "Content-Disposition": `attachment; filename="donations-${fr.team_name.replace(/[^\w]+/g, "-")}.csv"`,
     },
   });
-}
-
-function escapeCsv(s: string) {
-  if (s.includes(",") || s.includes('"') || s.includes("\n")) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
 }

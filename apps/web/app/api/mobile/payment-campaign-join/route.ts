@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { joinPaymentCampaignAndCreatePayLink } from "@/app/actions/payment-campaign-participants";
+import { joinPaymentCampaignAndCreatePayLink } from "@/lib/join-payment-campaign";
 
 export const dynamic = "force-dynamic";
 

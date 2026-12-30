@@ -1,51 +1,61 @@
 import { NextResponse } from "next/server";
-import { loadEventTicketByAdmitCode } from "@/lib/event-tickets";
-import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
-import { passLightShowCode } from "@heart-and-hustle/shared";
-import { loadPassBy, passRowUsable } from "@/lib/event-passes";
-import { loadTicketEventInfo } from "@/lib/ticket-event-info";
+import { parseAdmitScanPayload, passLightShowCode } from "@heart-and-hustle/shared";
+import { EVENT_PASS_SELECT, passRowUsable, type EventPassRow } from "@/lib/event-passes";
+import { loadLiveEvent } from "@/lib/event-live";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
+/** Polled by open ticket pages: one fresh read per ticket, shared event details. */
 export async function GET(
   _request: Request,
   { params }: { params: { code: string } }
 ) {
-  const ticket = await loadEventTicketByAdmitCode(params.code);
-  if (!ticket) {
-    return NextResponse.json({ error: "Ticket not found." }, { status: 404 });
+  const code = parseAdmitScanPayload(params.code);
+  const notFound = () => NextResponse.json({ error: "Ticket not found." }, { status: 404 });
+  const unavailable = () => NextResponse.json({ error: "Try again shortly." }, { status: 503 });
+  if (!code) return notFound();
+
+  const { data, error } = await createAdminClient()
+    .from("event_tickets")
+    .select(EVENT_PASS_SELECT)
+    .eq("admit_code", code)
+    .maybeSingle();
+  if (error) return unavailable();
+  if (!data) return notFound();
+  const ticket = data as unknown as EventPassRow;
+
+  let event;
+  try {
+    event = await loadLiveEvent(ticket.payment_campaign_id, ticket.payment_account_id);
+  } catch {
+    return unavailable();
   }
-  const [show, pass, info] = await Promise.all([
-    publicLightShowStateForCampaign(ticket.campaignId),
-    loadPassBy("id", ticket.id),
-    loadTicketEventInfo(ticket.campaignId),
-  ]);
-  const lightShow = info.eventEnded ? null : show;
-  if (pass) {
-    const open = lightShow?.enabled === true && passRowUsable(pass);
+  const base = {
+    status: ticket.status,
+    holderName: ticket.holder_name || "Guest",
+    campaignTitle: event.campaignTitle,
+    organizationName: event.organizationName,
+  };
+  const headers = { "Cache-Control": "no-store" };
+  if (ticket.pass_kind && (ticket.pass_kind as string) !== "standard") {
+    const open = Boolean(event.lightShowJoinCode) && passRowUsable(ticket);
     return NextResponse.json(
       {
-        status: ticket.status,
-        holderName: ticket.holderName,
-        campaignTitle: ticket.campaignTitle,
-        organizationName: ticket.organizationName,
+        ...base,
         lightShowEnabled: open,
-        lightShowJoinCode: open ? passLightShowCode(pass.pass_token) : null,
+        lightShowJoinCode: open ? passLightShowCode(ticket.pass_token) : null,
       },
-      { headers: { "Cache-Control": "no-store" } }
+      { headers }
     );
   }
   return NextResponse.json(
     {
-      status: ticket.status,
-      eventEnded: info.eventEnded,
-      holderName: ticket.holderName,
-      campaignTitle: ticket.campaignTitle,
-      organizationName: ticket.organizationName,
-      lightShowEnabled: lightShow?.enabled === true,
-      lightShowJoinCode:
-        lightShow?.enabled === true ? lightShow.joinCode : null,
+      ...base,
+      eventEnded: event.eventEnded,
+      lightShowEnabled: Boolean(event.lightShowJoinCode),
+      lightShowJoinCode: event.lightShowJoinCode,
     },
-    { headers: { "Cache-Control": "no-store" } }
+    { headers }
   );
 }

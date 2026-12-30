@@ -87,6 +87,13 @@ export function createFakeSupabase() {
   }
 
   const rpc: Record<string, (a: Row) => any> = {
+    acquire_money_lock: (a) => {
+      const held = t("money_movement_locks").find((r) => r.lock_key === a.p_key);
+      if (held && held.expires_at > Date.now()) return false;
+      if (held) tables.money_movement_locks = t("money_movement_locks").filter((r) => r !== held);
+      insert("money_movement_locks", { lock_key: a.p_key, holder: a.p_holder, expires_at: Date.now() + a.p_seconds * 1000 });
+      return true;
+    },
     check_in_event_ticket: (a) => checkIn(a, false),
     confirm_student_pass_check_in: (a) => checkIn(a, true),
     event_has_capacity: (a) => {

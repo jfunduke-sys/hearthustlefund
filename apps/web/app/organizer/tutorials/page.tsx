@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -39,12 +38,6 @@ export default async function OrganizerTutorialsPage() {
               fundraisers, payouts, check-in, and the light show.
             </p>
           </div>
-          <Link
-            href="/organizer"
-            className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
-          >
-            ← Organizer Home
-          </Link>
         </div>
       </header>
 
@@ -101,6 +94,11 @@ export default async function OrganizerTutorialsPage() {
             </h2>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
               <li>Sign in and open the Organizer Dashboard.</li>
+              <li>
+                Use the menu at the top of the page to jump to Organizer Home,
+                Events, Payment Campaigns, or Fundraisers. Back returns you to
+                the page you were just on.
+              </li>
               <li>
                 You will see Payment Campaigns, Events, and Fundraisers, each
                 with a status badge.
@@ -404,12 +402,18 @@ export default async function OrganizerTutorialsPage() {
               <li>
                 One Start / Stop button runs the show. Use it again to stop.
                 You can run more than one show during the event on the same
-                guest link.
+                guest link. The controls show about how many phones have
+                joined.
+              </li>
+              <li>
+                Guests should keep the show page open. If a phone pauses its
+                flashlight, the guest taps Turn flashlight back on.
               </li>
               <li>
                 The light show turns off when the event closes or passes its
                 end time. If you reopen the event, your previous on or off
-                setting comes back.
+                setting comes back. If your event may run late, set a later
+                finish time so the show is not cut off.
               </li>
             </ol>
             <h3 className="mt-4 font-semibold text-hh-dark">Beat Flash</h3>

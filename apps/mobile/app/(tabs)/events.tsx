@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   Pressable,
+  AppState,
   RefreshControl,
   ScrollView,
   ActivityIndicator,
@@ -40,6 +41,9 @@ export default function EventsTab() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [openIds, setOpenIds] = useState<string[]>([]);
   const loadGen = useRef(0);
+  const fastPoll = useRef(false);
+  fastPoll.current =
+    openIds.length > 0 && events.some((m) => m.ticketStatus === "issued" && !m.eventEnded);
 
   const load = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -71,7 +75,11 @@ export default function EventsTab() {
     useCallback(() => {
       setLoading(true);
       void load();
+      let last = Date.now();
       const poll = setInterval(() => {
+        if (AppState.currentState !== "active") return;
+        if (Date.now() - last < (fastPoll.current ? 4000 : 20000)) return;
+        last = Date.now();
         void load({ silent: true });
       }, 4000);
       return () => {

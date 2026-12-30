@@ -22,6 +22,7 @@ import {
   releaseBeatListener,
   toLightShowState,
   toPublicLightShowState,
+  withHitSigningKey,
 } from "@/lib/light-show-server";
 
 export const dynamic = "force-dynamic";
@@ -131,7 +132,7 @@ export async function POST(request: Request) {
       await broadcastLightShowState(
         toPublicLightShowState(nextCampaign, nextSession)
       ).catch(() => undefined);
-      return NextResponse.json(state);
+      return NextResponse.json(withHitSigningKey(state, user.id, deviceId));
     }
 
     if (action === "beat_heartbeat") {
@@ -152,7 +153,7 @@ export async function POST(request: Request) {
           { status: 409 }
         );
       }
-      return NextResponse.json(state);
+      return NextResponse.json(withHitSigningKey(state, user.id, deviceId));
     }
 
     if (action === "beat_release" || action === "disable") {
@@ -226,7 +227,7 @@ export async function POST(request: Request) {
         err instanceof Error ? err.message : err
       );
     });
-    return NextResponse.json(state);
+    return NextResponse.json(withHitSigningKey(state, user.id, deviceId));
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : "Could not update the light show.";
     const status = message.includes("access") || message.includes("Sign in") ? 403 : 400;
@@ -242,7 +243,9 @@ export async function GET(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Sign in to run the light show." }, { status: 401 });
   }
-  const campaignId = new URL(request.url).searchParams.get("campaignId")?.trim() ?? "";
+  const query = new URL(request.url).searchParams;
+  const campaignId = query.get("campaignId")?.trim() ?? "";
+  const deviceId = query.get("deviceId")?.trim() ?? "";
   if (!campaignId) {
     return NextResponse.json({ error: "Missing event." }, { status: 400 });
   }
@@ -262,7 +265,7 @@ export async function GET(request: Request) {
       campaign = { ...campaign, light_show_join_code: code };
     }
     const session = await loadOrCreateLightShowSession(campaign);
-    return NextResponse.json(toLightShowState(campaign, session), {
+    return NextResponse.json(withHitSigningKey(toLightShowState(campaign, session), user.id, deviceId), {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (e: unknown) {

@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import Stripe from "stripe";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { campaignMoneyKey, stripeRefusedTransfer, TRANSFER_UNCONFIRMED, withMoneyLock } from "@/lib/money-lock";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import { parseCampaignAmountDue } from "@/lib/campaign-amount";
 import {
@@ -852,7 +853,7 @@ export async function reopenPaymentCampaign(input: {
   revalidate();
 }
 
-export async function getCampaignBalance(
+async function getCampaignBalance(
   campaignId: string
 ): Promise<ReturnType<typeof computePaymentCampaignBalance>> {
   const admin = createAdminClient();
@@ -881,15 +882,18 @@ export async function getCampaignBalance(
       amount: Number(p.amount),
     }));
   } else {
+    if (paymentsFull.error) throw new Error(paymentsFull.error.message);
     activePayments = (paymentsFull.data ?? [])
       .filter((p) => !p.refunded_at)
       .map((p) => ({ amount: Number(p.amount) }));
   }
-  const { data: payouts } = await admin
+  const { data: payouts, error: payoutsErr } = await admin
     .from("payment_campaign_payouts")
     .select("amount, status")
     .eq("payment_campaign_id", campaignId)
     .in("status", [...PAYOUT_BALANCE_STATUSES]);
+  // A failed read must never look like nothing was paid out.
+  if (payoutsErr) throw new Error(payoutsErr.message);
   return computePaymentCampaignBalance({
     collectedAmounts: activePayments.map((p) => Number(p.amount)),
     paidOutAmounts: (payouts ?? []).map((p) => Number(p.amount)),
@@ -903,6 +907,16 @@ export async function getCampaignBalance(
  * unsettled net (not reserved by a pending/paid payout).
  */
 export async function refundProgramPayment(input: {
+  paymentAccountId: string;
+  campaignId: string;
+  paymentId: string;
+}) {
+  const user = await requireUser();
+  await assertMember(input.paymentAccountId, user.id);
+  return withMoneyLock(campaignMoneyKey(String(input.campaignId)), () => refundProgramPaymentLocked(input));
+}
+
+async function refundProgramPaymentLocked(input: {
   paymentAccountId: string;
   campaignId: string;
   paymentId: string;
@@ -996,7 +1010,7 @@ export async function refundProgramPayment(input: {
         program_payment_id: payment.id,
         refunded_by: user.id,
       },
-    });
+    }, { idempotencyKey: `refund-${payment.id}-${user.id}` });
   } catch (e: unknown) {
     const msg =
       e instanceof Error ? e.message : "Stripe could not refund this payment.";
@@ -1024,6 +1038,16 @@ export async function refundProgramPayment(input: {
  * Connect: transfers net after electronic transfer fee.
  */
 export async function requestCampaignPayout(input: {
+  paymentAccountId: string;
+  campaignId: string;
+  method: PayoutMethod;
+}) {
+  const user = await requireUser();
+  await assertMember(input.paymentAccountId, user.id);
+  return withMoneyLock(campaignMoneyKey(String(input.campaignId)), () => requestCampaignPayoutLocked(input));
+}
+
+async function requestCampaignPayoutLocked(input: {
   paymentAccountId: string;
   campaignId: string;
   method: PayoutMethod;
@@ -1148,7 +1172,7 @@ export async function requestCampaignPayout(input: {
         payout_method: "connect",
         fee_amount: String(option.feeAmount),
       },
-    });
+    }, { idempotencyKey: `payout-${payoutRow.id}` });
 
     const now = new Date().toISOString();
     await admin
@@ -1179,6 +1203,11 @@ export async function requestCampaignPayout(input: {
     };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Stripe transfer failed.";
+    if (!stripeRefusedTransfer(e)) {
+      console.error("[payout unconfirmed]", payoutRow.id, message);
+      await admin.from("payment_campaign_payouts").update({ failure_message: message }).eq("id", payoutRow.id);
+      throw new Error(TRANSFER_UNCONFIRMED);
+    }
     await admin
       .from("payment_campaign_payouts")
       .update({ status: "failed", failure_message: message })

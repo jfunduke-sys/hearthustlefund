@@ -1,3 +1,5 @@
+import type { LightShowPublicKey, LightShowSigningKey } from "@/lib/light-show-signing";
+
 export const LIGHT_SHOW_BRAND_COLORS = ["#C0392B", "#1A1A2E", "#F39C12"] as const;
 
 export type LightShowStatus = "idle" | "running" | "paused" | "blackout" | "ended";
@@ -33,9 +35,30 @@ export type LightShowState = {
   beatListenerName?: string | null;
   beatListenerRole?: string | null;
   beatListenerActive?: boolean;
+  /** Lets guest phones check that live messages came from the organizer. */
+  verifyKeys?: { state: LightShowPublicKey; hit: LightShowPublicKey };
+  /** Sent only to the organizer device that holds the beat microphone. */
+  hitSigningKey?: LightShowSigningKey;
+  /** Approximate number of phones in the show. Organizers only. */
+  guestCount?: number;
 };
 
-export const BEAT_LISTENER_STALE_MS = 10000;
+export const BEAT_LISTENER_STALE_MS = 20000;
+
+/** Live updates arrive instantly. Polling is the backup, faster if that link is down. */
+export function lightShowPollDelay(connected: boolean): number {
+  return connected ? 10000 : 4000;
+}
+
+/** True when an incoming state is at least as new as the one on screen. */
+export function isNewerLightShowState(
+  current: Pick<LightShowState, "epoch" | "serverMs"> | null,
+  next: Pick<LightShowState, "epoch" | "serverMs">
+): boolean {
+  if (!current) return true;
+  if (next.epoch !== current.epoch) return next.epoch > current.epoch;
+  return (next.serverMs ?? 0) >= (current.serverMs ?? 0);
+}
 
 export function isBeatDeviceId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9._:-]{8,80}$/.test(value);
@@ -75,20 +98,26 @@ export function liveHitShouldFlash(
 }
 
 /** Best low-latency sample of the server clock. Used by organizer and guest phones. */
-export async function syncLightShowClockOffset(): Promise<number> {
+export async function syncLightShowClockOffset(samples = 5): Promise<number> {
   let bestRtt = Number.POSITIVE_INFINITY;
   let offset = 0;
-  for (let i = 0; i < 6; i++) {
-    const t0 = Date.now();
-    const res = await fetch("/api/time", { cache: "no-store" });
-    const data = (await res.json()) as { serverMs?: number };
-    const t1 = Date.now();
-    const rtt = t1 - t0;
-    if (typeof data.serverMs === "number" && rtt < bestRtt) {
-      bestRtt = rtt;
-      offset = data.serverMs - (t0 + rtt / 2);
+  for (let i = 0; i < samples; i++) {
+    try {
+      const t0 = Date.now();
+      const res = await fetch("/api/time", { cache: "no-store" });
+      const data = (await res.json()) as { serverMs?: number };
+      const t1 = Date.now();
+      const rtt = t1 - t0;
+      if (typeof data.serverMs === "number" && rtt < bestRtt) {
+        bestRtt = rtt;
+        offset = data.serverMs - (t0 + rtt / 2);
+      }
+    } catch {
+      /* try the next sample */
     }
   }
+  // Callers keep their previous offset when no sample worked.
+  if (!Number.isFinite(bestRtt)) throw new Error("Could not reach the show. Check your connection and try again.");
   return offset;
 }
 

@@ -5,8 +5,9 @@ import {
   type PublicEventPass,
   type TicketEventInfo,
 } from "@heart-and-hustle/shared";
-import { loadApprovalMemos, loadPassesForBills, toPublicPass } from "@/lib/event-passes";
+import { isMissingPassSchema, loadApprovalMemos, loadPassesForBills, toPublicPass } from "@/lib/event-passes";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { shortCache } from "@/lib/short-cache";
 import { getSiteUrl } from "@/lib/site-config";
 import { ticketEventInfoFromRow } from "@/lib/ticket-event-info";
 
@@ -149,33 +150,68 @@ export async function GET(request: Request) {
     .map((r) => r.program_bill_id as string | null)
     .filter((id): id is string => Boolean(id));
 
-  const campaignQuery = await admin
-    .from("payment_campaigns")
-    .select(
-      "id, title, amount_due, kind, status, closed_at, end_date, event_date, event_start_time, event_finish_time, light_show_enabled, light_show_join_code"
-    )
-    .in("id", campaignIds);
-  let campaigns: Array<Record<string, unknown>> | null = campaignQuery.data;
-  if (campaignQuery.error) {
-    const withoutLightShow = await admin
+  // Start the independent reads together.
+  const linesQuery = Promise.resolve(
+    billIds.length
+      ? admin.from("program_bill_lines").select("bill_id, quantity, unit_amount").in("bill_id", billIds)
+      : { data: [] }
+  );
+  const paymentsQuery = Promise.resolve(
+    admin
+      .from("program_payments")
+      .select("payment_campaign_participant_id, amount, bill_id, refunded_at")
+      .in("payment_campaign_participant_id", rows.map((r) => r.id as string))
+  );
+  const ticketsQuery = Promise.resolve(
+    billIds.length
+      ? admin.from("event_tickets").select("program_bill_id, admit_code, status").in("program_bill_id", billIds)
+      : { data: [], error: null }
+  );
+  const passesQuery = loadPassesForBills(billIds).then(async (found) => ({
+    found,
+    memos: await loadApprovalMemos(found),
+  }));
+  passesQuery.catch(() => undefined);
+  const sharedKey = [...campaignIds].sort().join(",");
+
+  const campaigns = await shortCache(`my-campaigns:${sharedKey}`, 5000, async () => {
+    const campaignQuery = await admin
       .from("payment_campaigns")
-      .select("id, title, amount_due, kind, status, closed_at, end_date, event_date")
+      .select(
+        "id, title, amount_due, kind, status, closed_at, end_date, event_date, event_start_time, event_finish_time, light_show_enabled, light_show_join_code"
+      )
       .in("id", campaignIds);
-    campaigns = withoutLightShow.error?.message.includes("kind")
-      ? (
-          await admin
-            .from("payment_campaigns")
-            .select("id, title, amount_due")
-            .in("id", campaignIds)
-        ).data
-      : withoutLightShow.data;
+    let campaigns: Array<Record<string, unknown>> | null = campaignQuery.data;
+    if (campaignQuery.error && isMissingPassSchema(campaignQuery.error)) {
+      const withoutLightShow = await admin
+        .from("payment_campaigns")
+        .select("id, title, amount_due, kind, status, closed_at, end_date, event_date")
+        .in("id", campaignIds);
+      campaigns = withoutLightShow.error?.message.includes("kind")
+        ? (
+            await admin
+              .from("payment_campaigns")
+              .select("id, title, amount_due")
+              .in("id", campaignIds)
+          ).data
+        : withoutLightShow.data;
+    }
+    if (!campaigns) throw new Error("Could not load events.");
+    return campaigns;
+  }).catch(() => null);
+  if (!campaigns) {
+    return NextResponse.json({ error: "Could not load events. Try again." }, { status: 503 });
   }
 
-  const [{ data: accounts }, { data: bills }] = await Promise.all([
-    admin
-      .from("payment_accounts")
-      .select("id, organization_name, program_name")
-      .in("id", accountIds),
+  const [accounts, { data: bills }] = await Promise.all([
+    shortCache(`my-accounts:${[...accountIds].sort().join(",")}`, 60000, async () => {
+      const { data, error: acctErr } = await admin
+        .from("payment_accounts")
+        .select("id, organization_name, program_name")
+        .in("id", accountIds);
+      if (acctErr) throw new Error(acctErr.message);
+      return data ?? [];
+    }).catch(() => []),
     billIds.length
       ? admin
           .from("program_bills")
@@ -195,10 +231,7 @@ export async function GET(request: Request) {
   );
   const lineTotalByBill = new Map<string, number>();
   if (billIds.length) {
-    const { data: lines } = await admin
-      .from("program_bill_lines")
-      .select("bill_id, quantity, unit_amount")
-      .in("bill_id", billIds);
+    const { data: lines } = await linesQuery;
     for (const line of lines ?? []) {
       const billId = line.bill_id as string;
       lineTotalByBill.set(
@@ -211,10 +244,7 @@ export async function GET(request: Request) {
 
   // Paid totals from program_payments when present.
   const participantIds = rows.map((r) => r.id as string);
-  const paymentsFull = await admin
-    .from("program_payments")
-    .select("payment_campaign_participant_id, amount, bill_id, refunded_at")
-    .in("payment_campaign_participant_id", participantIds);
+  const paymentsFull = await paymentsQuery;
 
   const paidByParticipant = new Map<string, number>();
   const addPaid = (
@@ -255,10 +285,7 @@ export async function GET(request: Request) {
     { admit_code: string; status: string }
   >();
   if (billIds.length) {
-    const tickets = await admin
-      .from("event_tickets")
-      .select("program_bill_id, admit_code, status")
-      .in("program_bill_id", billIds);
+    const tickets = await ticketsQuery;
     if (!tickets.error) {
       for (const t of tickets.data ?? []) {
         ticketByBill.set(t.program_bill_id as string, {
@@ -268,8 +295,7 @@ export async function GET(request: Request) {
       }
     }
   }
-  const specialPasses = await loadPassesForBills(billIds);
-  const approvalMemos = await loadApprovalMemos(specialPasses);
+  const { found: specialPasses, memos: approvalMemos } = await passesQuery;
   const absolute = (path: string | null) => (path ? `${site}${path}` : null);
   const memberships: MembershipDto[] = [];
 

@@ -58,12 +58,6 @@ export default function OrgPayoutsClient({
               {teamName} · {schoolName}
             </p>
           </div>
-          <Link
-            href="/organizer"
-            className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
-          >
-            ← Organizer Home
-          </Link>
         </div>
       </header>
 

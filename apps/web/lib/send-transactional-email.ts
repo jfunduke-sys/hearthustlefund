@@ -40,7 +40,7 @@ export async function sendTransactionalEmail(input: {
   try {
     const resend = new Resend(key);
     const html = input.html?.trim();
-    const { data, error } = await resend.emails.send({
+    const send = () => resend.emails.send({
       from: FROM,
       to: [to],
       subject: input.subject,
@@ -48,7 +48,14 @@ export async function sendTransactionalEmail(input: {
       ...(html ? { html } : {}),
       replyTo: input.replyTo?.trim() || REPLY_TO,
     });
+    let { data, error } = await send();
+    // Resend rejects bursts over its per-second limit. Those were not sent, so retry.
+    for (let attempt = 1; attempt <= 3 && error?.name === "rate_limit_exceeded"; attempt++) {
+      await new Promise((r) => setTimeout(r, 600 * attempt + Math.random() * 600));
+      ({ data, error } = await send());
+    }
     if (error) {
+      console.error("[email]", error.name, error.message);
       return { ok: false, error: error.message };
     }
     return { ok: true, id: data?.id ?? "sent" };

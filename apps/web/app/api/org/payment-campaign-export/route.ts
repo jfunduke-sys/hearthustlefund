@@ -1,14 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { escapeCsv } from "@/lib/safe-output";
 import { createClient } from "@/lib/supabase/server";
 import { linkedPass, loadPassesForCampaign } from "@/lib/event-passes";
 
-function escapeCsv(s: string) {
-  if (s.includes(",") || s.includes('"') || s.includes("\n")) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
 
 /**
  * CSV export for a payment campaign (record keeping).
@@ -99,7 +94,7 @@ export async function GET(request: NextRequest) {
     admin
       .from("program_payments")
       .select(
-        "id, bill_id, amount, student_name, payer_name, payer_email, payer_phone, checkout_payment_method, payment_campaign_participant_id, created_at"
+        "id, bill_id, amount, student_name, payer_name, payer_email, payer_phone, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
       )
       .eq("payment_campaign_id", campaignId)
       .order("created_at", { ascending: true }),
@@ -127,9 +122,14 @@ export async function GET(request: NextRequest) {
   );
 
   const paidByParticipant: Record<string, number> = {};
+  const refundedParticipants = new Set<string>();
   for (const p of payments ?? []) {
     const pid = p.payment_campaign_participant_id as string | null;
     if (!pid) continue;
+    if (p.refunded_at) {
+      refundedParticipants.add(pid);
+      continue;
+    }
     paidByParticipant[pid] =
       (paidByParticipant[pid] ?? 0) + Number(p.amount || 0);
   }
@@ -176,7 +176,9 @@ export async function GET(request: NextRequest) {
           ? "has_payments"
           : studentIds.has(id)
             ? "free_student_pass"
-            : "awaiting_payment",
+            : refundedParticipants.has(id)
+              ? "refunded"
+              : "awaiting_payment",
         "",
         part.created_at
           ? new Date(part.created_at as string).toISOString()
@@ -201,7 +203,7 @@ export async function GET(request: NextRequest) {
         escapeCsv((p.payer_email as string | null) ?? ""),
         escapeCsv((p.payer_phone as string | null) ?? ""),
         Number(p.amount || 0).toFixed(2),
-        "paid",
+        p.refunded_at ? "refunded" : "paid",
         escapeCsv((p.checkout_payment_method as string | null) ?? ""),
         p.created_at ? new Date(p.created_at as string).toISOString() : "",
         escapeCsv(bill?.title ?? ""),

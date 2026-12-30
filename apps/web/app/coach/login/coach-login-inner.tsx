@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { safeInternalPath } from "@/lib/safe-output";
 import { createClient } from "@/lib/supabase/client";
 import { verifyAndSetCoachActivationCookie } from "@/app/actions/coach-activation";
 import {
@@ -35,7 +36,7 @@ type SetupProduct = "fundraiser" | "payment";
 export default function CoachLoginInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/organizer";
+  const next = safeInternalPath(searchParams.get("next"), "/organizer");
   const prefersPaymentSetup =
     next.includes("/org/activate") || next.includes("/org/payments");
 

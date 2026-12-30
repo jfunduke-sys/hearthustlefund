@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   const { error: uploadErr } = await admin.storage
     .from("participant-avatars")
     .upload(path, bytes, {
-      contentType: contentType.startsWith("image/") ? contentType : "image/jpeg",
+      contentType: ext === "jpg" ? "image/jpeg" : `image/${ext}`,
       upsert: true,
     });
   if (uploadErr) {

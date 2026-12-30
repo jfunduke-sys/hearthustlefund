@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import type { Viewport } from "next";
+import { OrganizerNav } from "@/components/organizer-nav";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -16,5 +17,10 @@ export default function CoachSegmentLayout({
 }: {
   children: ReactNode;
 }) {
-  return children;
+  return (
+    <>
+      <OrganizerNav />
+      {children}
+    </>
+  );
 }

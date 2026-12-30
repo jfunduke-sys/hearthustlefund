@@ -1,4 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { clearShortCache, shortCache } from "@/lib/short-cache";
+import { lightShowPublicKeys, lightShowSigningKey, signLightShowOnServer } from "@/lib/light-show-keys";
 import { TICKET_EVENT_COLUMNS, ticketEventInfoFromRow } from "@/lib/ticket-event-info";
 import {
   BEAT_LISTENER_STALE_MS,
@@ -15,7 +17,7 @@ import {
   normalizePaymentCampaignJoinCode,
 } from "@/lib/payment-campaign-join-code";
 
-type CampaignLightRow = {
+export type CampaignLightRow = {
   id: string;
   title: string;
   kind?: string | null;
@@ -67,11 +69,12 @@ export async function loadLightShowCampaignByCode(
   const code = normalizePaymentCampaignJoinCode(rawCode);
   if (!isValidPaymentCampaignJoinCode(code)) return null;
   const admin = createAdminClient();
-  const { data } = await admin
+  const { data, error } = await admin
     .from("payment_campaigns")
     .select(CAMPAIGN_SELECT)
     .eq("light_show_join_code", code)
     .maybeSingle();
+  if (error) throw new Error(error.message);
   if (!data || data.kind !== "event") return null;
   return data as CampaignLightRow;
 }
@@ -80,11 +83,12 @@ export async function loadLightShowCampaignById(
   campaignId: string
 ): Promise<CampaignLightRow | null> {
   const admin = createAdminClient();
-  const { data } = await admin
+  const { data, error } = await admin
     .from("payment_campaigns")
     .select(CAMPAIGN_SELECT)
     .eq("id", campaignId)
     .maybeSingle();
+  if (error) throw new Error(error.message);
   if (!data || data.kind !== "event") return null;
   return data as CampaignLightRow;
 }
@@ -116,11 +120,12 @@ async function findOrCreateSession(
   campaign: CampaignLightRow
 ): Promise<SessionRow> {
   const admin = createAdminClient();
-  const { data } = await admin
+  const { data, error } = await admin
     .from("light_show_sessions")
     .select(SESSION_SELECT)
     .eq("payment_campaign_id", campaign.id)
     .maybeSingle();
+  if (error) throw new Error(error.message);
   if (data) return data as SessionRow;
 
   const colors = parseLightShowColors([
@@ -181,6 +186,7 @@ export function toLightShowState(
     beatListenerName: session.beat_listener_name ?? null,
     beatListenerRole: session.beat_listener_role ?? null,
     beatListenerActive: beatListenerIsActive(session),
+    guestCount: countLightShowGuests(campaign.id),
   };
 }
 
@@ -290,7 +296,7 @@ export async function heartbeatBeatListener(input: {
   deviceId: string;
 }): Promise<boolean> {
   const admin = createAdminClient();
-  const { data } = await admin
+  const { data, error } = await admin
     .from("light_show_sessions")
     .update({
       beat_listener_heartbeat_at: new Date().toISOString(),
@@ -301,6 +307,7 @@ export async function heartbeatBeatListener(input: {
     .eq("beat_listener_device_id", input.deviceId)
     .select("payment_campaign_id")
     .maybeSingle();
+  if (error) throw new Error(error.message);
   return Boolean(data);
 }
 
@@ -398,9 +405,10 @@ async function broadcastLightShowEventRest(
 
 async function broadcastLightShowEvent(
   campaignId: string,
-  event: string,
-  payload: unknown
+  event: "state" | "hit",
+  unsigned: unknown
 ) {
+  const payload = signLightShowOnServer(campaignId, event, unsigned);
   try {
     if (await broadcastLightShowEventRest(campaignId, event, payload)) return;
   } catch {
@@ -442,6 +450,8 @@ async function broadcastLightShowEvent(
 }
 
 export async function broadcastLightShowState(state: LightShowState) {
+  clearShortCache("show:");
+  clearShortCache(`event:${state.campaignId}`);
   await broadcastLightShowEvent(state.campaignId, "state", state);
 }
 
@@ -459,10 +469,52 @@ export async function broadcastLightShowHit(hit: {
 export async function publicLightShowStateForCampaign(
   campaignId: string
 ): Promise<{ joinCode: string; enabled: boolean } | null> {
-  const campaign = await loadLightShowCampaignById(campaignId);
+  // Ticket pages still load if this lookup fails.
+  const campaign = await loadLightShowCampaignById(campaignId).catch(() => null);
   if (!campaign?.light_show_join_code) return null;
   return {
     joinCode: campaign.light_show_join_code,
     enabled: lightShowOn(campaign),
   };
+}
+
+/** Adds the beat signing key for the one device allowed to send beats. */
+export function withHitSigningKey(state: LightShowState, userId: string, deviceId: string): LightShowState {
+  if (!deviceId || state.beatListenerUserId !== userId || state.beatListenerDeviceId !== deviceId) return state;
+  return { ...state, hitSigningKey: lightShowSigningKey(state.campaignId, "hit") };
+}
+
+/** One shared read serves every guest polling the same show. */
+export function loadSharedLightShow(by: "id" | "code", value: string) {
+  return shortCache(`show:${by}:${value}`, 2000, async () => {
+    const campaign = by === "id" ? await loadLightShowCampaignById(value) : await loadLightShowCampaignByCode(value);
+    if (!campaign) return null;
+    const open = lightShowOn(campaign);
+    const ended = lightShowEventEnded(campaign);
+    if (ended) await loadOrCreateLightShowSession(campaign).catch(() => undefined);
+    const state = open
+      ? { ...toPublicLightShowState(campaign, await loadOrCreateLightShowSession(campaign)), verifyKeys: lightShowPublicKeys(campaign.id) }
+      : null;
+    return { campaignId: campaign.id, ended, state };
+  });
+}
+
+const GUEST_TTL_MS = 30000;
+const guestStore = globalThis as typeof globalThis & { __hhShowGuests?: Map<string, Map<string, number>> };
+const guests: Map<string, Map<string, number>> = (guestStore.__hhShowGuests ??= new Map());
+
+export function noteLightShowGuest(campaignId: string, guestId: string): void {
+  let seen = guests.get(campaignId);
+  if (!seen) guests.set(campaignId, (seen = new Map()));
+  if (seen.size < 20000 || seen.has(guestId)) seen.set(guestId, Date.now());
+}
+
+export function countLightShowGuests(campaignId: string): number {
+  const seen = guests.get(campaignId);
+  if (!seen) return 0;
+  const cutoff = Date.now() - GUEST_TTL_MS;
+  seen.forEach((at, id) => {
+    if (at < cutoff) seen.delete(id);
+  });
+  return seen.size;
 }

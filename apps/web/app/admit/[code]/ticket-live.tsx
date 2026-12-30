@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { EVENT_EXPIRED_NOTE, formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
 import { RememberedSaveTicketCard } from "@/components/save-ticket-card";
+import { startVisiblePoll, ticketPollDelay } from "@/lib/visible-poll";
 
 type TicketLiveState = {
   status: string;
@@ -30,6 +31,7 @@ export default function TicketLive({
 
   useEffect(() => {
     let cancelled = false;
+    let waiting = initial.status === "issued" && !initial.eventEnded;
     const load = async () => {
       try {
         const res = await fetch(
@@ -38,6 +40,7 @@ export default function TicketLive({
         );
         const data = (await res.json().catch(() => ({}))) as Partial<TicketLiveState>;
         if (!res.ok || cancelled || typeof data.status !== "string") return;
+        waiting = data.status === "issued" && data.eventEnded !== true;
         setTicket({
           status: data.status,
           eventEnded: data.eventEnded === true,
@@ -54,19 +57,12 @@ export default function TicketLive({
         /* keep the last ticket state */
       }
     };
-    const poll = window.setInterval(() => {
-      void load();
-    }, 2000);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void load();
-    };
-    document.addEventListener("visibilitychange", onVisible);
+    const stop = startVisiblePoll(load, (ms) => ticketPollDelay(waiting, ms));
     return () => {
       cancelled = true;
-      window.clearInterval(poll);
-      document.removeEventListener("visibilitychange", onVisible);
+      stop();
     };
-  }, [admitCode, initial.campaignTitle, initial.holderName, initial.organizationName]);
+  }, [admitCode, initial.campaignTitle, initial.eventEnded, initial.holderName, initial.organizationName, initial.status]);
 
   const used = ticket.status === "checked_in";
   const voided = ticket.status === "void";

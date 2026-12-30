@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useOrganizerDetailSection } from "@/components/organizer-nav";
 import {
   formatAdmitCodeDisplay,
   formatEventSchedule,
@@ -179,6 +180,7 @@ export default function CampaignDetailClient({
 }) {
   const router = useRouter();
   const isAdmin = role === "owner";
+  useOrganizerDetailSection(campaign.kind === "event");
   const searchParams = useSearchParams();
   const editing = searchParams.get("edit") === "1" && isAdmin;
   const showOpen = searchParams.get("show") === "1" && campaign.kind === "event";
@@ -311,7 +313,6 @@ export default function CampaignDetailClient({
         eventFinishTime: campaign.eventFinishTime,
       })
     : campaign.status;
-  const listHref = isEvent ? "/org/events" : "/org/payments";
   const archived = campaignIsArchived(campaign.status, campaign.netBalance);
   const editLabel = isEvent ? "Edit Event" : "Edit Payment Campaign";
 
@@ -391,12 +392,6 @@ export default function CampaignDetailClient({
               </p>
               <h1 className="text-2xl font-extrabold">{campaign.title}</h1>
             </div>
-            <Link
-              href={isEvent ? "/organizer/past/events" : "/organizer/past/payments"}
-              className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
-            >
-              {isEvent ? "← Past Events" : "← Past Payment Campaigns"}
-            </Link>
           </div>
         </header>
         <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
@@ -568,14 +563,7 @@ export default function CampaignDetailClient({
             >
               {isEvent ? "← Back to Event" : "← Back to Campaign"}
             </button>
-          ) : (
-            <Link
-              href={listHref}
-              className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
-            >
-              {isEvent ? "← All Events" : "← Payment Campaigns"}
-            </Link>
-          )}
+          ) : null}
         </div>
       </header>
 

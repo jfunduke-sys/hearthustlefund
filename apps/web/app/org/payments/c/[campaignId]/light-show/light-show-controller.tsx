@@ -12,6 +12,7 @@ import {
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { CopyQrButton } from "@/components/copy-qr-button";
 import { createClient } from "@/lib/supabase/client";
+import { importLightShowSigningKey, signLightShowMessage } from "@/lib/light-show-signing";
 import {
   LIGHT_SHOW_ENDED_MESSAGE,
   LIGHT_SHOW_PRESETS,
@@ -87,23 +88,37 @@ export default function LightShowController({
     null
   );
   const hitChannelReadyRef = useRef(false);
+  const hitKeyRef = useRef<{ d: string; key: Promise<CryptoKey> } | null>(null);
+  const lastHeartbeatOkRef = useRef(0);
+
+  const rememberHitKey = useCallback((data: LightShowState) => {
+    const k = data.hitSigningKey;
+    if (!k || hitKeyRef.current?.d === k.d) return;
+    const key = importLightShowSigningKey(k);
+    key.catch(() => {
+      hitKeyRef.current = null;
+      setErr("This browser cannot send beats. Open the show controls in Chrome or Safari.");
+    });
+    hitKeyRef.current = { d: k.d, key };
+  }, []);
 
   const load = useCallback(async () => {
     const res = await fetch(
-      `/api/org/light-show/control?campaignId=${encodeURIComponent(campaignId)}`,
+      `/api/org/light-show/control?campaignId=${encodeURIComponent(campaignId)}&deviceId=${encodeURIComponent(deviceIdRef.current)}`,
       { cache: "no-store" }
     );
     const data = (await res.json().catch(() => ({}))) as LightShowState & {
       error?: string;
     };
     if (!res.ok) throw new Error(data.error || "Could not load the light show.");
+    rememberHitKey(data);
     stateRef.current = data;
     setState(data);
     setPreset((current) => (listeningRef.current ? current : data.presetType));
     runningBeatRef.current =
       data.status === "running" && data.presetType === "beat_flash";
     return data;
-  }, [campaignId]);
+  }, [campaignId, rememberHitKey]);
 
   useEffect(() => {
     const id = beatDeviceId(campaignId);
@@ -163,6 +178,7 @@ export default function LightShowController({
           }
           throw new Error(data.error || "Could not update the show.");
         }
+        rememberHitKey(data);
         stateRef.current = data;
         setState(data);
         if (!quiet) setPreset(data.presetType);
@@ -176,7 +192,7 @@ export default function LightShowController({
         if (!quiet) setBusy(false);
       }
     },
-    [campaignId]
+    [campaignId, rememberHitKey]
   );
 
   const sendHit = useCallback(
@@ -190,25 +206,30 @@ export default function LightShowController({
       const ownsBeat =
         listeningRef.current &&
         runningBeatRef.current &&
-        current?.beatListenerActive === true &&
+        current != null &&
         current.beatListenerDeviceId === deviceIdRef.current;
       const channel = hitChannelRef.current;
       if (!ownsBeat || !channel || !hitChannelReadyRef.current) return;
       const payload = parseLightShowHit({
         campaignId,
         epoch: current.epoch,
-        seq: hit.seq,
+        // Time-based, so a restarted listener never repeats an old number.
+        seq: Math.max(Date.now(), hit.seq),
         playAtServerMs: hit.playAtServerMs,
         pulseMs: hit.pulseMs,
         strength: hit.strength,
       });
-      if (!payload) return;
-      void channel
-        .send({
-          type: "broadcast",
-          event: "hit",
-          payload,
-        })
+      const signing = hitKeyRef.current;
+      if (!payload || !signing) return;
+      void signing.key
+        .then((key) => signLightShowMessage(key, "hit", payload))
+        .then((signed) =>
+          channel.send({
+            type: "broadcast",
+            event: "hit",
+            payload: signed,
+          })
+        )
         .catch(() => {
           setErr("Could not send the beat hit to guest phones.");
         });
@@ -227,6 +248,34 @@ export default function LightShowController({
     stopListen();
     await send({ action: "beat_release" });
   }, [send, stopListen]);
+
+  const heartbeat = useCallback(() => {
+    const now = Date.now();
+    if (now - lastHeartbeatAtRef.current < 3000) return;
+    lastHeartbeatAtRef.current = now;
+    void fetch("/api/org/light-show/control", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        campaignId,
+        action: "beat_heartbeat",
+        deviceId: deviceIdRef.current,
+      }),
+    })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as Partial<LightShowState> & { error?: string };
+        if (res.ok) {
+          lastHeartbeatOkRef.current = Date.now();
+          rememberHitKey(data as LightShowState);
+          return;
+        }
+        // Only a definite hand-off stops the listener. Brief errors are retried.
+        if (res.status !== 409 || !data.campaignId) return;
+        stopListen();
+        setErr(data.error || "This device no longer holds the beat listener.");
+      })
+      .catch(() => undefined);
+  }, [campaignId, rememberHitKey, stopListen]);
 
   useEffect(() => {
     const release = () => {
@@ -270,6 +319,7 @@ export default function LightShowController({
       offsetRef.current = await syncLightShowClockOffset();
       stopListen();
       listeningRef.current = true;
+      lastHeartbeatOkRef.current = Date.now();
       const listener = await startOrganizerBeatListen({
         stream,
         source,
@@ -284,27 +334,7 @@ export default function LightShowController({
               : "The beat microphone stopped. Turn it on again."
           );
         },
-        onTick: () => {
-          const now = Date.now();
-          if (now - lastHeartbeatAtRef.current < 3000) return;
-          lastHeartbeatAtRef.current = now;
-          void fetch("/api/org/light-show/control", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              campaignId,
-              action: "beat_heartbeat",
-              deviceId: deviceIdRef.current,
-            }),
-          })
-            .then(async (res) => {
-              if (res.ok) return;
-              stopListen();
-              const data = (await res.json().catch(() => ({}))) as { error?: string };
-              setErr(data.error || "This device no longer holds the beat listener.");
-            })
-            .catch(() => undefined);
-        },
+        onTick: heartbeat,
         onHit: (hit) => {
           sendHit(hit);
         },
@@ -320,30 +350,37 @@ export default function LightShowController({
     } finally {
       startingListenRef.current = false;
     }
-  }, [campaignId, releaseBeat, send, sendHit, stopListen]);
+  }, [heartbeat, releaseBeat, send, sendHit, stopListen]);
 
   useEffect(() => {
     if (!listening) return;
-    const id = window.setInterval(() => {
-      void fetch("/api/org/light-show/control", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          campaignId,
-          action: "beat_heartbeat",
-          deviceId: deviceIdRef.current,
-        }),
-      })
-        .then(async (res) => {
-          if (res.ok) return;
-          stopListen();
-          const data = (await res.json().catch(() => ({}))) as { error?: string };
-          setErr(data.error || "This device no longer holds the beat listener.");
+    const id = window.setInterval(heartbeat, 3500);
+    return () => window.clearInterval(id);
+  }, [heartbeat, listening]);
+
+  const keepAwake = listening || state?.status === "running";
+  useEffect(() => {
+    if (!keepAwake || !navigator.wakeLock) return;
+    let lock: WakeLockSentinel | null = null;
+    let done = false;
+    const request = () => {
+      if (document.visibilityState !== "visible" || (lock && !lock.released)) return;
+      navigator.wakeLock
+        .request("screen")
+        .then((next) => {
+          if (done) void next.release().catch(() => undefined);
+          else lock = next;
         })
         .catch(() => undefined);
-    }, 3000);
-    return () => window.clearInterval(id);
-  }, [campaignId, listening, stopListen]);
+    };
+    request();
+    document.addEventListener("visibilitychange", request);
+    return () => {
+      done = true;
+      document.removeEventListener("visibilitychange", request);
+      void lock?.release().catch(() => undefined);
+    };
+  }, [keepAwake]);
 
   useEffect(() => {
     if (!listening) return;
@@ -383,10 +420,13 @@ export default function LightShowController({
     : "another organizer";
 
   useEffect(() => {
-    if (listening && !thisDeviceHoldsBeat && state) {
-      stopListen();
-    }
-  }, [listening, state, stopListen, thisDeviceHoldsBeat]);
+    if (!listening || thisDeviceHoldsBeat || !state) return;
+    // Keep listening through a short connection drop on this device.
+    const stillMine = state.beatListenerDeviceId === deviceId;
+    if (stillMine && Date.now() - lastHeartbeatOkRef.current < 60000) return;
+    stopListen();
+    setErr("The beat listener lost its connection. Turn it on again.");
+  }, [deviceId, listening, state, stopListen, thisDeviceHoldsBeat]);
 
   useEffect(() => {
     if (
@@ -531,9 +571,12 @@ export default function LightShowController({
                 </div>
               </div>
             ) : null}
-            <p className="mt-3 text-xs text-amber-800">
-              Before a live gym show with more than 150 phones, upgrade Supabase to
-              Pro. The free plan caps Realtime at 200 connections.
+            <p className="mt-3 text-sm font-semibold text-slate-800">
+              {state?.guestCount ?? 0} {state?.guestCount === 1 ? "phone" : "phones"} in the show
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              The show stops for everyone at the event&apos;s finish time. If the
+              night may run late, move the finish time later in Edit Event.
             </p>
           </>
         ) : null}

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import Stripe from "stripe";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fundraiserMoneyKey, stripeRefusedTransfer, TRANSFER_UNCONFIRMED, withMoneyLock } from "@/lib/money-lock";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import {
   computePayoutOptions,
@@ -29,15 +30,17 @@ function revalidateFundraiser(fundraiserId: string) {
 
 export async function getFundraiserPayoutBalance(fundraiserId: string) {
   const admin = createAdminClient();
-  const { data: donations } = await admin
+  const { data: donations, error: donationsErr } = await admin
     .from("donations")
     .select("amount")
     .eq("fundraiser_id", fundraiserId);
-  const { data: payouts } = await admin
+  const { data: payouts, error: payoutsErr } = await admin
     .from("fundraiser_payouts")
     .select("amount, status")
     .eq("fundraiser_id", fundraiserId)
     .in("status", ["pending", "paid"]);
+  // A failed read must never look like nothing was paid out.
+  if (donationsErr || payoutsErr) throw new Error((donationsErr ?? payoutsErr)!.message);
 
   const collected = roundMoney(
     (donations ?? []).reduce((s, d) => s + Number(d.amount || 0), 0)
@@ -53,6 +56,21 @@ export async function getFundraiserPayoutBalance(fundraiserId: string) {
 }
 
 export async function requestFundraiserPayout(input: {
+  fundraiserId: string;
+  method: PayoutMethod;
+}) {
+  const user = await requireCoach();
+  const { data: owned } = await createAdminClient()
+    .from("fundraisers")
+    .select("id")
+    .eq("id", input.fundraiserId)
+    .eq("coach_id", user.id)
+    .maybeSingle();
+  if (!owned) throw new Error("Fundraiser not found.");
+  return withMoneyLock(fundraiserMoneyKey(owned.id as string), () => requestFundraiserPayoutLocked(input));
+}
+
+async function requestFundraiserPayoutLocked(input: {
   fundraiserId: string;
   method: PayoutMethod;
 }) {
@@ -157,7 +175,7 @@ export async function requestFundraiserPayout(input: {
         payout_method: "connect",
         fee_amount: String(option.feeAmount),
       },
-    });
+    }, { idempotencyKey: `payout-${payoutRow.id}` });
     await admin
       .from("fundraiser_payouts")
       .update({
@@ -184,6 +202,11 @@ export async function requestFundraiserPayout(input: {
     };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Stripe transfer failed.";
+    if (!stripeRefusedTransfer(e)) {
+      console.error("[payout unconfirmed]", payoutRow.id, message);
+      await admin.from("fundraiser_payouts").update({ failure_message: message }).eq("id", payoutRow.id);
+      throw new Error(TRANSFER_UNCONFIRMED);
+    }
     await admin
       .from("fundraiser_payouts")
       .update({ status: "failed", failure_message: message })

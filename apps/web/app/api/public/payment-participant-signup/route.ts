@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { joinPaymentCampaignAndCreatePayLink } from "@/app/actions/payment-campaign-participants";
+import { joinPaymentCampaignAndCreatePayLink } from "@/lib/join-payment-campaign";
 import { isStudentPassCodeFormat } from "@heart-and-hustle/shared";
 import { clientIpFromHeaders, createStudentPassAccount } from "@/lib/event-pass-ops";
 import { passErrorResponse } from "@/lib/event-pass-http";

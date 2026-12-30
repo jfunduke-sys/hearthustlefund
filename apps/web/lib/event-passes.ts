@@ -20,9 +20,8 @@ import {
   type PublicEventPassGroup,
 } from "@heart-and-hustle/shared";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { TICKET_EVENT_COLUMNS, ticketEventInfoFromRow } from "@/lib/ticket-event-info";
 import { loadTicketPurchase, ticketReceiptExtras } from "@/lib/ticket-receipt";
-import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
+import { loadLiveEvent } from "@/lib/event-live";
 
 export type EventPassRow = {
   id: string;
@@ -306,21 +305,17 @@ export function toPublicPass(
 }
 
 async function buildGroup(rows: EventPassRow[], visible: EventPassRow[]): Promise<PublicEventPassGroup> {
-  const admin = createAdminClient();
   const first = rows[0]!;
-  const [{ data: camp }, { data: acct }, show, memos] = await Promise.all([
-    admin.from("payment_campaigns").select(`title, ${TICKET_EVENT_COLUMNS}`).eq("id", first.payment_campaign_id).maybeSingle(),
-    admin.from("payment_accounts").select("organization_name").eq("id", first.payment_account_id).maybeSingle(),
-    publicLightShowStateForCampaign(first.payment_campaign_id),
+  const [info, memos] = await Promise.all([
+    loadLiveEvent(first.payment_campaign_id, first.payment_account_id),
     loadApprovalMemos(visible),
   ]);
-  const info = ticketEventInfoFromRow(camp);
   return {
-    campaignTitle: (camp?.title as string) || "Event",
-    organizationName: (acct?.organization_name as string) || "Organization",
+    campaignTitle: info.campaignTitle,
+    organizationName: info.organizationName,
     eventDateLabel: info.eventDateLabel,
     eventEnded: info.eventEnded,
-    passes: visible.map((r) => toPublicPass(r, rows, show?.enabled === true && !info.eventEnded, info.eventEnded ? null : memos.get(r.payment_campaign_id))),
+    passes: visible.map((r) => toPublicPass(r, rows, Boolean(info.lightShowJoinCode), info.eventEnded ? null : memos.get(r.payment_campaign_id))),
   };
 }
 

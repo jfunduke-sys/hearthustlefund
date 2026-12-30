@@ -9,6 +9,7 @@ import {
   useTransition,
 } from "react";
 import Link from "next/link";
+import { clearOrganizerTrail } from "@/components/organizer-nav";
 import { useRouter } from "next/navigation";
 import { formatShortUsDateRange } from "@heart-and-hustle/shared";
 import { createClient } from "@/lib/supabase/client";
@@ -117,6 +118,7 @@ export default function OrganizerDashboardClient({
     closeMenu();
     const supabase = createClient();
     await supabase.auth.signOut();
+    clearOrganizerTrail();
     router.replace("/");
     router.refresh();
   }

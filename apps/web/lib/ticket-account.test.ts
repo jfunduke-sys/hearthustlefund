@@ -3,6 +3,7 @@ import test, { beforeEach } from "node:test";
 
 import Stripe from "stripe";
 import { createFakeSupabase, type Row } from "./test-support/fake-supabase";
+import { setShortCacheDisabled } from "./short-cache";
 import { saveEventPassSettings } from "./event-passes";
 import { issueEventTicketForPaidBill, sendPaidEventTicketEmailIfNeeded } from "./event-tickets";
 import { recordProgramPaymentFromCheckoutSession } from "./record-program-payment-from-checkout";
@@ -33,6 +34,7 @@ const campaign = (kind: string, amount = 20) =>
   db.insert("payment_campaigns", { payment_account_id: account.id, title: "Winter Dance", status: "open", kind, amount_due: amount, payer_covers_epf: true, max_tickets: null, event_date: "2099-01-01" });
 
 beforeEach(() => {
+  setShortCacheDisabled(true);
   db = createFakeSupabase();
   sessions = [];
   account = db.insert("payment_accounts", { organization_name: "Lincoln High", program_name: "Council", status: "active" });

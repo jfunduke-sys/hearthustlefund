@@ -337,10 +337,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-10">
       <div className="mx-auto max-w-lg">
-        <Link href="/coach/dashboard" className="text-sm text-hh-primary hover:underline">
-          ← Dashboard
-        </Link>
-        <Card className="mt-6 border-hh-dark/10">
+        <Card className="border-hh-dark/10">
           <CardHeader>
             <CardTitle className="text-hh-dark">New Fundraiser</CardTitle>
             <CardDescription>{BRAND.name}</CardDescription>
@@ -385,7 +382,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                   to participate in this fundraising campaign.
                 </p>
                 <Button variant="outline" asChild>
-                  <Link href="/coach/dashboard">Back to Dashboard</Link>
+                  <Link href="/coach/dashboard">Go to Fundraisers</Link>
                 </Button>
               </div>
             ) : resolvingPending ? (
@@ -648,7 +645,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                   <Input
                     id="logo"
                     type="file"
-                    accept="image/*"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     onChange={(e) => setLogoFile(e.target.files?.[0] ?? null)}
                   />
                   <p className="text-xs text-slate-500">Optional.</p>
