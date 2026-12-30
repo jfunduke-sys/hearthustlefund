@@ -3,6 +3,7 @@ import test, { beforeEach } from "node:test";
 import Stripe from "stripe";
 import { computeProgramPaymentCheckout, passLightShowCode } from "@heart-and-hustle/shared";
 import { createFakeSupabase, type Row } from "./test-support/fake-supabase";
+import { issueEmailProof } from "./email-verification";
 import { setShortCacheDisabled } from "./short-cache";
 import { loadEventPassSettings, loadPublicPassesByToken, loadPublicPassesForBill, saveEventPassSettings } from "./event-passes";
 import {
@@ -68,7 +69,7 @@ beforeEach(() => {
   }
 });
 
-const actor = (u: Row) => ({ id: u.id, email: u.email, user_metadata: u.user_metadata });
+const actor = (u: Row) => ({ id: u.id, email: u.email, user_metadata: u.user_metadata, app_metadata: u.app_metadata });
 
 function post(path: string, body: unknown, user?: Row) {
   return new Request(`https://hh.test${path}`, {
@@ -291,7 +292,7 @@ test("refund voids both passes permanently", async () => {
 
 // Free Student Pass
 
-const student = (n = 1) => db.addUser(`s${n}@school.org`, { full_name: `Stu${n} Dent` });
+const student = (n = 1) => Object.assign(db.addUser(`s${n}@school.org`, { full_name: `Stu${n} Dent` }), { app_metadata: { verified_email: `s${n}@school.org` } });
 const claim = (code: string, u: Row | null, extra: Row = {}) =>
   claimStudentPass({ code, ip: "1.1.1.1", user: u ? actor(u) : null, ...extra });
 const studentRows = () => db.t("event_tickets").filter((r) => r.pass_kind === "student");
@@ -302,6 +303,7 @@ test("claiming requires sign-in and uses the account name without payment", asyn
   const bad = await studentApi.POST(new Request("https://hh.test/", { method: "POST", headers: { authorization: "Bearer nope" }, body: JSON.stringify({ code }) }));
   assert.equal(bad.status, 401);
 
+  await assert.rejects(claim(code, db.addUser("raw@school.org", { full_name: "Raw User" })), /Verify your email/);
   const u = student();
   const res = await studentApi.POST(post("/", { code, firstName: "Fake", lastName: "Name" }, u));
   assert.equal(res.status, 200);
@@ -323,9 +325,12 @@ test("signup with a student code creates an account only for a valid code", asyn
   const code = (await enable({ student: true })).studentCode!;
   const body = { joinCode: code, email: "new@school.org", password: "password123", fullName: "Mary Ann Lee", firstName: "Mary Ann", lastName: "Lee", confirmAge13OrOlder: true };
   assert.equal((await signup(post("/", { ...body, joinCode: "ZZZZZZZZZ" }))).status, 404);
-  assert.equal((await signup(post("/", body))).status, 200);
+  assert.equal((await signup(post("/", body))).status, 403);
+  const proof = issueEmailProof(body.email, `student:${code}`);
+  assert.equal((await signup(post("/", { ...body, proof }))).status, 200);
   const u = db.users.find((x) => x.email === "new@school.org")!;
   assert.equal(u.user_metadata.first_name, "Mary Ann");
+  assert.equal(u.app_metadata.verified_email, "new@school.org");
   assert.equal(studentRows().length, 0);
 });
 

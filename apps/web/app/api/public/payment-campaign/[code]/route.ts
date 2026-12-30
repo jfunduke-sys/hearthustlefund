@@ -5,6 +5,7 @@ import { clientIpFromHeaders, lookupStudentPass } from "@/lib/event-pass-ops";
 import { passErrorResponse } from "@/lib/event-pass-http";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadEventPassSettings } from "@/lib/event-passes";
+import { loadVerifiedEmailSetting } from "@/lib/email-verification";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,10 @@ export async function GET(
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 404 });
   }
-  let extras: { doublePrice?: number; studentPassOffered?: boolean } = {};
+  let extras: { doublePrice?: number; studentPassOffered?: boolean; requiresVerifiedEmail?: boolean } = {};
+  if (result.kind === "event" && result.amountDue === 0) {
+    if ((await loadVerifiedEmailSetting("join_code", result.joinCode))?.required) extras.requiresVerifiedEmail = true;
+  }
   if (result.kind === "event" && result.amountDue > 0) {
     const { data: camp } = await createAdminClient()
       .from("payment_campaigns")

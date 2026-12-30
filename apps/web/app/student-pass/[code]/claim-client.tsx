@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  EXISTING_ACCOUNT_COPY,
   FREE_STUDENT_PASS_LABEL,
   NEW_PASSWORD_REQUIREMENT_COPY,
   PARTICIPANT_AGE_ATTESTATION_CHECKBOX_COPY,
@@ -15,6 +16,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { EmailVerification } from "@/components/email-verification";
 
 type Mode = "create" | "password" | "otp";
 
@@ -31,6 +33,7 @@ export default function ClaimClient({ initial }: { initial: StudentPassLookup })
   const router = useRouter();
   const [info, setInfo] = useState(initial);
   const [mode, setMode] = useState<Mode>("create");
+  const [proof, setProof] = useState<string | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -102,12 +105,16 @@ export default function ClaimClient({ initial }: { initial: StudentPassLookup })
           if (!ageOk) throw new Error(PARTICIPANT_AGE_ATTESTATION_REQUIRED_ERROR);
           await post("/api/public/payment-participant-signup", {
             joinCode: info.code,
+            proof,
             email: address,
             password,
             fullName: `${firstName.trim()} ${lastName.trim()}`,
             firstName: firstName.trim(),
             lastName: lastName.trim(),
             confirmAge13OrOlder: true,
+          }).catch((e: Error) => {
+            if (/verified|Verify your email/i.test(e.message)) setProof(null);
+            throw e;
           });
           setMode("password");
         }
@@ -143,6 +150,20 @@ export default function ClaimClient({ initial }: { initial: StudentPassLookup })
     </>
   );
   const link = "text-sm text-hh-primary underline";
+  const tabs = (
+    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Account">
+      <Button type="button" variant={mode === "create" ? "default" : "secondary"}
+        aria-pressed={mode === "create"} onClick={() => switchMode("create")}>Create account</Button>
+      <Button type="button" variant={mode !== "create" ? "default" : "secondary"}
+        aria-pressed={mode !== "create"} onClick={() => switchMode("password")}>Sign in</Button>
+    </div>
+  );
+  const switchAccount = (
+    <button type="button" className={link} disabled={busy}
+      onClick={() => void run(async () => { await createClient().auth.signOut({ scope: "local" }); setProof(null); switchMode("password"); await refresh(); })}>
+      Use a different account
+    </button>
+  );
 
   return (
     <>
@@ -164,7 +185,15 @@ export default function ClaimClient({ initial }: { initial: StudentPassLookup })
         </p>
       )}
 
-      {info.account ? (
+      {info.account && !info.account.verified && !info.unavailable ? (
+        <div className="space-y-4 rounded-xl border bg-white p-5">
+          <EmailVerification bare kind="account" email={info.account.email}
+            intro={`Before you claim your pass, confirm ${info.account.email} once with a code we email you.`}
+            onVerified={() => setInfo({ ...info, account: { ...info.account!, verified: true } })} />
+          {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : null}
+          {switchAccount}
+        </div>
+      ) : info.account ? (
         <form className="space-y-4 rounded-xl border bg-white p-5"
           onSubmit={(e) => { e.preventDefault(); void claim(); }}>
           <p className="text-sm text-slate-600">Signed in as {info.account.email}</p>
@@ -187,28 +216,29 @@ export default function ClaimClient({ initial }: { initial: StudentPassLookup })
               {submit("Claim my Free Student Pass")}
             </>
           )}
-          <button type="button" className={link} disabled={busy}
-            onClick={() => void run(async () => { await createClient().auth.signOut({ scope: "local" }); switchMode("password"); await refresh(); })}>
-            Use a different account
-          </button>
+          {switchAccount}
         </form>
+      ) : mode === "create" && !proof ? (
+        <div className="space-y-4 rounded-xl border bg-white p-5">
+          {tabs}
+          {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : null}
+          <EmailVerification bare kind="student" target={info.code} email={email}
+            intro="Start with your email. We'll send you a code, then you'll create your account."
+            onVerified={(address, p) => { setEmail(address); setProof(p); setError(null); }}
+            onExistingAccount={(address) => { setEmail(address); switchMode("password"); setError(EXISTING_ACCOUNT_COPY); }} />
+        </div>
       ) : (
         <form className="space-y-4 rounded-xl border bg-white p-5"
           onSubmit={(e) => { e.preventDefault(); void authenticate(); }}>
-          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Account">
-            <Button type="button" variant={mode === "create" ? "default" : "secondary"}
-              aria-pressed={mode === "create"} onClick={() => switchMode("create")}>Create account</Button>
-            <Button type="button" variant={mode !== "create" ? "default" : "secondary"}
-              aria-pressed={mode !== "create"} onClick={() => switchMode("password")}>Sign in</Button>
-          </div>
+          {tabs}
           <p className="text-sm text-slate-600">
             {mode === "create"
               ? "Create your Heart & Hustle account with your first and last name. You will come right back here to claim your pass."
               : "Sign in with your Heart & Hustle account. You will come right back here to finish."}
           </p>
           {mode === "create" ? nameFields : null}
-          <Field id="email" label="Email" type="email" autoComplete="email" readOnly={otpSent}
-            value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Field id="email" label="Email" type="email" autoComplete="email" readOnly={otpSent || mode === "create"}
+            value={email} onChange={(e) => { setEmail(e.target.value); setProof(null); }} />
           {mode === "otp" ? (
             otpSent ? (
               <Field id="otp" label="Code from your email" inputMode="numeric" autoComplete="one-time-code"

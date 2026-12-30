@@ -223,6 +223,15 @@ export default async function OrganizerTutorialsPage() {
                 paying.
               </li>
               <li>
+                For free events, choose whether to Require verified email. It
+                starts on when you set a ticket limit and off otherwise. When
+                it is on, guests confirm a code sent to their email and get
+                one ticket per email, so ask them to register before they
+                arrive. Add walk-ins without email access as comp tickets.
+                When it is off, guests get a ticket right away and confirm an
+                email only if they save it to an account.
+              </li>
+              <li>
                 Optional for paid events: turn on Allow double ticket purchases
                 and enter the full price for the pair. Buyers see both prices
                 when they enter the code, then choose Single or Double at
@@ -240,7 +249,8 @@ export default async function OrganizerTutorialsPage() {
               <li>
                 Optional for paid events: turn on Free Student Pass to let
                 students in free. Open the Free Student Pass section on the event
-                page to share the private code, link, or QR code. Staff check each student&apos;s ID and confirm
+                page to share the private code, link, or QR code. Each student
+                confirms their email with a code once and needs an account. Staff check each student&apos;s ID and confirm
                 before check-in.
               </li>
               <li>
@@ -360,7 +370,8 @@ export default async function OrganizerTutorialsPage() {
               </li>
               <li>
                 Each guest receives a complimentary admit code by email. They
-                do not pay.
+                do not pay and do not need an account. The email has a Save to
+                my account button if they want the ticket in My Events.
               </li>
               <li>You can resend or revoke a comp ticket from the same list.</li>
             </ol>
@@ -565,7 +576,9 @@ export default async function OrganizerTutorialsPage() {
                 Payments, and My Fundraisers. They can join a new campaign from
                 Scan / Enter Code without leaving the account. Free-event
                 tickets appear in My Events after they join. Paid tickets open
-                the pay page, then show in My Events after payment.
+                the pay page, then show in My Events after payment. If someone
+                joined on the website with the same email, the app asks them to
+                verify that email once before adding the record.
               </li>
               <li>
                 My Events lists each ticket by event title, date, and time,

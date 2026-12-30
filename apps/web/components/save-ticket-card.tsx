@@ -6,6 +6,16 @@ import { MY_EVENTS_PATH, saveTicketPath } from "@heart-and-hustle/shared";
 import { Button } from "@/components/ui/button";
 
 const storageKey = (admitCode: string) => `hh-save-ticket:${admitCode}`;
+const proofKey = (token: string) => `hh-save-proof:${token}`;
+
+/** Keeps a just-verified email for this tab so saving later skips a second code. */
+export function rememberSaveProof(token: string, proof: string) {
+  try {
+    sessionStorage.setItem(proofKey(token), proof);
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 export function SaveTicketCard({
   token,
@@ -18,6 +28,16 @@ export function SaveTicketCard({
   isDouble?: boolean;
   admitCode?: string | null;
 }) {
+  const [proof, setProof] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      setProof(sessionStorage.getItem(proofKey(token)));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [token]);
+  const withProof = (path: string) => (proof ? `${path}${path.includes("?") ? "&" : "?"}v=${encodeURIComponent(proof)}` : path);
+
   // Lets the QR page in this same tab offer the prompt without exposing the link.
   useEffect(() => {
     if (!admitCode) return;
@@ -49,11 +69,11 @@ export function SaveTicketCard({
         Events whenever you sign in.
       </p>
       <Button asChild size="lg" className="w-full">
-        <Link href={saveTicketPath(token)}>Create an account</Link>
+        <Link href={withProof(saveTicketPath(token))}>Create an account</Link>
       </Button>
       <p className="text-sm text-slate-600">
         Already have one?{" "}
-        <Link href={saveTicketPath(token, "signin")} className="font-medium text-hh-primary underline">
+        <Link href={withProof(saveTicketPath(token, "signin"))} className="font-medium text-hh-primary underline">
           Sign in to save it
         </Link>
       </p>

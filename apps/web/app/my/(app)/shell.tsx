@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { AppStoreButtons } from "@/components/app-store-links";
+import { EmailVerification } from "@/components/email-verification";
 import { myApi, type MyFundraiser, type MyMembership } from "@/lib/my-app-client";
 import type { ParticipantProfile } from "@/lib/participant-account";
 
@@ -23,6 +24,8 @@ type MyData = {
 const Ctx = createContext<MyData | null>(null);
 export const useMyData = () => useContext(Ctx)!;
 
+type Memberships = { memberships: MyMembership[]; pendingEmailMatches?: number };
+
 const TABS = [
   { href: "/my", label: "Home" },
   { href: "/my/events", label: "Events" },
@@ -36,17 +39,19 @@ export function MyAppShell({ children }: { children: React.ReactNode }) {
   const [memberships, setMemberships] = useState<MyMembership[]>([]);
   const [fundraisers, setFundraisers] = useState<MyFundraiser[]>([]);
   const [profile, setProfile] = useState<ParticipantProfile | null>(null);
+  const [pending, setPending] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
       const [m, f, p] = await Promise.all([
-        myApi<{ memberships: MyMembership[] }>("/api/mobile/payment-participant"),
+        myApi<Memberships>("/api/mobile/payment-participant"),
         myApi<{ fundraisers: MyFundraiser[] }>("/api/mobile/participant-fundraisers"),
         myApi<{ profile: ParticipantProfile }>("/api/mobile/participant-account"),
       ]);
       setMemberships(m.memberships ?? []);
+      setPending(m.pendingEmailMatches ?? 0);
       setFundraisers(f.fundraisers ?? []);
       setProfile(p.profile);
       setError(null);
@@ -59,8 +64,9 @@ export function MyAppShell({ children }: { children: React.ReactNode }) {
 
   const refreshMemberships = useCallback(async () => {
     try {
-      const m = await myApi<{ memberships: MyMembership[] }>("/api/mobile/payment-participant");
+      const m = await myApi<Memberships>("/api/mobile/payment-participant");
       setMemberships(m.memberships ?? []);
+      setPending(m.pendingEmailMatches ?? 0);
     } catch {
       /* keep the last state */
     }
@@ -100,6 +106,16 @@ export function MyAppShell({ children }: { children: React.ReactNode }) {
               {error}
               <Button size="sm" variant="outline" onClick={() => void reload()}>Try again</Button>
             </div>
+          ) : null}
+          {!loading && pending > 0 && profile && path !== "/my/join" ? (
+            <section className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-5" aria-label="Verify your email">
+              <h2 className="font-bold text-hh-dark">
+                {pending === 1 ? "We found 1 ticket or payment" : `We found ${pending} tickets or payments`} for your email
+              </h2>
+              <EmailVerification bare kind="account" email={profile.email}
+                intro={`Verify ${profile.email} to add ${pending === 1 ? "it" : "them"} to your account.`}
+                onVerified={() => refreshMemberships()} />
+            </section>
           ) : null}
           {loading ? <p className="py-10 text-center text-slate-500" role="status">Loading…</p> : children}
         </main>

@@ -1,6 +1,12 @@
 import type { PublicEventPass } from "@heart-and-hustle/shared";
 import { createClient } from "@/lib/supabase/client";
 
+export class MyApiError extends Error {
+  constructor(message: string, public needsVerification = false) {
+    super(message);
+  }
+}
+
 /** Browser access to the same participant APIs the mobile app uses. */
 export async function myApi<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const {
@@ -17,7 +23,7 @@ export async function myApi<T>(path: string, method = "GET", body?: unknown): Pr
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Something went wrong. Try again.");
+  if (!res.ok) throw new MyApiError(data.error || "Something went wrong. Try again.", data.needsVerification === true);
   return data as T;
 }
 

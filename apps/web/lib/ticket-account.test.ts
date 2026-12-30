@@ -130,12 +130,12 @@ test("prefill falls back to the attendee and can be empty", async () => {
   assert.deepEqual((await loadSavableTicket(token))?.prefill, { firstName: "Alex", lastName: "Smith", email: "" });
 });
 
-test("unpaid, free, and refunded tickets cannot be saved", async () => {
+test("unpaid and refunded tickets cannot be saved", async () => {
   assert.equal((await create(makeBill().token)).status, 404);
-  const free = makeBill({ c: campaign("event", 0) });
-  free.bill.status = "paid";
-  await issueEventTicketForPaidBill({ billId: free.bill.id });
-  assert.equal(await loadSavableTicket(free.token), null);
+  const unpaidMarked = makeBill();
+  unpaidMarked.bill.status = "paid";
+  await issueEventTicketForPaidBill({ billId: unpaidMarked.bill.id });
+  assert.equal(await loadSavableTicket(unpaidMarked.token), null);
   const paid = await buy();
   db.t("event_tickets").find((t) => t.program_bill_id === paid.bill.id)!.status = "void";
   assert.equal((await save(paid.token, db.addUser("a@b.com"))).status, 404);

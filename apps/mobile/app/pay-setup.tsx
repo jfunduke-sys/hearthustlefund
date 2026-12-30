@@ -15,6 +15,7 @@ import * as Linking from "expo-linking";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  EXISTING_ACCOUNT_COPY,
   NEW_PASSWORD_REQUIREMENT_COPY,
   PARTICIPANT_AGE_ATTESTATION_CHECKBOX_COPY,
   PARTICIPANT_AGE_ATTESTATION_REQUIRED_ERROR,
@@ -22,6 +23,7 @@ import {
 import {
   joinPaymentCampaignAuthenticated,
   lookupPaymentCampaign,
+  payShareUrl,
   payUrl,
   signupPaymentParticipant,
 } from "../lib/payment-campaign";
@@ -33,6 +35,8 @@ import {
   splitFullName,
 } from "../lib/participant-name";
 import { supabase } from "../lib/supabase";
+import EmailVerification, { PrimaryButton, TextLink } from "../components/email-verification";
+import { emailApi, needsVerification } from "../lib/email-verification";
 import TicketPriceOptions from "../components/ticket-price-options";
 
 function first(v: string | string[] | undefined) {
@@ -102,6 +106,11 @@ export default function PaySetupScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [alreadySignedIn, setAlreadySignedIn] = useState(false);
+  const [requiresVerified, setRequiresVerified] = useState(false);
+  const [proof, setProof] = useState<string | null>(null);
+  const [step, setStep] = useState<"form" | "verify" | "signin" | "choice">("form");
+  const [guestToken, setGuestToken] = useState<string | null>(null);
+  const gatedSignup = requiresVerified && !alreadySignedIn && !proof;
 
   const firstNameRef = useRef<TextInput>(null);
   const lastNameRef = useRef<TextInput>(null);
@@ -113,6 +122,7 @@ export default function PaySetupScreen() {
       const user = await getSessionUser();
       setAlreadySignedIn(Boolean(user));
       if (!user) return;
+      setEmail(user.email ?? "");
       const existingName = await loadSignedInParticipantName();
       if (!existingName) return;
       const split = splitFullName(existingName);
@@ -130,6 +140,7 @@ export default function PaySetupScreen() {
         setProgramName(campaign.programName);
         setAmountDue(campaign.amountDue);
         setDoublePrice(campaign.doublePrice ?? 0);
+        setRequiresVerified(campaign.requiresVerifiedEmail === true);
         setKind(campaign.kind === "event" ? "event" : "payment");
       })
       .catch(() => {
@@ -150,6 +161,14 @@ export default function PaySetupScreen() {
     const fullName = joinFullName(firstName, lastName);
 
     Keyboard.dismiss();
+    if (gatedSignup) {
+      if (phone.trim() && phone.replace(/\D/g, "").length < 10) {
+        setError("Enter a valid 10-digit U.S. phone, or leave it blank.");
+        return;
+      }
+      setStep("verify");
+      return;
+    }
     setLoading(true);
     try {
       const existing = await getSessionUser();
@@ -191,6 +210,7 @@ export default function PaySetupScreen() {
         password,
         fullName,
         phone: phone.trim() || null,
+        proof,
       });
 
       await supabase.auth.signOut({ scope: "local" });
@@ -207,11 +227,68 @@ export default function PaySetupScreen() {
       await maybeOfferBiometricUnlock();
       await finishJoin(signedUp.token);
     } catch (e: unknown) {
+      if (needsVerification(e)) {
+        setRequiresVerified(true);
+        setProof(null);
+        setStep("verify");
+        return;
+      }
       setError(e instanceof Error ? e.message : "Setup failed");
     } finally {
       setLoading(false);
     }
   }
+
+  async function attempt(fn: () => Promise<void>) {
+    Keyboard.dismiss();
+    setError(null);
+    setLoading(true);
+    try {
+      await fn();
+    } catch (e) {
+      if (needsVerification(e)) {
+        setProof(null);
+        setStep("verify");
+      } else {
+        setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const showGuestTicket = () =>
+    attempt(async () => {
+      let token = guestToken;
+      if (!token) {
+        const r = await emailApi<{ token: string }>({
+          action: "join",
+          joinCode,
+          email,
+          proof,
+          name: joinFullName(firstName, lastName),
+          phone: phone.trim() || null,
+        });
+        token = r.token;
+        setGuestToken(token);
+      }
+      await Linking.openURL(payShareUrl(token));
+    });
+
+  const signInHere = () =>
+    attempt(async () => {
+      if (!password) throw new Error("Enter your password.");
+      const { error: e } = await supabase.auth.signInWithPassword({ email, password });
+      if (e) throw e;
+      setPassword("");
+      setAlreadySignedIn(true);
+      setStep("form");
+    });
+
+  const goTo = (next: typeof step) => {
+    setError(null);
+    setStep(next);
+  };
 
   const screenTitle = isEvent
     ? alreadySignedIn
@@ -227,7 +304,7 @@ export default function PaySetupScreen() {
         : "Join"
       : "Create Account"
     : "Payment collection";
-  const buttonLabel = isEvent
+  const buttonLabel = gatedSignup ? "Continue" : isEvent
     ? alreadySignedIn
       ? paidEvent
         ? "Continue to Checkout"
@@ -266,6 +343,37 @@ export default function PaySetupScreen() {
           </Text>
         ) : null}
 
+        {step === "verify" ? (
+          alreadySignedIn ? (
+            <EmailVerification kind="account" email={email} onCancel={() => goTo("form")}
+              onVerified={() => { goTo("form"); void onSubmit(); }} />
+          ) : (
+            <EmailVerification kind="event" target={joinCode} email={email} onCancel={() => goTo("form")}
+              intro="This event asks for a verified email. We'll send you a code. One ticket per email."
+              onVerified={(address, p) => { setEmail(address); setProof(p); setGuestToken(null); goTo("choice"); }}
+              onExistingAccount={(address) => { setEmail(address); setPassword(""); goTo("signin"); }} />
+          )
+        ) : step === "signin" ? (
+          <>
+            <Text style={styles.amount}>{EXISTING_ACCOUNT_COPY}</Text>
+            <Text style={styles.hint}>{email}</Text>
+            <Text style={styles.label}>Password</Text>
+            <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" />
+            {error ? <Text style={styles.err}>{error}</Text> : null}
+            <PrimaryButton label="Sign In" busy={loading} onPress={() => void signInHere()} />
+            <TextLink label="Forgot password or use an email code" onPress={() => router.push("/login")} />
+            <TextLink label="Use a different email" onPress={() => { setEmail(""); goTo("verify"); }} />
+          </>
+        ) : step === "choice" ? (
+          <>
+            <Text style={styles.amount}>{email} is verified.</Text>
+            <Text style={styles.hint}>Create an account to keep your ticket in My Events, or just open your ticket.</Text>
+            {error ? <Text style={styles.err}>{error}</Text> : null}
+            <PrimaryButton label="Create an Account" onPress={() => goTo("form")} />
+            <TextLink label={loading ? "One moment…" : "Show My Ticket"} disabled={loading} onPress={() => void showGuestTicket()} />
+          </>
+        ) : (
+        <>
         <Text style={styles.label}>First name</Text>
         <TextInput
           ref={firstNameRef}
@@ -314,6 +422,7 @@ export default function PaySetupScreen() {
               style={styles.input}
               value={email}
               onChangeText={setEmail}
+              editable={!proof}
               autoCapitalize="none"
               keyboardType="email-address"
               autoComplete="email"
@@ -357,6 +466,9 @@ export default function PaySetupScreen() {
             <Text style={styles.btnText}>{buttonLabel}</Text>
           )}
         </Pressable>
+        {proof && !alreadySignedIn ? <TextLink label="Back" onPress={() => goTo("choice")} /> : null}
+        </>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );

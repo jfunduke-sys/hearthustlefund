@@ -1,3 +1,4 @@
+import { PendingEmailMatches } from "../../components/email-verification";
 import { useCallback, useRef, useState } from "react";
 import {
   View,
@@ -136,6 +137,7 @@ export default function EventsTab() {
   if (!events.length) {
     return (
       <View style={styles.center}>
+        <PendingEmailMatches onVerified={() => load()} />
         <Text style={styles.muted}>No event tickets yet.</Text>
         {error ? <Text style={styles.err}>{error}</Text> : null}
         <Pressable style={styles.btn} onPress={() => router.push("/(tabs)/scan")}>
@@ -149,6 +151,7 @@ export default function EventsTab() {
 
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         styles.container,
         { paddingBottom: 56 + insets.bottom },
@@ -157,6 +160,7 @@ export default function EventsTab() {
         <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />
       }
     >
+      <PendingEmailMatches onVerified={() => load()} />
       <Text style={styles.heading}>My Events</Text>
       <Text style={styles.lede}>{MY_EVENTS_LEDE}</Text>
       {error ? <Text style={styles.err}>{error}</Text> : null}

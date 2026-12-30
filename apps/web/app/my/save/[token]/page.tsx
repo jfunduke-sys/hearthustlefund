@@ -4,7 +4,8 @@ import { MY_EVENTS_PATH } from "@heart-and-hustle/shared";
 import { EventPassShell } from "@/components/event-pass-shell";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
-import { loadSavableTicket } from "@/lib/ticket-account";
+import { loadSavableTicket, ticketProofScope } from "@/lib/ticket-account";
+import { emailFromProof, findAccountIdByEmail } from "@/lib/email-verification";
 import MyAuthForm from "../../auth-form";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ export default async function SaveTicketPage({
   searchParams,
 }: {
   params: { token: string };
-  searchParams: { mode?: string };
+  searchParams: { mode?: string; v?: string };
 }) {
   const ticket = await loadSavableTicket(params.token);
   const {
@@ -31,7 +32,7 @@ export default async function SaveTicketPage({
         <p className="text-slate-600">
           {ticket
             ? "Sign in with the account that holds this ticket to find it in My Events."
-            : "Only paid, active tickets can be saved to an account."}
+            : "Only active event tickets can be saved to an account."}
         </p>
         <Button asChild>
           <Link href={MY_EVENTS_PATH}>Go to My Events</Link>
@@ -39,6 +40,10 @@ export default async function SaveTicketPage({
       </EventPassShell>
     );
   }
+
+  const proved = ticket.needsVerifiedEmail ? emailFromProof(searchParams.v, ticketProofScope(ticket.token)) : null;
+  const known = ticket.lockedEmail ?? proved;
+  const hasAccount = !user && known ? Boolean(await findAccountIdByEmail(known)) : false;
 
   return (
     <EventPassShell>
@@ -51,8 +56,15 @@ export default async function SaveTicketPage({
         </p>
       </div>
       <MyAuthForm
-        ticket={{ token: ticket.token, ...ticket.prefill }}
-        startWith={searchParams.mode === "signin" ? "password" : "create"}
+        ticket={{
+          token: ticket.token,
+          ...ticket.prefill,
+          email: known ?? ticket.prefill.email,
+          needsVerifiedEmail: ticket.needsVerifiedEmail,
+          lockedEmail: ticket.lockedEmail,
+          proof: proved ? searchParams.v : null,
+        }}
+        startWith={searchParams.mode === "signin" || hasAccount ? "password" : "create"}
         signedInEmail={user ? user.email ?? "your account" : null}
       />
       <p className="text-center text-sm">

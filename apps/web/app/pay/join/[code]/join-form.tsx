@@ -9,6 +9,7 @@ import { joinPaymentCampaignAndCreatePayLink } from "@/app/actions/payment-campa
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import VerifiedJoin, { type JoinAccount } from "./verified-join";
 import { TicketPriceOptions } from "@/components/ticket-price-options";
 
 type Props = {
@@ -21,6 +22,7 @@ type Props = {
   kind?: "payment" | "event";
   doublePrice?: number | null;
   studentPassOffered?: boolean;
+  verification?: { account: JoinAccount | null } | null;
 };
 
 export default function JoinPaymentCampaignForm({
@@ -33,6 +35,7 @@ export default function JoinPaymentCampaignForm({
   kind = "payment",
   doublePrice = null,
   studentPassOffered = false,
+  verification = null,
 }: Props) {
   const router = useRouter();
   const [studentName, setStudentName] = useState("");
@@ -98,6 +101,8 @@ export default function JoinPaymentCampaignForm({
           <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
             {error ?? "This join link is not available."}
           </p>
+        ) : verification ? (
+          <VerifiedJoin joinCode={joinCode} account={verification.account} />
         ) : (
           <form
             onSubmit={(e) => void onSubmit(e)}

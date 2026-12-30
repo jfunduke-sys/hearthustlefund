@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { joinPaymentCampaignAndCreatePayLink } from "@/lib/join-payment-campaign";
+import { EmailVerificationError, isEmailVerified } from "@/lib/email-verification";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +72,7 @@ export async function POST(request: Request) {
       email: user.email ?? null,
       phone: parsed.data.phone ?? null,
       userId: user.id,
+      emailVerified: isEmailVerified(user),
       billKind: "team_dues",
     });
     return NextResponse.json({
@@ -85,6 +87,9 @@ export async function POST(request: Request) {
       alreadyJoined: joined.alreadyJoined === true,
     });
   } catch (e: unknown) {
+    if (e instanceof EmailVerificationError) {
+      return NextResponse.json({ error: e.message, needsVerification: true }, { status: e.status });
+    }
     return NextResponse.json(
       {
         error: e instanceof Error ? e.message : "Could not join payment campaign.",

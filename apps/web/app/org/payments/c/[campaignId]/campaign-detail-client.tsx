@@ -13,6 +13,8 @@ import {
   type PaymentCampaignStatus,
   type PayoutMethod,
   END_EVENT_CONFIRM,
+  eventRequiresVerifiedEmail,
+  verifiedEmailSettingCopy,
 } from "@heart-and-hustle/shared";
 import { StatusBadge } from "@/components/status-badge";
 import { createClient } from "@/lib/supabase/client";
@@ -85,6 +87,7 @@ type Campaign = {
   joinCode: string | null;
   kind?: "payment" | "event";
   maxTickets?: number | null;
+  requireVerifiedEmail?: boolean | null;
   lightShowJoinCode?: string | null;
   lightShowEnabled?: boolean;
   eventDate?: string | null;
@@ -209,6 +212,8 @@ export default function CampaignDetailClient({
   const [editMaxTickets, setEditMaxTickets] = useState(
     campaign.maxTickets != null ? String(campaign.maxTickets) : ""
   );
+  const [editVerified, setEditVerified] = useState<boolean | null>(campaign.requireVerifiedEmail ?? null);
+  const editVerifiedOn = editVerified ?? Number(editMaxTickets) > 0;
   const [editEventDate, setEditEventDate] = useState(campaign.eventDate ?? "");
   const [editEventStartTime, setEditEventStartTime] = useState(
     (campaign.eventStartTime ?? "").slice(0, 5)
@@ -284,6 +289,7 @@ export default function CampaignDetailClient({
     setEditMaxTickets(
       campaign.maxTickets != null ? String(campaign.maxTickets) : ""
     );
+    setEditVerified(campaign.requireVerifiedEmail ?? null);
     setEditEventDate(campaign.eventDate ?? "");
     setEditEventStartTime((campaign.eventStartTime ?? "").slice(0, 5));
     setEditEventFinishTime((campaign.eventFinishTime ?? "").slice(0, 5));
@@ -298,6 +304,7 @@ export default function CampaignDetailClient({
     campaign.payerCoversEpf,
     campaign.kind,
     campaign.maxTickets,
+    campaign.requireVerifiedEmail,
     campaign.eventDate,
     campaign.eventStartTime,
     campaign.eventFinishTime,
@@ -663,6 +670,10 @@ export default function CampaignDetailClient({
                     </p>
                   </div>
                 ) : null}
+                {isEvent && editFreeEvent ? (
+                  <ToggleSwitch id="verify-email-edit" checked={editVerifiedOn} onCheckedChange={setEditVerified}
+                    label="Require verified email" description={verifiedEmailSettingCopy(editVerifiedOn)} />
+                ) : null}
                 {isEvent ? (
                   <div className="grid gap-2 sm:grid-cols-3">
                     <div>
@@ -764,6 +775,7 @@ export default function CampaignDetailClient({
                         description: editDesc,
                         amountDue,
                         freeEvent: campaign.kind === "event" && editFreeEvent,
+                        requireVerifiedEmail: isEvent && editFreeEvent ? editVerified : undefined,
                         maxTickets:
                           campaign.kind === "event"
                             ? editMaxTickets.trim()
@@ -782,8 +794,8 @@ export default function CampaignDetailClient({
                         payerCoversEpf: editPayerCoversEpf,
                         passSettings: isEvent ? eventPassSettingsFromDraft(editPasses, amountDue) : null,
                       });
-                      router.refresh();
                       closeEditor();
+                      router.refresh();
                       setSavedNotice(isEvent ? "Event updated." : "Payment campaign updated.");
                       return "";
                     })
@@ -933,7 +945,9 @@ export default function CampaignDetailClient({
           {campaign.amountDue != null ? (
             <p className="mt-2 text-sm font-semibold tabular-nums text-hh-dark">
               {freeEvent
-                ? "Free Event — $0.00"
+                ? `Free Event — $0.00 · Require verified email: ${
+                    eventRequiresVerifiedEmail({ kind: "event", amount_due: 0, max_tickets: campaign.maxTickets, require_verified_email: campaign.requireVerifiedEmail }) ? "On" : "Off"
+                  }`
                 : passDashboard?.settings.doubleEnabled && passDashboard.settings.doublePrice != null
                 ? `Single ticket: $${campaign.amountDue.toFixed(2)} · Double ticket: $${passDashboard.settings.doublePrice.toFixed(2)}`
                 : `Amount due per participant: $${campaign.amountDue.toFixed(2)}`}
@@ -1640,8 +1654,9 @@ setNoteAt("payments");
           <CollapsibleSection title="Comp Tickets" summary={compCount ? `${compCount} issued` : "None issued"}>
             <p className="text-sm text-slate-600">
               Give free admission on this event. Each guest gets a one-time admit
-              code by email, and the ticket appears in My Events after they sign
-              in with that email.
+              code by email. The ticket works without an account, and the email
+              includes a Save to my account button if they want to keep it in
+              My Events.
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div>

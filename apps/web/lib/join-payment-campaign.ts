@@ -11,6 +11,8 @@ import {
 } from "@/lib/payment-campaign-join-code";
 import { normalizePhoneDigits } from "@/lib/phone";
 import { maybeSendPaymentJoinCopy } from "@/lib/participant-copy-email";
+import { EmailVerificationError, loadVerifiedEmailSetting } from "@/lib/email-verification";
+import { getSiteUrl } from "@/lib/site-config";
 
 export type JoinPaymentCampaignResult = {
   token: string;
@@ -37,6 +39,8 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
   userId?: string | null;
   /** Defaults to team_dues; event_ticket reserved for future admission flows. */
   billKind?: "team_dues" | "event_ticket";
+  /** Set only by server code that confirmed the caller controls `email`. */
+  emailVerified?: boolean;
 }): Promise<JoinPaymentCampaignResult> {
   const code = normalizePaymentCampaignJoinCode(input.joinCode);
   if (!isValidPaymentCampaignJoinCode(code)) {
@@ -165,6 +169,45 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
       }
     );
     if (existing) return { ...existing, alreadyJoined: true };
+  }
+
+  if (campaignKind === "event" && joinAmount === 0 && (await loadVerifiedEmailSetting("id", campaign.id as string))?.required) {
+    if (!input.emailVerified || !email) {
+      throw new EmailVerificationError(
+        `This event needs a verified email. If you are not asked for a code, open ${getSiteUrl()}/pay/join/${code}`,
+        403,
+        true
+      );
+    }
+    // One ticket per verified email. The caller proved they own it, so hand back the same one.
+    const { data: prior, error: priorErr } = await admin
+      .from("payment_campaign_participants")
+      .select("id, full_name, program_bill_id, user_id")
+      .eq("payment_campaign_id", campaign.id)
+      .eq("email", email);
+    if (priorErr) throw new Error(priorErr.message);
+    for (const row of prior ?? []) {
+      if (!row.program_bill_id || (row.user_id && row.user_id !== userId)) continue;
+      const { data: bill } = await admin
+        .from("program_bills")
+        .select("unique_link_token, status")
+        .eq("id", row.program_bill_id)
+        .maybeSingle();
+      if (!bill || bill.status !== "paid") continue;
+      if (userId && !row.user_id) {
+        await admin.from("payment_campaign_participants").update({ user_id: userId }).eq("id", row.id).is("user_id", null);
+      }
+      return {
+        token: bill.unique_link_token as string,
+        participantId: row.id as string,
+        studentName: (row.full_name as string) || studentName,
+        amountDue: 0,
+        campaignTitle: campaign.title as string,
+        organizationName: account.organization_name as string,
+        programName: account.program_name as string,
+        alreadyJoined: true,
+      };
+    }
   }
 
   if (

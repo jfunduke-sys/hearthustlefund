@@ -20,6 +20,7 @@ export default function PayLinkShareClient({
   ticketStatus = null,
   isEventTicket = false,
   payHref = null,
+  accountPrompt = null,
 }: {
   payUrl: string;
   studentName: string;
@@ -34,6 +35,7 @@ export default function PayLinkShareClient({
   ticketStatus?: string | null;
   isEventTicket?: boolean;
   payHref?: string | null;
+  accountPrompt?: React.ReactNode;
 }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedQr, setCopiedQr] = useState(false);
@@ -240,6 +242,8 @@ export default function PayLinkShareClient({
           </p>
         ) : null}
 
+
+        {accountPrompt}
 
         <p className="text-center text-xs text-slate-500">
           Powered by {BRAND.name}

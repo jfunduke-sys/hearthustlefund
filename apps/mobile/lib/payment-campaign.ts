@@ -1,4 +1,5 @@
 import type { PublicEventPass } from "@heart-and-hustle/shared";
+import { apiError, setPendingEmailMatches } from "./email-verification";
 import { getApiBase } from "./supabase";
 
 export type PaymentCampaignLookup = {
@@ -12,6 +13,7 @@ export type PaymentCampaignLookup = {
   freeStudentPass?: boolean;
   doublePrice?: number | null;
   studentPassOffered?: boolean;
+  requiresVerifiedEmail?: boolean;
 };
 
 export type PaymentMembership = {
@@ -80,6 +82,7 @@ export async function signupPaymentParticipant(input: {
   password: string;
   fullName: string;
   phone?: string | null;
+  proof?: string | null;
 }): Promise<{ token: string }> {
   const base = getApiBase();
   const res = await fetch(`${base}/api/public/payment-participant-signup`, {
@@ -91,15 +94,17 @@ export async function signupPaymentParticipant(input: {
       password: input.password,
       fullName: input.fullName,
       phone: input.phone ?? null,
+      proof: input.proof ?? null,
       confirmAge13OrOlder: true,
     }),
   });
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;
     token?: string;
+    needsVerification?: boolean;
   };
   if (!res.ok || !data.token) {
-    throw new Error(data.error || "Could not create your account.");
+    throw apiError(data.error || "Could not create your account.", data.needsVerification);
   }
   return { token: data.token };
 }
@@ -126,10 +131,11 @@ export async function joinPaymentCampaignAuthenticated(input: {
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;
     token?: string;
+    needsVerification?: boolean;
     alreadyJoined?: boolean;
   };
   if (!res.ok || !data.token) {
-    throw new Error(data.error || "Could not join payment campaign.");
+    throw apiError(data.error || "Could not join payment campaign.", data.needsVerification);
   }
   return { token: data.token, alreadyJoined: data.alreadyJoined };
 }
@@ -144,9 +150,11 @@ export async function fetchPaymentMemberships(
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;
     memberships?: PaymentMembership[];
+    pendingEmailMatches?: number;
   };
   if (!res.ok) {
     throw new Error(data.error || "Could not load payment campaigns.");
   }
+  setPendingEmailMatches(data.pendingEmailMatches ?? 0);
   return data.memberships ?? [];
 }

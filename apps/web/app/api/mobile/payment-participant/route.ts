@@ -8,6 +8,7 @@ import {
 import { isMissingPassSchema, loadApprovalMemos, loadPassesForBills, toPublicPass } from "@/lib/event-passes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { shortCache } from "@/lib/short-cache";
+import { isEmailVerified } from "@/lib/email-verification";
 import { getSiteUrl } from "@/lib/site-config";
 import { ticketEventInfoFromRow } from "@/lib/ticket-event-info";
 
@@ -66,7 +67,8 @@ export async function GET(request: Request) {
   }
 
   const supabase = createClient(url, anon, {
-    global: { headers: { Authorization: `Bearer ${bearer}` } },
+    // Read fresh account details so a just-verified email counts right away.
+    global: { headers: { Authorization: `Bearer ${bearer}` }, fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
@@ -83,13 +85,15 @@ export async function GET(request: Request) {
 
   const admin = createAdminClient();
   const email = user.email?.trim().toLowerCase() || null;
-  // Accounts made from a ticket purchase only hold tickets saved explicitly.
-  if (email && user.app_metadata?.ticket_link_only !== true) {
+  // Records matched only by email wait until the owner proves the address is theirs.
+  let pendingEmailMatches = 0;
+  if (email) {
     const { data: unlinked } = await admin
       .from("payment_campaign_participants")
       .select("id, payment_campaign_id")
       .eq("email", email)
       .is("user_id", null);
+    const verified = isEmailVerified(user);
     for (const row of unlinked ?? []) {
       const { data: clash } = await admin
         .from("payment_campaign_participants")
@@ -98,6 +102,10 @@ export async function GET(request: Request) {
         .eq("user_id", user.id)
         .maybeSingle();
       if (clash) continue;
+      if (!verified) {
+        pendingEmailMatches++;
+        continue;
+      }
       await admin
         .from("payment_campaign_participants")
         .update({ user_id: user.id })
@@ -137,7 +145,7 @@ export async function GET(request: Request) {
 
   const rows = parts ?? [];
   if (rows.length === 0) {
-    return NextResponse.json({ memberships: [] as MembershipDto[] });
+    return NextResponse.json({ memberships: [] as MembershipDto[], pendingEmailMatches });
   }
 
   const campaignIds = Array.from(
@@ -445,5 +453,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ memberships });
+  return NextResponse.json({ memberships, pendingEmailMatches });
 }

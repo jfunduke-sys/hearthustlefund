@@ -1,3 +1,4 @@
+import { PendingEmailMatches } from "../../components/email-verification";
 import { useCallback, useState } from "react";
 import {
   Pressable,
@@ -63,6 +64,7 @@ export default function ParticipantHomeScreen() {
 
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         styles.container,
         { paddingBottom: 32 + insets.bottom },
@@ -75,6 +77,8 @@ export default function ParticipantHomeScreen() {
       <Text style={styles.lede}>
         Scan a new code, or open your events, payments, and fundraisers.
       </Text>
+
+      <PendingEmailMatches onVerified={load} />
 
       <Pressable
         style={styles.primaryCard}

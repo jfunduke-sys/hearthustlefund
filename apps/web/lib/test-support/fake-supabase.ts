@@ -21,6 +21,7 @@ const DEFAULTS: Record<string, () => Row> = {
   program_bills: () => ({ status: "open", unique_link_token: randomUUID(), fundraiser_id: null }),
   program_payments: () => ({ refunded_at: null }),
   payment_campaign_participants: () => ({ user_id: null, program_bill_id: null, email: null }),
+  email_verification_codes: () => ({ attempts: 0, used_at: null }),
   light_show_sessions: () => ({ epoch: 0 }),
 };
 
@@ -94,6 +95,13 @@ export function createFakeSupabase() {
       insert("money_movement_locks", { lock_key: a.p_key, holder: a.p_holder, expires_at: Date.now() + a.p_seconds * 1000 });
       return true;
     },
+    use_email_code_attempt: (a) => {
+      const r = byId("email_verification_codes", a.p_id);
+      if (!r || r.used_at || Date.parse(r.expires_at) <= Date.now() || r.attempts >= a.p_max) return null;
+      r.attempts++;
+      return r.code_hash;
+    },
+    find_auth_user_id_by_email: (a) => users.find((u) => u.email === a.p_email)?.id ?? null,
     check_in_event_ticket: (a) => checkIn(a, false),
     confirm_student_pass_check_in: (a) => checkIn(a, true),
     event_has_capacity: (a) => {
@@ -214,6 +222,13 @@ export function createFakeSupabase() {
     }
     if (path.startsWith("/auth/v1/admin/users/")) {
       const u = users.find((x) => x.id === path.split("/").pop());
+      if (u && req.method === "PUT") {
+        const { app_metadata, user_metadata, ...rest } = body;
+        Object.assign(u, rest);
+        Object.assign(u.app_metadata, app_metadata);
+        Object.assign(u.user_metadata, user_metadata);
+      }
+      if (u && req.method === "DELETE") users.splice(users.indexOf(u), 1);
       return u ? json(u) : json({ msg: "not found" }, 404);
     }
 

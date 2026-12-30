@@ -1,9 +1,19 @@
-import { cleanPassText, splitPassName } from "@heart-and-hustle/shared";
+import { EMAIL_VERIFICATION_REQUIRED, cleanPassText, saveTicketPath, splitPassName } from "@heart-and-hustle/shared";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadPassesForBills } from "@/lib/event-passes";
 import { EventPassError } from "@/lib/event-pass-ops";
 import { upsertParticipantProfile } from "@/lib/participant-account";
 import { loadTicketPurchase } from "@/lib/ticket-receipt";
+import {
+  EmailVerificationError,
+  emailProofValid,
+  isEmailVerified,
+  markEmailVerified,
+  issueEmailProof,
+  requireVerifiedEmail,
+  verifiedMetadata,
+  type VerifiableUser,
+} from "@/lib/email-verification";
 
 /**
  * Saving a paid web ticket to an account. Holding the private payment link
@@ -17,9 +27,27 @@ export type SavableTicket = {
   holderName: string;
   admitCode: string | null;
   isDouble: boolean;
+  /** Free and comp tickets can only be saved with a verified email. */
+  needsVerifiedEmail: boolean;
+  /** Comp tickets stay with the address they were sent to. */
+  lockedEmail: string | null;
   userId: string | null;
   prefill: { firstName: string; lastName: string; email: string };
 };
+
+export const ticketProofScope = (token: string) => `ticket:${token}`;
+
+/** Link for an email. Opening it proves the recipient controls that inbox. */
+export function emailedSaveTicketPath(token: string, email: string): string {
+  const proof = issueEmailProof(email, ticketProofScope(token), 30 * 24 * 60 * 60 * 1000);
+  return `${saveTicketPath(token)}?v=${encodeURIComponent(proof)}`;
+}
+
+function assertLockedEmail(ticket: SavableTicket, email: string | null | undefined) {
+  if (ticket.lockedEmail && ticket.lockedEmail !== (email ?? "").trim().toLowerCase()) {
+    throw new EventPassError(`This ticket was sent to ${ticket.lockedEmail}. Use the account for that email.`, 403);
+  }
+}
 
 const UNAVAILABLE = "This ticket can't be saved to an account.";
 const TAKEN = "This ticket is already saved to another account.";
@@ -46,7 +74,20 @@ export async function loadSavableTicket(token: string): Promise<SavableTicket | 
   ]);
   const main = passes[0] ?? tickets?.[0];
   if (!main || main.status === "void" || passes[0]?.pass_kind === "student") return null;
-  if (!purchase.hasPayment || !purchase.participantId) return null;
+  if (!purchase.participantId) return null;
+  let lockedEmail: string | null = null;
+  if (!purchase.hasPayment) {
+    const [{ data: lines }, { data: part }] = await Promise.all([
+      admin.from("program_bill_lines").select("quantity, unit_amount").eq("bill_id", billId),
+      admin.from("payment_campaign_participants").select("complimentary, email").eq("id", purchase.participantId).maybeSingle(),
+    ]);
+    const total = (lines ?? []).reduce((s, l) => s + Number(l.quantity) * Number(l.unit_amount), 0);
+    if (!lines?.length || total !== 0) return null;
+    if (part?.complimentary) {
+      lockedEmail = String(part.email ?? "").trim().toLowerCase() || null;
+      if (!lockedEmail) return null;
+    }
+  }
 
   const holderName = cleanPassText(main.holder_name);
   const name = splitPassName(purchase.payerName || purchase.attendeeName || (holderName === "Guest" ? "" : holderName));
@@ -58,16 +99,28 @@ export async function loadSavableTicket(token: string): Promise<SavableTicket | 
     holderName: holderName || "Guest",
     admitCode: passes.length ? null : (main.admit_code as string),
     isDouble: passes.length > 1,
+    needsVerifiedEmail: !purchase.hasPayment,
+    lockedEmail,
     userId: purchase.userId,
     prefill: { ...name, email: purchase.email ?? "" },
   };
 }
 
-export async function saveTicketToAccount(token: string, userId: string): Promise<void> {
+export async function saveTicketToAccount(token: string, user: VerifiableUser, proof?: string | null): Promise<void> {
+  const userId = user.id;
   const ticket = await loadSavableTicket(token);
   if (!ticket) throw new EventPassError(UNAVAILABLE, 404);
   if (ticket.userId === userId) return;
   if (ticket.userId) throw new EventPassError(TAKEN, 409);
+  if (ticket.needsVerifiedEmail) {
+    assertLockedEmail(ticket, user.email);
+    // The link in the ticket email already proves this address.
+    if (!isEmailVerified(user) && emailProofValid(proof, user.email, ticketProofScope(token))) {
+      await markEmailVerified(user);
+    } else {
+      requireVerifiedEmail(user);
+    }
+  }
 
   const admin = createAdminClient();
   const { data: other } = await admin
@@ -118,6 +171,7 @@ export async function createAccountForTicket(input: {
   password: string;
   firstName: string;
   lastName: string;
+  proof?: string | null;
 }): Promise<void> {
   const firstName = cleanPassText(input.firstName);
   const lastName = cleanPassText(input.lastName);
@@ -125,6 +179,12 @@ export async function createAccountForTicket(input: {
   const ticket = await loadSavableTicket(input.token);
   if (!ticket) throw new EventPassError(UNAVAILABLE, 404);
   if (ticket.userId) throw new EventPassError(TAKEN, 409);
+  if (ticket.needsVerifiedEmail) {
+    assertLockedEmail(ticket, input.email);
+    if (!emailProofValid(input.proof, input.email, ticketProofScope(input.token))) {
+      throw new EmailVerificationError(EMAIL_VERIFICATION_REQUIRED, 403, true);
+    }
+  }
 
   const admin = createAdminClient();
   const fullName = `${firstName} ${lastName}`;
@@ -133,8 +193,8 @@ export async function createAccountForTicket(input: {
     password: input.password,
     email_confirm: true,
     user_metadata: { full_name: fullName, name: fullName, first_name: firstName, last_name: lastName },
-    // This email was never confirmed, so it must not pull in other purchases.
-    app_metadata: { ticket_link_only: true },
+    // A paid purchase does not confirm the email, so that account stays unverified.
+    app_metadata: ticket.needsVerifiedEmail ? verifiedMetadata(input.email) : { ticket_link_only: true },
   });
   if (error || !data.user) {
     if (/already|registered|exists/i.test(error?.message ?? "")) {
@@ -143,7 +203,11 @@ export async function createAccountForTicket(input: {
     throw new EventPassError(error?.message ?? "Could not create your account.");
   }
   try {
-    await saveTicketToAccount(input.token, data.user.id);
+    await saveTicketToAccount(input.token, {
+      id: data.user.id,
+      email: input.email,
+      app_metadata: verifiedMetadata(input.email),
+    });
   } catch (e) {
     await admin.auth.admin.deleteUser(data.user.id).catch(() => undefined);
     throw e;

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { loadTicketEventInfo } from "@/lib/ticket-event-info";
 import { loadPassesForBills } from "@/lib/event-passes";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { saveTicketPrompt } from "@/components/save-ticket-prompt";
 import PayLinkShareClient from "./share-client";
 import {
   fulfillFreeEventTicket,
@@ -132,6 +133,7 @@ export default async function PayLinkSharePage({
       ticketStatus={ticket?.status ?? null}
       isEventTicket={isEventTicket}
       payHref={`/pay/${encodeURIComponent(token)}`}
+      accountPrompt={ticket ? await saveTicketPrompt(token) : null}
     />
   );
 }

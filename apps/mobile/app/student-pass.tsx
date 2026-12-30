@@ -14,12 +14,15 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
+  EXISTING_ACCOUNT_COPY,
   FREE_STUDENT_PASS_LABEL,
   NEW_PASSWORD_REQUIREMENT_COPY,
   PARTICIPANT_AGE_ATTESTATION_CHECKBOX_COPY,
   PARTICIPANT_AGE_ATTESTATION_REQUIRED_ERROR,
   STUDENT_ID_NOTE,
 } from "@heart-and-hustle/shared";
+import EmailVerification from "../components/email-verification";
+import { needsVerification } from "../lib/email-verification";
 import { getApiBase, supabase } from "../lib/supabase";
 import { maybeOfferBiometricUnlock } from "../lib/biometric-unlock";
 import {
@@ -47,6 +50,7 @@ export default function StudentPassScreen() {
   const code = typeof params.code === "string" ? params.code : "";
   const [info, setInfo] = useState<StudentPassLookup | null>(null);
   const [mode, setMode] = useState<Mode>("create");
+  const [proof, setProof] = useState<string | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -117,7 +121,10 @@ export default function StudentPassScreen() {
           const n = names();
           if (password.length < 8) throw new Error(NEW_PASSWORD_REQUIREMENT_COPY);
           if (!ageOk) throw new Error(PARTICIPANT_AGE_ATTESTATION_REQUIRED_ERROR);
-          await createStudentPassAccount({ code, email: address, password, ...n });
+          await createStudentPassAccount({ code, email: address, password, proof, ...n }).catch((e) => {
+            if (needsVerification(e)) setProof(null);
+            throw e;
+          });
           setMode("password");
         }
         const { error: e } = await supabase.auth.signInWithPassword({ email: address, password });
@@ -175,7 +182,10 @@ export default function StudentPassScreen() {
         {info.account ? (
           <>
             <Text style={styles.hint}>Signed in as {info.account.email}</Text>
-            {info.unavailable ? null : (
+            {info.unavailable ? null : info.account.verified === false ? (
+              <EmailVerification kind="account" email={info.account.email}
+                onVerified={() => setInfo({ ...info, account: { ...info.account!, verified: true } })} />
+            ) : (
               <>
                 {info.account.name ? (
                   <>
@@ -204,8 +214,18 @@ export default function StudentPassScreen() {
                 );
               })}
             </View>
+            {mode === "create" && !proof ? (
+              <>
+                {error ? <Text style={styles.err}>{error}</Text> : null}
+                <EmailVerification kind="student" target={info.code} email={email}
+                  intro="Start with your email. We'll send you a code, then you'll create your account."
+                  onVerified={(address, p) => { setEmail(address); setProof(p); setError(null); }}
+                  onExistingAccount={(address) => { setEmail(address); switchMode("password"); setError(EXISTING_ACCOUNT_COPY); }} />
+              </>
+            ) : (
+            <>
             {mode === "create" ? nameFields : null}
-            <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" editable={!otpSent} />
+            <Field label="Email" value={email} onChangeText={(v) => { setEmail(v); setProof(null); }} autoCapitalize="none" keyboardType="email-address" autoComplete="email" editable={!otpSent && mode !== "create"} />
             {mode === "otp" ? (
               otpSent ? (
                 <Field label="Code from your email" value={otp} onChangeText={setOtp} keyboardType="number-pad" autoComplete="one-time-code" />
@@ -229,6 +249,8 @@ export default function StudentPassScreen() {
                 {link("Forgot Password?", () => void Linking.openURL(`${getApiBase().replace(/\/$/, "")}/forgot-password`))}
               </>
             ) : null}
+            </>
+            )}
           </>
         )}
       </ScrollView>

@@ -1,3 +1,5 @@
+import { TextLink } from "../components/email-verification";
+import { cleanEmailCode } from "../lib/email-verification";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -43,6 +45,8 @@ export default function AccountInfoScreen() {
   const [email, setEmail] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [codeId, setCodeId] = useState<string | null>(null);
+  const [code, setCode] = useState("");
   const [emailCopies, setEmailCopies] = useState(false);
   const [faceIdOn, setFaceIdOn] = useState(false);
   const [faceIdAvailable, setFaceIdAvailable] = useState(false);
@@ -64,6 +68,7 @@ export default function AccountInfoScreen() {
       setFirstName(next.firstName);
       setLastName(next.lastName);
       setEmail(next.email);
+      setCodeId(null);
       setEmailCopies(next.emailCopiesEnabled);
       setFaceIdAvailable(await biometricUnlockAvailable());
       setFaceIdOn(await isBiometricUnlockEnabled());
@@ -112,7 +117,7 @@ export default function AccountInfoScreen() {
     }
   }
 
-  async function saveCredentials() {
+  async function saveCredentials(resend = false) {
     setSaving(true);
     setError(null);
     setMessage(null);
@@ -129,11 +134,21 @@ export default function AccountInfoScreen() {
         throw new Error(NEW_PASSWORD_REQUIREMENT_COPY);
       }
       const accessToken = await token();
-      const next = await updateParticipantCredentials(accessToken, {
+      if (codeId && !resend && code.length !== 6) throw new Error("Enter the 6-digit code.");
+      const result = await updateParticipantCredentials(accessToken, {
+        ...(codeId && !resend ? { codeId, code } : {}),
         currentPassword,
         email: emailChanged ? nextEmail : undefined,
         newPassword: newPassword || undefined,
       });
+      setCode("");
+      if (result.needsCode && result.codeId) {
+        setCodeId(result.codeId);
+        setMessage(`We sent a code to ${nextEmail}. Enter it to finish.`);
+        return;
+      }
+      setCodeId(null);
+      const next = result.profile;
       setProfile(next);
       setCurrentPassword("");
       setNewPassword("");
@@ -326,7 +341,7 @@ export default function AccountInfoScreen() {
         <TextInput
           style={styles.input}
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(v) => { setEmail(v); setCodeId(null); }}
           autoCapitalize="none"
           keyboardType="email-address"
         />
@@ -345,12 +360,21 @@ export default function AccountInfoScreen() {
           secureTextEntry
           placeholder="Leave blank to keep current password"
         />
+        {codeId ? (
+          <>
+            <Text style={styles.label}>Verification code</Text>
+            <TextInput style={styles.input} value={code} onChangeText={(v) => setCode(cleanEmailCode(v))}
+              keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" />
+            <TextLink label="Send a new code" disabled={saving} onPress={() => void saveCredentials(true)} />
+            <TextLink label="Cancel" disabled={saving} onPress={() => { setCodeId(null); setMessage(null); setError(null); setEmail(profile?.email ?? ""); }} />
+          </>
+        ) : null}
         <Pressable
           style={styles.btnDark}
           onPress={() => void saveCredentials()}
           disabled={saving}
         >
-          <Text style={styles.btnText}>Update Email or Password</Text>
+          <Text style={styles.btnText}>{codeId ? "Confirm New Email" : "Update Email or Password"}</Text>
         </Pressable>
 
         {message ? <Text style={styles.ok}>{message}</Text> : null}

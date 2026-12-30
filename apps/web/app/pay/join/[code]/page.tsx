@@ -5,6 +5,10 @@ import {
   normalizePaymentCampaignJoinCode,
 } from "@/lib/payment-campaign-join-code";
 import { lookupPaymentCampaignByJoinCode } from "@/app/actions/payment-campaign-participants";
+import { loadVerifiedEmailSetting } from "@/lib/email-verification";
+import { loadParticipantProfile } from "@/lib/participant-account";
+import { createClient } from "@/lib/supabase/server";
+import type { JoinAccount } from "./verified-join";
 import JoinPaymentCampaignForm from "./join-form";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadEventPassSettings } from "@/lib/event-passes";
@@ -66,8 +70,22 @@ export default async function PayJoinPage({
     }
   }
 
+  let verification: { account: JoinAccount | null } | null = null;
+  if (looked.kind === "event" && looked.amountDue === 0 && (await loadVerifiedEmailSetting("join_code", looked.joinCode))?.required) {
+    const {
+      data: { user },
+    } = await createClient().auth.getUser();
+    const profile = user ? await loadParticipantProfile(user) : null;
+    verification = {
+      account: user
+        ? { email: user.email ?? "", name: [profile?.firstName, profile?.lastName].filter(Boolean).join(" ") }
+        : null,
+    };
+  }
+
   return (
     <JoinPaymentCampaignForm
+      verification={verification}
       doublePrice={doublePrice}
       studentPassOffered={studentPassOffered}
       joinCode={looked.joinCode}

@@ -5,6 +5,9 @@ import { joinPaymentCampaignAndCreatePayLink } from "@/lib/join-payment-campaign
 import { isStudentPassCodeFormat } from "@heart-and-hustle/shared";
 import { clientIpFromHeaders, createStudentPassAccount } from "@/lib/event-pass-ops";
 import { passErrorResponse } from "@/lib/event-pass-http";
+import { EmailVerificationError, emailProofValid, loadVerifiedEmailSetting, verifiedMetadata } from "@/lib/email-verification";
+import { normalizePaymentCampaignJoinCode } from "@/lib/payment-campaign-join-code";
+import { getSiteUrl } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +19,7 @@ const bodySchema = z.object({
   firstName: z.string().trim().max(100).optional(),
   lastName: z.string().trim().max(100).optional(),
   phone: z.string().trim().max(40).nullable().optional(),
+  proof: z.string().max(1000).nullable().optional(),
   confirmAge13OrOlder: z.literal(true, {
     message:
       "You must confirm you are at least 13 years old to create an account.",
@@ -54,6 +58,7 @@ export async function POST(request: Request) {
         fullName,
         firstName: parsed.data.firstName,
         lastName: parsed.data.lastName,
+        proof: parsed.data.proof,
       });
       return NextResponse.json({ ok: true, freeStudentPass: true });
     } catch (e) {
@@ -62,11 +67,27 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
+  const code = normalizePaymentCampaignJoinCode(joinCode);
+  const verified = emailProofValid(parsed.data.proof, email, `event:${code}`);
+  if (!verified) {
+    try {
+      if ((await loadVerifiedEmailSetting("join_code", code))?.required) {
+        throw new EmailVerificationError(
+          `This event needs a verified email. If you are not asked for a code, open ${getSiteUrl()}/pay/join/${code}`,
+          403,
+          true
+        );
+      }
+    } catch (e) {
+      return passErrorResponse(e);
+    }
+  }
 
   const { data: created, error: cuErr } = await admin.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
+    ...(verified ? { app_metadata: verifiedMetadata(email) } : {}),
     user_metadata: {
       full_name: fullName,
       name: fullName,
@@ -106,6 +127,7 @@ export async function POST(request: Request) {
       email,
       phone: phone ?? null,
       userId,
+      emailVerified: verified,
       billKind: "team_dues",
     });
     return NextResponse.json({

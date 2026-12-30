@@ -91,14 +91,15 @@ export async function updateParticipantCredentials(
     currentPassword: string;
     email?: string;
     newPassword?: string;
+    codeId?: string;
+    code?: string;
   }
-): Promise<ParticipantProfile> {
-  const data = await authedJson<{ profile: ParticipantProfile }>(
+): Promise<{ profile: ParticipantProfile; needsCode?: boolean; codeId?: string }> {
+  return authedJson<{ profile: ParticipantProfile; needsCode?: boolean; codeId?: string }>(
     accessToken,
     "/api/mobile/participant-account/credentials",
-    { method: "POST", body: JSON.stringify(input) }
+    { method: "POST", body: JSON.stringify({ ...input, supportsCode: true }) }
   );
-  return data.profile;
 }
 
 export async function deleteParticipantAccount(

@@ -12,13 +12,14 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("create"),
     token,
+    proof: z.string().max(1000).nullable().optional(),
     email: z.string().trim().toLowerCase().email("Enter a valid email.").max(254),
     password: z.string().min(8, "Passwords must be at least 8 characters.").max(128),
     firstName: z.string().trim().min(1, "Enter your first and last name.").max(60),
     lastName: z.string().trim().min(1, "Enter your first and last name.").max(60),
     confirmAge13OrOlder: z.literal(true, { message: PARTICIPANT_AGE_ATTESTATION_REQUIRED_ERROR }),
   }),
-  z.object({ action: z.literal("save"), token }),
+  z.object({ action: z.literal("save"), token, proof: z.string().max(1000).nullable().optional() }),
 ]);
 
 /** Creates an account for a paid ticket, or saves that ticket to the signed-in account. */
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
     } else {
       const auth = await userFromBearer(request);
       if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
-      await saveTicketToAccount(parsed.data.token, auth.user.id);
+      await saveTicketToAccount(parsed.data.token, auth.user, parsed.data.proof);
     }
     return NextResponse.json({ ok: true });
   } catch (e) {

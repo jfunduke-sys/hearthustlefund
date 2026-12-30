@@ -8,7 +8,7 @@ import {
   issueComplimentaryEventTicket,
   parseCompGuestLines,
   sendCompTicketEmail,
-  ensureParticipantAuthUser,
+  compSaveUrl,
 } from "@/lib/event-comp-tickets";
 import {
   loadEventTicketByBillId,
@@ -196,10 +196,10 @@ export async function resendEventCompTicket(input: {
   if (!ticket || ticket.status === "void") {
     throw new Error("This comp ticket is no longer valid.");
   }
-  const { magicLink } = await ensureParticipantAuthUser({
-    email: part.email as string,
-    fullName: (part.full_name as string) || "Guest",
-  });
+  const [{ data: owner }, { data: bill }] = await Promise.all([
+    admin.from("payment_campaign_participants").select("user_id").eq("id", part.id).maybeSingle(),
+    admin.from("program_bills").select("unique_link_token").eq("id", part.program_bill_id).maybeSingle(),
+  ]);
   const site = getSiteUrl().replace(/\/$/, "");
   const emailed = await sendCompTicketEmail({
     to: part.email as string,
@@ -208,7 +208,10 @@ export async function resendEventCompTicket(input: {
     organizationName: access.organizationName,
     admitCode: ticket.admitCode,
     admitUrl: `${site}/admit/${encodeURIComponent(ticket.admitCode)}`,
-    magicLink,
+    saveUrl:
+      owner?.user_id || !bill?.unique_link_token
+        ? null
+        : compSaveUrl(bill.unique_link_token as string, part.email as string),
   });
   if (!emailed.sent) {
     throw new Error(emailed.error || "Could not send the email.");

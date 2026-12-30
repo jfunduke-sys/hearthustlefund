@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { parseWebJoinInput, saveTicketPath, studentPassClaimPath } from "@heart-and-hustle/shared";
 import { AppStoreLinks } from "@/components/app-store-links";
 import { Button } from "@/components/ui/button";
-import { myApi } from "@/lib/my-app-client";
+import { EmailVerification } from "@/components/email-verification";
+import { MyApiError, myApi } from "@/lib/my-app-client";
 import { Field } from "../../auth-form";
 import { PageHeading, useMyData } from "../shell";
 
@@ -33,6 +34,7 @@ export default function MyJoinPage() {
   const [name, setName] = useState([profile?.firstName, profile?.lastName].filter(Boolean).join(" "));
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [fundraiser, setFundraiser] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +44,7 @@ export default function MyJoinPage() {
     try {
       await fn();
     } catch (e) {
+      if (e instanceof MyApiError && e.needsVerification) return setVerifying(true);
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
     } finally {
       setBusy(false);
@@ -51,6 +54,7 @@ export default function MyJoinPage() {
   const find = () =>
     run(async () => {
       setCampaign(null);
+      setVerifying(false);
       setFundraiser(null);
       const target = parseWebJoinInput(input);
       if (!target) throw new Error("Enter a valid code or paste the link you were given.");
@@ -95,7 +99,10 @@ export default function MyJoinPage() {
       </form>
       {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
 
-      {campaign ? (
+      {campaign && verifying ? (
+        <EmailVerification kind="account" email={profile?.email ?? ""} onCancel={() => setVerifying(false)}
+          onVerified={() => { setVerifying(false); void join(); }} />
+      ) : campaign ? (
         <form className="space-y-4 rounded-2xl border bg-white p-5" onSubmit={(e) => { e.preventDefault(); void join(); }}>
           <div>
             <h2 className="text-lg font-extrabold text-hh-dark">{campaign.campaignTitle}</h2>

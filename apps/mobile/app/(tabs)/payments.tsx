@@ -1,3 +1,4 @@
+import { PendingEmailMatches } from "../../components/email-verification";
 import { useCallback, useState } from "react";
 import {
   View,
@@ -109,6 +110,7 @@ export default function PaymentsTab() {
   if (!memberships.length) {
     return (
       <View style={styles.center}>
+        <PendingEmailMatches onVerified={() => load()} />
         <Text style={styles.muted}>No payment campaigns yet.</Text>
         {error ? <Text style={styles.err}>{error}</Text> : null}
         <Pressable style={styles.btn} onPress={() => router.push("/(tabs)/scan")}>
@@ -120,6 +122,7 @@ export default function PaymentsTab() {
 
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         styles.container,
         { paddingBottom: 56 + insets.bottom },
@@ -128,6 +131,7 @@ export default function PaymentsTab() {
         <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />
       }
     >
+      <PendingEmailMatches onVerified={() => load()} />
       <Text style={styles.heading}>My Payments</Text>
       <Text style={styles.lede}>
         Share your personal pay link or QR. Event tickets are in My Events.

@@ -14,6 +14,8 @@ import {
   type GuestDetailsInput,
 } from "@heart-and-hustle/shared";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { EMAIL_VERIFICATION_REQUIRED, studentPassClaimPath } from "@heart-and-hustle/shared";
+import { EmailVerificationError, emailProofValid, isEmailVerified, requireVerifiedEmail, verifiedMetadata } from "@/lib/email-verification";
 import { requireEventCheckInAccess } from "@/lib/event-check-in-access";
 import { loadParticipantProfile, upsertParticipantProfile } from "@/lib/participant-account";
 import {
@@ -212,7 +214,12 @@ export async function refundDoubleOrderForPayment(paymentId: string): Promise<vo
 // Organizer controls
 // ---------------------------------------------------------------------------
 
-export type PassActor = { id: string; email?: string | null; user_metadata?: Record<string, unknown> };
+export type PassActor = {
+  id: string;
+  email?: string | null;
+  user_metadata?: Record<string, unknown>;
+  app_metadata?: Record<string, unknown>;
+};
 
 async function actorLabel(actor: PassActor, paymentAccountId: string): Promise<string> {
   const { data: member } = await createAdminClient()
@@ -606,7 +613,7 @@ export type StudentPassLookup = {
   programName: string;
   /** Why a new claim is unavailable. Signed-in holders can still reopen their pass. */
   unavailable: string | null;
-  account: { email: string; name: string | null } | null;
+  account: { email: string; name: string | null; verified: boolean } | null;
   existingPassPath: string | null;
 };
 
@@ -631,7 +638,11 @@ export async function lookupStudentPass(input: {
     programName: found.programName,
     unavailable: existing ? null : found.blocked,
     account: input.user
-      ? { email: input.user.email ?? "", name: existing?.holder_name ?? (await accountName(input.user)) }
+      ? {
+          email: input.user.email ?? "",
+          name: existing?.holder_name ?? (await accountName(input.user)),
+          verified: isEmailVerified(input.user),
+        }
       : null,
     existingPassPath: existing ? eventPassPath(existing.pass_token) : null,
   };
@@ -661,6 +672,7 @@ export async function claimStudentPass(input: {
   const existing = await existingStudentPass(found.campaignId, user.id);
   if (existing) return { passPath: eventPassPath(existing.pass_token), alreadyClaimed: true };
   if (found.blocked) throw new EventPassError(found.blocked);
+  requireVerifiedEmail(user, `${passSiteUrl()}${studentPassClaimPath(found.code)}`);
 
   let name = await accountName(user);
   if (!name) {
@@ -696,6 +708,13 @@ export async function claimStudentPass(input: {
   }
 }
 
+export const studentProofScope = (code: string) => `student:${normalizeStudentPassCode(code)}`;
+
+export async function assertStudentCodeOpen(code: string, ip: string): Promise<void> {
+  const found = await resolveStudentCode(code, { ip });
+  if (found.blocked) throw new EventPassError(found.blocked);
+}
+
 /** Creates the account for a valid code. The student then signs in and claims. */
 export async function createStudentPassAccount(input: {
   code: string;
@@ -705,16 +724,25 @@ export async function createStudentPassAccount(input: {
   firstName?: string | null;
   lastName?: string | null;
   fullName?: string | null;
+  proof?: string | null;
 }): Promise<void> {
   const fallback = splitPassName(input.fullName);
   const name = requireFullName(input.firstName || fallback.firstName, input.lastName || fallback.lastName);
   const found = await resolveStudentCode(input.code, { ip: input.ip });
   if (found.blocked) throw new EventPassError(found.blocked);
+  if (!emailProofValid(input.proof, input.email, studentProofScope(found.code))) {
+    throw new EmailVerificationError(
+      `${EMAIL_VERIFICATION_REQUIRED} If you are not asked for a code, open ${passSiteUrl()}${studentPassClaimPath(found.code)}`,
+      403,
+      true
+    );
+  }
   const admin = createAdminClient();
   const { error } = await admin.auth.admin.createUser({
     email: input.email,
     password: input.password,
     email_confirm: true,
+    app_metadata: verifiedMetadata(input.email),
     user_metadata: {
       full_name: name.fullName,
       name: name.fullName,

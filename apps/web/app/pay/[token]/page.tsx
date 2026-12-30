@@ -184,7 +184,7 @@ export default async function PayPage({
       isEventTicket={isEventTicket}
       doublePrice={doublePrice}
       doubleMemo={doublePrice != null && bill.payment_campaign_id ? (await loadEventPassSettings(bill.payment_campaign_id as string)).doubleMemo : null}
-      accountPrompt={ticket && bill.status === "paid" && stated > 0 ? await saveTicketPrompt(params.token) : null}
+      accountPrompt={ticket && (bill.status === "paid" || stated === 0) ? await saveTicketPrompt(params.token) : null}
       parentPayHref={
         isEventTicket
           ? `/pay/${encodeURIComponent(params.token)}/share`

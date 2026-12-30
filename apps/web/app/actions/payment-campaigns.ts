@@ -185,6 +185,8 @@ export async function createPaymentCampaign(input: {
   freeEvent?: boolean;
   /** Optional event capacity. Null means no cap. */
   maxTickets?: number | null;
+  /** Free events only. Null follows the default. */
+  requireVerifiedEmail?: boolean | null;
   /** Required for events. Calendar date of the event. */
   eventDate?: string | null;
   eventStartTime?: string | null;
@@ -270,6 +272,9 @@ export async function createPaymentCampaign(input: {
   if (kind === "event") {
     const maxTickets = parseOptionalMaxTickets(input.maxTickets);
     if (maxTickets != null) baseInsert.max_tickets = maxTickets;
+    if (amountDue === 0 && typeof input.requireVerifiedEmail === "boolean") {
+      baseInsert.require_verified_email = input.requireVerifiedEmail;
+    }
     baseInsert.event_date = eventDate;
     if (eventStartTime) baseInsert.event_start_time = eventStartTime;
     if (eventFinishTime) baseInsert.event_finish_time = eventFinishTime;
@@ -467,6 +472,8 @@ export async function updatePaymentCampaign(input: {
   payerCoversEpf?: boolean;
   freeEvent?: boolean;
   maxTickets?: number | null;
+  /** Free events only. Null follows the default. */
+  requireVerifiedEmail?: boolean | null;
   eventDate?: string | null;
   eventStartTime?: string | null;
   eventFinishTime?: string | null;
@@ -536,6 +543,9 @@ export async function updatePaymentCampaign(input: {
     patch.max_tickets = parseOptionalMaxTickets(input.maxTickets);
   }
   const nextAmount = Number(patch.amount_due ?? existingCampaign?.amount_due ?? 0);
+  if (kind === "event" && nextAmount === 0 && input.requireVerifiedEmail !== undefined) {
+    patch.require_verified_email = typeof input.requireVerifiedEmail === "boolean" ? input.requireVerifiedEmail : null;
+  }
   const passSettings =
     kind === "event" && (input.passSettings || nextAmount === 0)
       ? parseEventPassSettings(input.passSettings, { kind, amountDue: nextAmount })

@@ -649,6 +649,11 @@ export default async function OrgPaymentCampaignPage({
             : null,
         joinCode: (campaign.join_code as string | null | undefined) ?? null,
         kind: campaign.kind === "event" ? "event" : "payment",
+        requireVerifiedEmail:
+          campaign.kind === "event"
+            ? (((await admin.from("payment_campaigns").select("require_verified_email").eq("id", campaign.id).maybeSingle()).data
+                ?.require_verified_email as boolean | null | undefined) ?? null)
+            : null,
         maxTickets:
           campaign.max_tickets != null && Number.isFinite(Number(campaign.max_tickets))
             ? Number(campaign.max_tickets)

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { SALES_TAX_ORG_ACKNOWLEDGMENT } from "@heart-and-hustle/shared";
+import { SALES_TAX_ORG_ACKNOWLEDGMENT, verifiedEmailSettingCopy } from "@heart-and-hustle/shared";
 import { createPaymentCampaign } from "@/app/actions/payment-campaigns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,8 @@ export default function CampaignCreateForm({
   const [payerCoversEpf, setPayerCoversEpf] = useState(true);
   const [freeEvent, setFreeEvent] = useState(false);
   const [maxTickets, setMaxTickets] = useState("");
+  const [requireVerified, setRequireVerified] = useState<boolean | null>(null);
+  const verifiedOn = requireVerified ?? Number(maxTickets) > 0;
   const [lightShowEnabled, setLightShowEnabled] = useState(false);
   const [passDraft, setPassDraft] = useState(() => eventPassDraft());
   const isEvent = kind === "event";
@@ -155,6 +157,13 @@ export default function CampaignCreateForm({
               />
             </div>
           </div>
+
+          {isEvent && freeEvent ? (
+            <div className="mt-4 rounded-lg border border-slate-200 p-4">
+              <ToggleSwitch id="verify-email-create" checked={verifiedOn} onCheckedChange={setRequireVerified}
+                label="Require verified email" description={verifiedEmailSettingCopy(verifiedOn)} />
+            </div>
+          ) : null}
 
           {isEvent && !freeEvent ? (
             <EventPassSettingsFields idPrefix="create" value={passDraft} onChange={setPassDraft} />
@@ -307,6 +316,7 @@ export default function CampaignCreateForm({
                     description: desc,
                     amountDue: due,
                     freeEvent: isEvent && freeEvent,
+                    requireVerifiedEmail: isEvent && freeEvent ? requireVerified : null,
                     maxTickets:
                       isEvent && maxTickets.trim()
                         ? Number(maxTickets)

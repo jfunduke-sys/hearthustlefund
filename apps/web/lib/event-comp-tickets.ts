@@ -3,6 +3,8 @@ import { eventHasCapacity, fulfillFreeEventTicket } from "@/lib/event-tickets";
 import { sendTransactionalEmail } from "@/lib/send-transactional-email";
 import { appStoreEmailHtml, appStoreEmailText } from "@/lib/app-store-email";
 import { getSiteUrl } from "@/lib/site-config";
+import { findAccountIdByEmail, isEmailVerified } from "@/lib/email-verification";
+import { emailedSaveTicketPath } from "@/lib/ticket-account";
 import { formatAdmitCodeDisplay } from "@heart-and-hustle/shared";
 
 export type CompGuestInput = {
@@ -52,55 +54,24 @@ export function parseCompGuestLines(raw: string): CompGuestInput[] {
   return guests;
 }
 
-async function findAuthUserIdByEmail(
-  admin: ReturnType<typeof createAdminClient>,
-  email: string
-): Promise<string | null> {
-  const generated = await admin.auth.admin.generateLink({
-    type: "magiclink",
-    email,
-  });
-  const id = generated.data.user?.id;
-  return id ?? null;
+/** Accounts already verified for this email get the ticket right away. Others claim it from the email. */
+async function verifiedAccountFor(admin: ReturnType<typeof createAdminClient>, campaignId: string, email: string) {
+  const id = await findAccountIdByEmail(email);
+  if (!id) return null;
+  const { data } = await admin.auth.admin.getUserById(id);
+  if (!isEmailVerified(data?.user)) return null;
+  const { data: held } = await admin
+    .from("payment_campaign_participants")
+    .select("id")
+    .eq("payment_campaign_id", campaignId)
+    .eq("user_id", id)
+    .maybeSingle();
+  if (held) throw new Error(`${email} already has a ticket on this event.`);
+  return id;
 }
 
-export async function ensureParticipantAuthUser(input: {
-  email: string;
-  fullName: string;
-}): Promise<{ userId: string; magicLink: string | null }> {
-  const admin = createAdminClient();
-  const email = normalizeEmail(input.email);
-  const site = getSiteUrl().replace(/\/$/, "");
-  const redirectTo = `${site}/auth/app-signin`;
-
-  const created = await admin.auth.admin.createUser({
-    email,
-    email_confirm: true,
-    user_metadata: {
-      full_name: input.fullName,
-      name: input.fullName,
-    },
-  });
-
-  let userId = created.data.user?.id ?? null;
-  if (!userId) {
-    userId = await findAuthUserIdByEmail(admin, email);
-  }
-  if (!userId) {
-    throw new Error(
-      created.error?.message || "Could not create a login for this guest."
-    );
-  }
-
-  const link = await admin.auth.admin.generateLink({
-    type: "magiclink",
-    email,
-    options: { redirectTo },
-  });
-  return {
-    userId,
-    magicLink: link.data.properties?.action_link ?? null,
-  };
+export function compSaveUrl(token: string, email: string): string {
+  return `${getSiteUrl().replace(/\/$/, "")}${emailedSaveTicketPath(token, email)}`;
 }
 
 export async function sendCompTicketEmail(input: {
@@ -110,12 +81,14 @@ export async function sendCompTicketEmail(input: {
   organizationName: string;
   admitCode: string;
   admitUrl: string;
-  magicLink: string | null;
+  /** Null when the ticket is already in the guest's account. */
+  saveUrl: string | null;
 }): Promise<{ sent: boolean; skipped: boolean; error: string | null }> {
   const display = formatAdmitCodeDisplay(input.admitCode);
-  const signInHint = input.magicLink
-    ? `Open this sign-in link on your phone:\n${input.magicLink}\n\nOr open the Heart & Hustle app, tap Sign In, enter this email, and use Email code.`
-    : "Open the Heart & Hustle app, tap Sign In, enter this email, and use Email code. Your ticket will appear in My Events.";
+  const savedHint = "This ticket is in your Heart & Hustle account. Sign in to find it in My Events.";
+  const signInHint = input.saveUrl
+    ? `Save to my account (optional):\n${input.saveUrl}`
+    : savedHint;
   const text = [
     `Hi ${input.guestName},`,
     "",
@@ -137,11 +110,10 @@ export async function sendCompTicketEmail(input: {
     <p><a href="${escapeHtml(input.admitUrl)}">Open your ticket</a></p>
     <p>Show this code at the door. It works once.</p>
     ${
-      input.magicLink
-        ? `<p><a href="${escapeHtml(input.magicLink)}">Sign in to My Events</a></p>`
-        : ""
+      input.saveUrl
+        ? `<p><a href="${escapeHtml(input.saveUrl)}" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:bold">Save to my account</a></p><p>Saving is optional. Your ticket works without an account.</p>`
+        : `<p>${savedHint.replace("&", "&amp;")}</p>`
     }
-    <p>Or open the Heart &amp; Hustle app, tap Sign In, enter this email, and use Email code.</p>
     ${appStoreEmailHtml()}
   `;
   const result = await sendTransactionalEmail({
@@ -197,10 +169,7 @@ export async function issueComplimentaryEventTicket(input: {
     throw new Error(`${email} already has a ticket on this event.`);
   }
 
-  const { userId, magicLink } = await ensureParticipantAuthUser({
-    email,
-    fullName,
-  });
+  const userId = await verifiedAccountFor(admin, input.campaignId, email);
 
   const insertRow: Record<string, unknown> = {
     payment_campaign_id: input.campaignId,
@@ -210,35 +179,15 @@ export async function issueComplimentaryEventTicket(input: {
     user_id: userId,
     complimentary: true,
   };
-  let participant: { id: string } | null = null;
-  {
-    const inserted = await admin
-      .from("payment_campaign_participants")
-      .insert(insertRow)
-      .select("id")
-      .single();
-    if (inserted.error?.message?.includes("complimentary")) {
-      const fallback = await admin
-        .from("payment_campaign_participants")
-        .insert({
-          payment_campaign_id: input.campaignId,
-          payment_account_id: input.paymentAccountId,
-          full_name: fullName,
-          email,
-          user_id: userId,
-        })
-        .select("id")
-        .single();
-      if (fallback.error || !fallback.data) {
-        throw new Error(fallback.error?.message ?? "Could not add this guest.");
-      }
-      participant = fallback.data as { id: string };
-    } else if (inserted.error || !inserted.data) {
-      throw new Error(inserted.error?.message ?? "Could not add this guest.");
-    } else {
-      participant = inserted.data as { id: string };
-    }
+  const inserted = await admin
+    .from("payment_campaign_participants")
+    .insert(insertRow)
+    .select("id")
+    .single();
+  if (inserted.error || !inserted.data) {
+    throw new Error(inserted.error?.message ?? "Could not add this guest.");
   }
+  const participant = inserted.data as { id: string };
 
   const title = `${input.campaignTitle} · ${fullName}`;
   const { data: bill, error: billErr } = await admin
@@ -303,7 +252,7 @@ export async function issueComplimentaryEventTicket(input: {
     organizationName: input.organizationName,
     admitCode: ticket.admitCode,
     admitUrl,
-    magicLink,
+    saveUrl: userId ? null : compSaveUrl(bill.unique_link_token as string, email),
   });
 
   return {

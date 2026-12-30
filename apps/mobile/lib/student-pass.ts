@@ -1,3 +1,4 @@
+import { apiError } from "./email-verification";
 import { getApiBase, supabase } from "./supabase";
 
 export type StudentPassLookup = {
@@ -6,7 +7,7 @@ export type StudentPassLookup = {
   organizationName: string;
   programName: string;
   unavailable: string | null;
-  account: { email: string; name: string | null } | null;
+  account: { email: string; name: string | null; verified?: boolean } | null;
   existingPassPath: string | null;
 };
 
@@ -23,7 +24,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Something went wrong. Try again.");
+  if (!res.ok) throw apiError(data.error || "Something went wrong. Try again.", data.needsVerification);
   return data as T;
 }
 
@@ -42,6 +43,7 @@ export function createStudentPassAccount(input: {
   password: string;
   firstName: string;
   lastName: string;
+  proof: string | null;
 }) {
   return call<{ ok: boolean }>("/api/public/payment-participant-signup", {
     joinCode: input.code,
@@ -50,6 +52,7 @@ export function createStudentPassAccount(input: {
     fullName: `${input.firstName} ${input.lastName}`,
     firstName: input.firstName,
     lastName: input.lastName,
+    proof: input.proof,
     confirmAge13OrOlder: true,
   });
 }

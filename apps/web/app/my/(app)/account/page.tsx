@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { EMAIL_COPIES_DESCRIPTION, NEW_PASSWORD_REQUIREMENT_COPY } from "@heart-and-hustle/shared";
+import { cleanEmailCode } from "@/components/email-verification";
 import { Button } from "@/components/ui/button";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { myApi } from "@/lib/my-app-client";
@@ -10,7 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Field } from "../../auth-form";
 import { PageHeading, useMyData } from "../shell";
 
-type ProfileResponse = { profile: ParticipantProfile };
+type ProfileResponse = { profile: ParticipantProfile; needsCode?: boolean; codeId?: string };
 const API = "/api/mobile/participant-account";
 
 /** Center-crops and shrinks a photo so it fits the upload limit. */
@@ -33,6 +34,8 @@ export default function MyAccountPage() {
   const [email, setEmail] = useState(profile?.email ?? "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [codeId, setCodeId] = useState<string | null>(null);
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ at: string; ok: boolean; text: string } | null>(null);
 
@@ -66,18 +69,27 @@ export default function MyAccountPage() {
       return "Account info saved.";
     });
 
-  const saveCredentials = () =>
+  const saveCredentials = (resend = false) =>
     run("credentials", async () => {
       if (!currentPassword) throw new Error("Enter your current password.");
       const nextEmail = email.trim().toLowerCase();
       const changed = nextEmail !== profile.email.toLowerCase();
       if (!changed && !newPassword) throw new Error("Enter a new email or password.");
       if (newPassword && newPassword.length < 8) throw new Error(NEW_PASSWORD_REQUIREMENT_COPY);
+      if (codeId && !resend && code.length !== 6) throw new Error("Enter the 6-digit code.");
       const r = await myApi<ProfileResponse>(`${API}/credentials`, "POST", {
         currentPassword,
         email: changed ? nextEmail : undefined,
         newPassword: newPassword || undefined,
+        supportsCode: true,
+        ...(codeId && !resend ? { codeId, code } : {}),
       });
+      setCode("");
+      if (r.needsCode && r.codeId) {
+        setCodeId(r.codeId);
+        return `We sent a code to ${nextEmail}. Enter it below to finish.`;
+      }
+      setCodeId(null);
       await createClient().auth.signInWithPassword({ email: r.profile.email, password: newPassword || currentPassword });
       setProfile(r.profile);
       setCurrentPassword("");
@@ -138,13 +150,22 @@ export default function MyAccountPage() {
 
       <form className={card} onSubmit={(e) => { e.preventDefault(); void saveCredentials(); }}>
         <h2 className="text-lg font-bold text-hh-dark">Email and password</h2>
-        <Field id="acct-email" label="Email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field id="acct-email" label="Email" type="email" required autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); setCodeId(null); }} />
         <Field id="acct-current" label="Current password" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
         <Field id="acct-new" label="New password" type="password" autoComplete="new-password" placeholder="Leave blank to keep current password"
           value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+        {codeId ? (
+          <div className="space-y-2">
+            <Field id="acct-code" label="Verification code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(cleanEmailCode(e.target.value))} />
+            <div className="flex gap-4 text-sm">
+              <button type="button" className="text-hh-primary underline" disabled={busy} onClick={() => void saveCredentials(true)}>Send a new code</button>
+              <button type="button" className="text-hh-primary underline" disabled={busy} onClick={() => { setCodeId(null); setStatus(null); setEmail(profile.email); }}>Cancel</button>
+            </div>
+          </div>
+        ) : null}
         {note("credentials")}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button type="submit" variant="secondary" disabled={busy}>Update Email or Password</Button>
+          <Button type="submit" variant="secondary" disabled={busy}>{codeId ? "Confirm New Email" : "Update Email or Password"}</Button>
           <button type="button" disabled={busy} onClick={() => void remove()} className="text-sm font-medium text-red-700 underline">Delete Account</button>
         </div>
       </form>
