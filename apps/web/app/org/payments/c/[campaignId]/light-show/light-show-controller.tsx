@@ -53,11 +53,12 @@ function beatDeviceId(campaignId: string): string {
 export default function LightShowController({
   campaignId,
   appBase,
-  compact = false,
+  panel,
 }: {
   campaignId: string;
   appBase: string;
-  compact?: boolean;
+  /** On the event page: a one-row summary that opens the full controls. */
+  panel?: { open: boolean; initialEnabled: boolean; onOpen: () => void };
 }) {
   const [state, setState] = useState<LightShowState | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -413,8 +414,48 @@ export default function LightShowController({
     }
   }, [listening, preset, releaseBeat, thisDeviceHoldsBeat]);
 
+  if (panel && !panel.open) {
+    const on = state ? enabled : panel.initialEnabled;
+    const status = !on
+      ? "Off. Turn it on to add the show link to tickets."
+      : [
+          state?.status === "running" ? "Running now" : "On. Tickets include the show link",
+          listening ? "this device is listening for the beat" : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+    return (
+      <section className="rounded-xl border bg-white px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ToggleSwitch
+            id={`light-show-enabled-${campaignId}`}
+            className="min-w-[14rem] flex-1 [&_label]:text-base [&_label]:font-semibold"
+            checked={on}
+            disabled={!state || busy}
+            onCheckedChange={(next) => {
+              if (!next) void releaseBeat();
+              void send({ action: next ? "enable" : "disable" });
+            }}
+            label="Flashlight Show"
+            description={status}
+          />
+          {on ? (
+            <Button type="button" variant="secondary" onClick={panel.onOpen}>
+              Open Show Controls
+            </Button>
+          ) : null}
+        </div>
+        {err ? (
+          <p className="mt-2 text-sm text-red-600" role="alert">
+            {err}
+          </p>
+        ) : null}
+      </section>
+    );
+  }
+
   return (
-    <div className={compact ? "space-y-4" : "mx-auto max-w-4xl space-y-4 px-4 py-5"}>
+    <div className="mx-auto max-w-4xl space-y-4 px-4 py-5">
       <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-slate-900">
         <h2 className="font-semibold">Read this to the crowd</h2>
         <p className="mt-1 text-sm text-slate-700">
@@ -644,7 +685,7 @@ export default function LightShowController({
             )}
           </section>
           {state ? (
-            <p className={`text-sm ${compact ? "text-slate-600" : "text-slate-300"}`}>
+            <p className="text-sm text-slate-300">
               Status: {state.status}
               {state.status === "running"
                 ? " · phones start together in about 2 seconds"
@@ -654,7 +695,7 @@ export default function LightShowController({
         </>
       ) : null}
       {err ? (
-        <p className={`text-sm ${compact ? "text-red-600" : "text-red-300"}`}>{err}</p>
+        <p className="text-sm text-red-300">{err}</p>
       ) : null}
       <Dialog open={setupOpen} onOpenChange={setSetupOpen}>
         <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto text-slate-900">

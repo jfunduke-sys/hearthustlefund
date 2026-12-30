@@ -160,7 +160,12 @@ export default async function OrganizerTutorialsPage() {
                 amount.
               </li>
               <li>
-                Optional: upload a Campaign Logo. PNG, JPG, or WebP up to 25 MB.
+                Optional: upload a Campaign Logo in Edit Payment Campaign. PNG, JPG,
+                or WebP up to 25 MB.
+              </li>
+              <li>
+                To change the name, amount, or dates later, click Edit Payment
+                Campaign at the top of the campaign page, then Save Changes.
               </li>
               <li>
                 Watch who has paid on the campaign page. Download CSV if you
@@ -225,7 +230,7 @@ export default async function OrganizerTutorialsPage() {
                 when they enter the code, then choose Single or Double at
                 checkout. Each person gets their own pass. Review guests from
                 another school under Pending Guest Approvals on the event
-                page. You can change this later in Edit Event.
+                page. You can change this later with the Edit Event button.
               </li>
               <li>
                 Optional with double tickets: add an Approval memo, such as
@@ -236,8 +241,8 @@ export default async function OrganizerTutorialsPage() {
               </li>
               <li>
                 Optional for paid events: turn on Free Student Pass to let
-                students in free. Share the private code, link, or QR code from
-                the event page. Staff check each student&apos;s ID and confirm
+                students in free. Open the Free Student Pass section on the event
+                page to share the private code, link, or QR code. Staff check each student&apos;s ID and confirm
                 before check-in.
               </li>
               <li>
@@ -246,13 +251,18 @@ export default async function OrganizerTutorialsPage() {
                 Flashlight show if you want tickets to include the show link
                 from the start.
               </li>
-              <li>Click Create Event.</li>
               <li>
-                Optional: upload an Event Logo. PNG, JPG, or WebP up to 25 MB.
+                Click Create Event. To change these settings later, click Edit
+                Event at the top of the event page, then Save Changes.
+              </li>
+              <li>
+                Optional: upload an Event Logo in Edit Event. PNG, JPG, or WebP up
+                to 25 MB.
                 AI-created event images are accepted.
               </li>
               <li>
-                Share the Ticket Join Link or QR code. Ticket sales start when
+                Share the Ticket Join Link or QR code. Click Show QR to display the
+                code. Ticket sales start when
                 you share the code. There is no separate sales start or end
                 date.
               </li>
@@ -269,8 +279,8 @@ export default async function OrganizerTutorialsPage() {
                 them up by name or email.
               </li>
               <li>
-                Open Ticket holders to see everyone with a purchased, free, or
-                comp ticket. Checked in lists guests already admitted at the
+                Open Ticket Holders to see everyone with a purchased, free, or
+                comp ticket. Checked In lists guests already admitted at the
                 door.
               </li>
               <li>
@@ -346,7 +356,7 @@ export default async function OrganizerTutorialsPage() {
           <section id="comp" className="rounded-xl border bg-white p-5">
             <h2 className="text-lg font-semibold text-hh-dark">Comp tickets</h2>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
-              <li>Open the event management page.</li>
+              <li>Open the event management page, then open Comp Tickets.</li>
               <li>
                 In Comp Tickets, enter a guest name and email, or paste a list.
               </li>
@@ -387,7 +397,7 @@ export default async function OrganizerTutorialsPage() {
                 show!”
               </li>
               <li>
-                Open light show controls. Use Copy QR Code if you want to copy
+                Click Open Show Controls on the event page. Use Copy QR Code if you want to copy
                 the light show QR. Choose Hold On, Slow Blink, Medium Blink,
                 Quick Blink, Beat Flash, Heartbeat, or Blackout / Stop.
               </li>
@@ -518,7 +528,8 @@ export default async function OrganizerTutorialsPage() {
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
               <li>
                 Add co-organizer emails when you create a campaign or event, or
-                invite them later from the management page.
+                invite them later from the Organizers section on the management
+                page.
               </li>
               <li>
                 Each invite is for that campaign or event only. Co-organizers

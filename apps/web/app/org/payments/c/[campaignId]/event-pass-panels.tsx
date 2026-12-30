@@ -9,6 +9,7 @@ import { CopyQrButton } from "@/components/copy-qr-button";
 import { OutsideGuestBadges } from "@/components/event-pass-cards";
 import { EMPTY_GUEST, GuestDetailsFields, type GuestDraft } from "@/components/guest-details-fields";
 import { Button } from "@/components/ui/button";
+import { CollapsibleSection } from "./collapsible-section";
 
 export const DOUBLE_REFUND_CONFIRM =
   "Refund this double ticket? The full amount charged will be returned to the payer and both passes will be voided.";
@@ -108,6 +109,8 @@ function DecisionButtons({ pass, action }: { pass: OrganizerPass; action: PassAc
 export function PendingGuestApprovals({ dashboard, campaignId }: { dashboard: EventPassDashboard; campaignId: string }) {
   const action = usePassAction(campaignId);
   const pending = pendingGuests(dashboard);
+  // Stays up after the last decision so the organizer sees the confirmation.
+  if (pending.length === 0 && !action.note && !action.busy) return null;
   return (
     <section id="pending-guest-approvals" className="rounded-xl border border-amber-300 bg-white p-5">
       <h2 className="font-semibold text-hh-dark">Pending Guest Approvals ({pending.length})</h2>
@@ -256,9 +259,12 @@ export function StudentPassPanel({
   if (studentCounts.revoked) stats.push(["Revoked", studentCounts.revoked]);
 
   return (
-    <section className="rounded-xl border border-violet-200 bg-white p-5">
-      <h2 className="font-semibold text-hh-dark">{FREE_STUDENT_PASS_NAME}</h2>
-      <p className="mt-1 text-sm text-slate-600">
+    <CollapsibleSection
+      title={FREE_STUDENT_PASS_NAME}
+      className="border-violet-200"
+      summary={`${studentCounts.claimed}${settings.studentCap != null ? ` of ${settings.studentCap}` : ""} claimed${studentCode ? "" : " · Claims off"}`}
+    >
+      <p className="text-sm text-slate-600">
         {studentCode
           ? "Share this private code only with students. Each student signs in to claim one pass, and staff check their student ID at the door."
           : "New claims are off. Passes already claimed still work."}
@@ -319,6 +325,6 @@ export function StudentPassPanel({
           ) : null}
         </div>
       ) : null}
-    </section>
+    </CollapsibleSection>
   );
 }

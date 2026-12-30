@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   formatAdmitCodeDisplay,
   formatEventSchedule,
@@ -38,6 +38,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import LightShowController from "./light-show/light-show-controller";
+import { CollapsibleSection } from "./collapsible-section";
 import { CopyQrButton } from "@/components/copy-qr-button";
 import {
   MAX_CAMPAIGN_LOGO_BYTES,
@@ -178,6 +179,12 @@ export default function CampaignDetailClient({
 }) {
   const router = useRouter();
   const isAdmin = role === "owner";
+  const searchParams = useSearchParams();
+  const editing = searchParams.get("edit") === "1" && isAdmin;
+  const showOpen = searchParams.get("show") === "1" && campaign.kind === "event";
+  const [noteAt, setNoteAt] = useState("top");
+  const [qrOpen, setQrOpen] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -225,8 +232,11 @@ export default function CampaignDetailClient({
   const passAction = usePassAction(campaign.id);
   const savedPasses = JSON.stringify(passDashboard?.settings ?? null);
   useEffect(() => {
+    // Leaving the editor drops unsaved changes.
     setEditPasses(eventPassDraft(JSON.parse(savedPasses)));
-  }, [savedPasses]);
+  }, [savedPasses, editing]);
+
+
 
   const passById = new Map((passDashboard?.passes ?? []).map((p) => [p.ticketId, p]));
   const allPasses = passDashboard?.passes ?? [];
@@ -289,6 +299,7 @@ export default function CampaignDetailClient({
     campaign.eventDate,
     campaign.eventStartTime,
     campaign.eventFinishTime,
+    editing,
   ]);
 
   const isEvent = campaign.kind === "event";
@@ -302,6 +313,28 @@ export default function CampaignDetailClient({
     : campaign.status;
   const listHref = isEvent ? "/org/events" : "/org/payments";
   const archived = campaignIsArchived(campaign.status, campaign.netBalance);
+  const editLabel = isEvent ? "Edit Event" : "Edit Payment Campaign";
+
+  function openEditor() {
+    setSavedNotice(null);
+    setLogoErr(null);
+    setLogoMsg(null);
+    setErr(null);
+    setMsg(null);
+    window.history.pushState(null, "", "?edit=1");
+    window.scrollTo(0, 0);
+  }
+
+  function openShow() {
+    window.history.pushState(null, "", "?show=1");
+    window.scrollTo(0, 0);
+  }
+
+  function closeEditor() {
+    setErr(null);
+    window.history.replaceState(null, "", window.location.pathname);
+    window.scrollTo(0, 0);
+  }
 
   function payUrl(token: string) {
     return `${appBase}/pay/${encodeURIComponent(token)}`;
@@ -312,6 +345,13 @@ export default function CampaignDetailClient({
   }
 
   function run(fn: () => Promise<string>) {
+    runIn("top", fn);
+  }
+
+  /** Runs an action and shows its result in the section it came from. */
+  function runIn(where: string, fn: () => Promise<string>) {
+    setNoteAt(where);
+    setSavedNotice(null);
     setErr(null);
     setMsg(null);
     start(async () => {
@@ -359,7 +399,7 @@ export default function CampaignDetailClient({
             </Link>
           </div>
         </header>
-        <main className="mx-auto max-w-3xl px-4 py-8">
+        <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
           <section className="rounded-xl border bg-white p-5">
             <p className="text-sm text-slate-600">
               This {isEvent ? "event" : "campaign"} is closed and paid out.
@@ -377,13 +417,135 @@ export default function CampaignDetailClient({
     );
   }
 
+  const tickets = campaign.eventTickets ?? [];
+  const ticketCount = String(tickets.length);
+  const validTicketCount = tickets.filter((t) => !t.refunded).length;
+  const checkedInCount = campaign.checkedInTickets?.length ?? 0;
+  const compCount = campaign.participants.filter((p) => p.complimentary && p.claimed).length;
+  const organizerCount = (campaign.accountAdmin ? 1 : 0) + campaign.coOrganizers.length;
+  const inviteCount = campaign.pendingInvites.length;
+  const logoLabel = isEvent ? "Event Logo" : "Campaign Logo";
+
+  function note(where: string) {
+    if (noteAt !== where) return null;
+    if (err) {
+      return (
+        <p className="mt-4 text-sm text-red-600" role="alert">
+          {err}
+        </p>
+      );
+    }
+    return msg ? (
+      <p className="mt-4 text-sm text-emerald-700" role="status">
+        {msg}
+      </p>
+    ) : null;
+  }
+
+  const logoFields = (
+    <>
+          <p className={`${isAdmin ? "mt-1 " : ""}text-xs text-slate-600`}>
+            Optional. Shown on pay links and flyers. PNG, JPG, or WebP up to{" "}
+            {MAX_CAMPAIGN_LOGO_MB} MB. AI-created event images are accepted.
+            {isAdmin ? " Logo changes save right away." : ""}
+          </p>
+          {campaign.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={campaign.logoUrl}
+              alt=""
+              className="mt-3 h-20 w-auto max-w-[220px] object-contain"
+            />
+          ) : (
+            <p className="mt-3 text-sm text-slate-500">No logo yet.</p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Input
+              type="file"
+              aria-label={logoLabel}
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              disabled={pending}
+              className="max-w-xs text-sm"
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                e.target.value = "";
+                if (!file) return;
+                runLogo(async () => {
+                  if (!file.type.startsWith("image/")) {
+                    throw new Error("Choose an image file (PNG, JPG, or WebP).");
+                  }
+                  if (file.size > MAX_CAMPAIGN_LOGO_BYTES) {
+                    throw new Error(
+                      `Logo must be ${MAX_CAMPAIGN_LOGO_MB} MB or smaller.`
+                    );
+                  }
+                  const supabase = createClient();
+                  const {
+                    data: { user },
+                  } = await supabase.auth.getUser();
+                  if (!user) throw new Error("Not signed in.");
+                  const safeName = file.name.replace(/[^\w.-]/g, "");
+                  const path = `${user.id}/payment-campaigns/${campaign.id}-${Date.now()}-${safeName}`;
+                  const { error: upErr } = await supabase.storage
+                    .from("logos")
+                    .upload(path, file, {
+                      upsert: false,
+                      contentType: file.type || undefined,
+                    });
+                  if (upErr) throw new Error(upErr.message);
+                  const { data: pub } = supabase.storage
+                    .from("logos")
+                    .getPublicUrl(path);
+                  await setPaymentCampaignLogo({
+                    paymentAccountId,
+                    campaignId: campaign.id,
+                    logoUrl: pub.publicUrl,
+                  });
+                  router.refresh();
+                  return isEvent ? "Event Logo updated." : "Campaign Logo updated.";
+                });
+              }}
+            />
+            {campaign.logoUrl ? (
+              <Button
+                variant="secondary"
+                disabled={pending}
+                onClick={() =>
+                  runLogo(async () => {
+                    await setPaymentCampaignLogo({
+                      paymentAccountId,
+                      campaignId: campaign.id,
+                      logoUrl: null,
+                    });
+                    router.refresh();
+                    return isEvent
+                      ? "Event Logo removed."
+                      : "Campaign Logo removed.";
+                  })
+                }
+              >
+                Remove Logo
+              </Button>
+            ) : null}
+          </div>
+          {logoErr ? (
+            <p className="mt-2 text-sm text-red-600" role="alert">
+              {logoErr}
+            </p>
+          ) : null}
+          {logoMsg ? (
+            <p className="mt-2 text-sm text-emerald-700">{logoMsg}</p>
+          ) : null}
+    </>
+  );
+
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className={`min-h-screen ${showOpen ? "bg-slate-950 text-white" : "bg-slate-50"}`}>
       <header className="bg-hh-dark text-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6">
+        <div className={`mx-auto flex ${editing ? "max-w-3xl" : showOpen ? "max-w-4xl" : "max-w-5xl"} flex-wrap items-center justify-between gap-3 px-4 py-6`}>
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-hh-primary">
-              {isEvent ? "Event" : "Payment campaign"}
+              {editing ? editLabel : showOpen ? "Flashlight Show" : isEvent ? "Event" : "Payment campaign"}
             </p>
             <h1 className="text-2xl font-extrabold">{campaign.title}</h1>
             {campaign.activityName ? (
@@ -398,16 +560,265 @@ export default function CampaignDetailClient({
               Payment collection — not fundraising.
             </p>
           </div>
-          <Link
-            href={listHref}
-            className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
-          >
-            {isEvent ? "← All Events" : "← Payment Campaigns"}
-          </Link>
+          {editing || showOpen ? (
+            <button
+              type="button"
+              onClick={closeEditor}
+              className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
+            >
+              {isEvent ? "← Back to Event" : "← Back to Campaign"}
+            </button>
+          ) : (
+            <Link
+              href={listHref}
+              className="rounded-md border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
+            >
+              {isEvent ? "← All Events" : "← Payment Campaigns"}
+            </Link>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-8 px-4 py-8">
+      {editing ? (
+        <main className="mx-auto max-w-3xl px-4 py-8">
+            <section aria-label={editLabel} className="rounded-xl border bg-white p-5 sm:p-6">
+              <div className="space-y-4">
+                <div>
+                  <Label>{isEvent ? "Event name" : "Campaign name"}</Label>
+                  <Input
+                    className="mt-1"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label>Team / club / activity (optional)</Label>
+                  <Input
+                    className="mt-1"
+                    value={editActivityName}
+                    onChange={(e) => setEditActivityName(e.target.value)}
+                    placeholder="Varsity Soccer"
+                  />
+                </div>
+                <div>
+                  <Label>Description (optional)</Label>
+                  <Input
+                    className="mt-1"
+                    value={editDesc}
+                    onChange={(e) => setEditDesc(e.target.value)}
+                  />
+                </div>
+                {campaign.kind === "event" ? (
+                  <ToggleSwitch
+                    id="free-event-edit"
+                    checked={editFreeEvent}
+                    onCheckedChange={setEditFreeEvent}
+                    label="Free Event"
+                    description={
+                      editFreeEvent
+                        ? "On — new guests get an admit code when they join. No ticket payment."
+                        : "Off — new guests pay the ticket price before they receive an admit code."
+                    }
+                  />
+                ) : null}
+                <div>
+                  <Label>
+                    {campaign.kind === "event"
+                      ? editPasses.doubleEnabled && !editFreeEvent
+                        ? "Single ticket price ($)"
+                        : "Ticket price per person ($)"
+                      : "Amount due per participant ($)"}
+                  </Label>
+                  {campaign.kind === "event" && editFreeEvent ? (
+                    <p className="mt-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-hh-dark">
+                      Free — $0.00
+                    </p>
+                  ) : (
+                    <div className="relative mt-1">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                        $
+                      </span>
+                      <Input
+                        className="pl-7"
+                        inputMode="decimal"
+                        value={editAmountDue}
+                        onChange={(e) =>
+                          setEditAmountDue(e.target.value.replace(/[^0-9.]/g, ""))
+                        }
+                        placeholder="75.00"
+                      />
+                    </div>
+                  )}
+                  <p className="mt-1 text-xs text-slate-500">
+                    Applies to new participant join links. Existing personal links
+                    keep the amount they were created with.
+                  </p>
+                </div>
+                {isEvent && !editFreeEvent ? (
+                  <EventPassSettingsFields idPrefix="edit" value={editPasses} onChange={setEditPasses} editing />
+                ) : null}
+                {campaign.kind === "event" ? (
+                  <div>
+                    <Label>Ticket limit (optional)</Label>
+                    <Input
+                      className="mt-1"
+                      inputMode="numeric"
+                      value={editMaxTickets}
+                      onChange={(e) =>
+                        setEditMaxTickets(e.target.value.replace(/[^0-9]/g, ""))
+                      }
+                      placeholder="No limit"
+                    />
+                    <p className="mt-1 text-xs text-slate-500">
+                      Leave blank for no cap. Used tickets count until they are
+                      refunded or revoked.
+                    </p>
+                  </div>
+                ) : null}
+                {isEvent ? (
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <div>
+                      <Label>Event date</Label>
+                      <Input
+                        className="mt-1"
+                        type="date"
+                        value={editEventDate}
+                        onChange={(e) => setEditEventDate(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <Label>Start time (optional)</Label>
+                      <Input
+                        className="mt-1"
+                        type="time"
+                        value={editEventStartTime}
+                        onChange={(e) => setEditEventStartTime(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <Label>Finish time (optional)</Label>
+                      <Input
+                        className="mt-1"
+                        type="time"
+                        value={editEventFinishTime}
+                        onChange={(e) => setEditEventFinishTime(e.target.value)}
+                      />
+                      <p className="mt-1 text-xs text-slate-500">
+                        If blank, the event stays Active through 11:59pm Central,
+                        then closes.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div>
+                      <Label>Start date (optional)</Label>
+                      <Input
+                        className="mt-1"
+                        type="date"
+                        value={editStartDate}
+                        onChange={(e) => setEditStartDate(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <Label>End date (optional)</Label>
+                      <Input
+                        className="mt-1"
+                        type="date"
+                        value={editEndDate}
+                        onChange={(e) => setEditEndDate(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+                {!(campaign.kind === "event" && editFreeEvent) ? (
+                <ToggleSwitch
+                  id="epf-edit-campaign"
+                  checked={editPayerCoversEpf}
+                  onCheckedChange={setEditPayerCoversEpf}
+                  label="Add checkout processing to the payer's total"
+                  description={
+                    editPayerCoversEpf
+                      ? "On — payer's checkout total includes processing (standard)."
+                      : "Off — processing is taken from the amount due."
+                  }
+                />
+                ) : null}
+                {err && noteAt === "edit" ? (
+                  <p className="text-sm text-red-600" role="alert">
+                    {err}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap gap-2 border-t pt-4">
+                <Button
+                  disabled={pending}
+                  onClick={() =>
+                    runIn("edit", async () => {
+                      const amountDue =
+                        campaign.kind === "event" && editFreeEvent
+                          ? 0
+                          : Number(editAmountDue);
+                      if (
+                        !(campaign.kind === "event" && editFreeEvent) &&
+                        (!Number.isFinite(amountDue) || amountDue <= 0)
+                      ) {
+                        throw new Error(
+                          campaign.kind === "event"
+                            ? "Enter a ticket price, or turn on Free Event."
+                            : "Enter the amount due per participant."
+                        );
+                      }
+                      await updatePaymentCampaign({
+                        paymentAccountId,
+                        campaignId: campaign.id,
+                        title: editTitle,
+                        activityName: editActivityName || null,
+                        description: editDesc,
+                        amountDue,
+                        freeEvent: campaign.kind === "event" && editFreeEvent,
+                        maxTickets:
+                          campaign.kind === "event"
+                            ? editMaxTickets.trim()
+                              ? Number(editMaxTickets)
+                              : null
+                            : undefined,
+                        startDate: isEvent ? null : editStartDate || null,
+                        endDate: isEvent ? null : editEndDate || null,
+                        eventDate: isEvent ? editEventDate || null : null,
+                        eventStartTime: isEvent
+                          ? editEventStartTime || null
+                          : null,
+                        eventFinishTime: isEvent
+                          ? editEventFinishTime || null
+                          : null,
+                        payerCoversEpf: editPayerCoversEpf,
+                        passSettings: isEvent ? eventPassSettingsFromDraft(editPasses, amountDue) : null,
+                      });
+                      router.refresh();
+                      closeEditor();
+                      setSavedNotice(isEvent ? "Event updated." : "Payment campaign updated.");
+                      return "";
+                    })
+                  }
+                >
+                  {pending ? "Saving…" : "Save Changes"}
+                </Button>
+                <Button type="button" variant="outline" disabled={pending} onClick={closeEditor}>
+                  Cancel
+                </Button>
+                </div>
+              </div>
+            </section>
+            <section className="rounded-xl border bg-white p-5 sm:p-6">
+              <h2 className="font-semibold text-hh-dark">{logoLabel}</h2>
+              {logoFields}
+            </section>
+        </main>
+      ) : null}
+
+      {/* Stays mounted behind the other screens so a running flashlight show keeps going. */}
+      <main hidden={editing} className={showOpen ? "" : "mx-auto max-w-5xl space-y-4 px-4 py-8"}>
+        <div hidden={showOpen} className="space-y-4">
         <section className="rounded-xl border bg-white p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -443,6 +854,15 @@ export default function CampaignDetailClient({
                 >
                   Door Check-in
                 </Link>
+              ) : null}
+              {isAdmin ? (
+                <button
+                  type="button"
+                  onClick={openEditor}
+                  className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
+                >
+                  {editLabel}
+                </button>
               ) : null}
               <a
                 className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
@@ -499,96 +919,16 @@ export default function CampaignDetailClient({
             </div>
           </div>
 
-          <div className="mt-5 border-t border-slate-100 pt-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
-              Organizers
+          {note("top")}
+          {savedNotice ? (
+            <p className="mt-4 text-sm text-emerald-700" role="status">
+              {savedNotice}
             </p>
-            <ul className="mt-3 flex flex-wrap gap-x-10 gap-y-4">
-              {campaign.accountAdmin ? (
-                <li className="min-w-[12rem]">
-                  <p className="text-xs font-medium text-hh-primary">
-                    {campaign.accountAdmin.role}
-                  </p>
-                  <p className="mt-0.5 text-base font-semibold text-hh-dark">
-                    {campaign.accountAdmin.name ||
-                      campaign.accountAdmin.email ||
-                      "Account Admin"}
-                  </p>
-                  {campaign.accountAdmin.title ? (
-                    <p className="mt-0.5 text-sm text-slate-600">
-                      {campaign.accountAdmin.title}
-                    </p>
-                  ) : null}
-                  {campaign.accountAdmin.email ? (
-                    <a
-                      href={`mailto:${campaign.accountAdmin.email}`}
-                      className="mt-0.5 block text-sm text-slate-600 hover:text-hh-primary hover:underline"
-                    >
-                      {campaign.accountAdmin.email}
-                    </a>
-                  ) : null}
-                </li>
-              ) : null}
-              {campaign.coOrganizers.map((m, i) => (
-                <li key={`co-${m.email ?? i}`} className="min-w-[12rem]">
-                  <p className="text-xs font-medium text-slate-500">{m.role}</p>
-                  <p className="mt-0.5 text-base font-semibold text-hh-dark">
-                    {m.name || m.email || "Co-Organizer"}
-                  </p>
-                  {m.email ? (
-                    <a
-                      href={`mailto:${m.email}`}
-                      className="mt-0.5 block text-sm text-slate-600 hover:text-hh-primary hover:underline"
-                    >
-                      {m.email}
-                    </a>
-                  ) : null}
-                </li>
-              ))}
-              {campaign.pendingInvites.map((inv, i) => (
-                <li key={`pending-${inv.email}-${i}`} className="min-w-[12rem]">
-                  <p className="text-xs font-medium text-amber-700">
-                    Invite Pending
-                  </p>
-                  <p className="mt-0.5 text-base font-semibold text-hh-dark">
-                    {inv.email}
-                  </p>
-                  <p className="mt-0.5 text-sm text-slate-500">
-                    Waiting to accept
-                  </p>
-                </li>
-              ))}
-              {!campaign.accountAdmin &&
-              campaign.coOrganizers.length === 0 &&
-              campaign.pendingInvites.length === 0 ? (
-                <li className="text-sm text-slate-500">
-                  No co-organizers on this {isEvent ? "event" : "campaign"} yet.
-                </li>
-              ) : null}
-            </ul>
-          </div>
+          ) : null}
         </section>
 
         {passDashboard && (passDashboard.settings.doubleEnabled || hasDouble) ? (
           <PendingGuestApprovals dashboard={passDashboard} campaignId={campaign.id} />
-        ) : null}
-
-        {campaign.kind === "event" ? (
-          <section className="rounded-xl border bg-white p-5">
-            <h2 className="font-semibold text-hh-dark">Flashlight Show</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Turn the show on, share the ticket link, then start and stop
-              sequences during the event. Guests join once and keep the same
-              page open.
-            </p>
-            <div className="mt-4">
-              <LightShowController
-                campaignId={campaign.id}
-                appBase={appBase}
-                compact
-              />
-            </div>
-          </section>
         ) : null}
 
         <section className="rounded-xl border bg-white p-5">
@@ -612,18 +952,26 @@ export default function CampaignDetailClient({
             </p>
           ) : (
             <p className="mt-2 text-sm text-amber-800">
-              Set an amount due in {isEvent ? "Edit Event" : "Edit Campaign"} before participants can join.
+              {isAdmin ? (
+                <>
+                  Set an amount due in{" "}
+                  <button type="button" onClick={openEditor} className="font-semibold underline">
+                    {editLabel}
+                  </button>{" "}
+                  before participants can join.
+                </>
+              ) : (
+                "The account admin needs to set an amount due before participants can join."
+              )}
             </p>
           )}
           {campaign.joinCode ? (
-            <div className="mt-3 space-y-2">
-              <p className="font-mono text-lg font-semibold tracking-wider text-hh-dark">
+            <div className="mt-4">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <p className="rounded-md bg-slate-100 px-3 py-1.5 font-mono text-lg font-semibold tracking-wider text-hh-dark">
                 {campaign.joinCode}
               </p>
-              <p className="break-all text-sm text-slate-700">
-                {joinUrl(campaign.joinCode)}
-              </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="secondary"
@@ -639,8 +987,20 @@ export default function CampaignDetailClient({
                 >
                   {joinCopied ? "Copied" : "Copy Join Link"}
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-expanded={qrOpen}
+                  aria-controls="join-qr"
+                  onClick={() => setQrOpen((open) => !open)}
+                >
+                  {qrOpen ? "Hide QR" : "Show QR"}
+                </Button>
+                <CopyQrButton
+                  qrSrc={`/api/qr?url=${encodeURIComponent(joinUrl(campaign.joinCode))}`}
+                />
                 <a
-                  className="inline-flex items-center text-sm text-hh-primary underline"
+                  className="ml-1 inline-flex items-center text-sm text-hh-primary underline"
                   href={joinUrl(campaign.joinCode)}
                   target="_blank"
                   rel="noreferrer"
@@ -648,7 +1008,9 @@ export default function CampaignDetailClient({
                   Open
                 </a>
               </div>
-              <div className="mt-4 flex flex-wrap items-start gap-4">
+              </div>
+              {qrOpen ? (
+              <div id="join-qr" className="mt-4 flex flex-wrap items-start gap-4 border-t pt-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={`/api/qr?url=${encodeURIComponent(joinUrl(campaign.joinCode))}`}
@@ -671,11 +1033,10 @@ export default function CampaignDetailClient({
                     Display this QR or share it so participants can join from
                     the Heart & Hustle app or their phone camera.
                   </p>
-                  <CopyQrButton
-                    qrSrc={`/api/qr?url=${encodeURIComponent(joinUrl(campaign.joinCode))}`}
-                  />
+                  <p className="break-all text-slate-700">{joinUrl(campaign.joinCode)}</p>
                 </div>
               </div>
+              ) : null}
             </div>
           ) : (
             <Button
@@ -699,148 +1060,9 @@ export default function CampaignDetailClient({
           )}
         </section>
 
-        {passDashboard && (passDashboard.studentCode || hasStudent) ? (
-          <StudentPassPanel
-            dashboard={passDashboard}
-            campaignId={campaign.id}
-            appBase={appBase}
-            eventTitle={campaign.title}
-            isAdmin={isAdmin}
-          />
-        ) : null}
-
         {campaign.kind === "event" ? (
-          <section className="rounded-xl border bg-white p-5">
-            <h2 className="font-semibold text-hh-dark">Comp Tickets</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Give free admission on this event. Each guest gets a one-time admit
-              code by email, and the ticket appears in My Events after they sign
-              in with that email.
-            </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="comp-name">Guest name</Label>
-                <Input
-                  id="comp-name"
-                  className="mt-1"
-                  value={compName}
-                  onChange={(e) => setCompName(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="comp-email">Guest email</Label>
-                <Input
-                  id="comp-email"
-                  className="mt-1"
-                  type="email"
-                  value={compEmail}
-                  onChange={(e) => setCompEmail(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="mt-3">
-              <Label htmlFor="comp-bulk">Or paste several guests</Label>
-              <textarea
-                id="comp-bulk"
-                className="mt-1 min-h-[88px] w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
-                placeholder={"Alex Rivera, alex@example.com\nJordan Lee <jordan@example.com>"}
-                value={compBulk}
-                onChange={(e) => setCompBulk(e.target.value)}
-              />
-            </div>
-            <Button
-              className="mt-3"
-              type="button"
-              disabled={pending}
-              onClick={() =>
-                run(async () => {
-                  const result = await addEventCompTickets({
-                    campaignId: campaign.id,
-                    guestsText: compBulk,
-                    fullName: compName,
-                    email: compEmail,
-                  });
-                  setCompName("");
-                  setCompEmail("");
-                  setCompBulk("");
-                  router.refresh();
-                  return result.message;
-                })
-              }
-            >
-              Issue Comp Ticket
-            </Button>
-            <ul className="mt-4 space-y-3">
-              {campaign.participants.filter((p) => p.complimentary).length ===
-              0 ? (
-                <li className="text-sm text-slate-500">
-                  No comp tickets yet.
-                </li>
-              ) : (
-                campaign.participants
-                  .filter((p) => p.complimentary)
-                  .map((p) => (
-                    <li
-                      key={p.id}
-                      className="flex flex-wrap items-start justify-between gap-2 border-t pt-3 text-sm"
-                    >
-                      <div>
-                        <p className="font-medium text-hh-dark">{p.fullName}</p>
-                        <p className="text-xs text-slate-500">
-                          {p.email || "No email"}
-                          {p.claimed ? " · Ticket ready" : " · Revoked"}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {p.claimed && p.email ? (
-                          <button
-                            type="button"
-                            className="text-hh-primary underline"
-                            disabled={pending}
-                            onClick={() =>
-                              run(async () =>
-                                resendEventCompTicket({
-                                  campaignId: campaign.id,
-                                  participantId: p.id,
-                                })
-                              )
-                            }
-                          >
-                            Resend email
-                          </button>
-                        ) : null}
-                        {p.claimed ? (
-                          <button
-                            type="button"
-                            className="text-red-700 underline"
-                            disabled={pending}
-                            onClick={() =>
-                              run(async () =>
-                                revokeEventCompTicket({
-                                  campaignId: campaign.id,
-                                  participantId: p.id,
-                                })
-                              )
-                            }
-                          >
-                            Revoke
-                          </button>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))
-              )}
-            </ul>
-          </section>
-        ) : null}
-
-        {campaign.kind === "event" ? (
-          <section className="rounded-xl border bg-white p-5">
-            <details open={allPasses.length > 0 || undefined}>
-              <summary className="cursor-pointer font-semibold text-hh-dark">
-                Ticket holders ({campaign.eventTickets?.length ?? 0})
-              </summary>
-              <p className="mt-2 text-sm text-slate-600">
+          <CollapsibleSection title="Ticket Holders" summary={ticketCount}>
+              <p className="text-sm text-slate-600">
                 Everyone who has a ticket for this event, including purchased,
                 free, and comp tickets.
               </p>
@@ -879,6 +1101,7 @@ export default function CampaignDetailClient({
                   <PassActionNote action={passAction} />
                 </div>
               ) : null}
+              {note("holders")}
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b text-xs uppercase text-slate-500">
@@ -971,7 +1194,7 @@ export default function CampaignDetailClient({
                                   className="text-hh-primary underline"
                                   disabled={pending}
                                   onClick={() =>
-                                    run(async () =>
+                                    runIn("holders", async () =>
                                       resendPaidEventTicket({
                                         campaignId: campaign.id,
                                         participantId: ticket.participantId!,
@@ -1003,6 +1226,7 @@ export default function CampaignDetailClient({
                                         return;
                                       }
                                       setMsg(null);
+setNoteAt("holders");
                                       setErr(null);
                                       start(async () => {
                                         try {
@@ -1045,17 +1269,12 @@ export default function CampaignDetailClient({
                   </tbody>
                 </table>
               </div>
-            </details>
-          </section>
+          </CollapsibleSection>
         ) : null}
 
         {campaign.kind === "event" ? (
-          <section className="rounded-xl border bg-white p-5">
-            <details open={(campaign.checkedInTickets?.length ?? 0) <= 12}>
-              <summary className="cursor-pointer font-semibold text-hh-dark">
-                Checked in ({campaign.checkedInTickets?.length ?? 0})
-              </summary>
-              <p className="mt-2 text-sm text-slate-600">
+          <CollapsibleSection title="Checked In" summary={`${checkedInCount} of ${Math.max(validTicketCount, checkedInCount)}`}>
+              <p className="text-sm text-slate-600">
                 Guests who have already been admitted, with the check-in time and
                 admit code.
               </p>
@@ -1099,8 +1318,7 @@ export default function CampaignDetailClient({
                   </tbody>
                 </table>
               </div>
-            </details>
-          </section>
+          </CollapsibleSection>
         ) : null}
 
         {campaign.kind !== "event" ? (
@@ -1261,6 +1479,7 @@ export default function CampaignDetailClient({
             a pending or completed payout). After payout, refund outside Heart
             &amp; Hustle.
           </p>
+          {note("payments")}
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b text-xs uppercase text-slate-500">
@@ -1359,6 +1578,7 @@ export default function CampaignDetailClient({
                                   return;
                                 }
                                 setMsg(null);
+setNoteAt("payments");
                                 setErr(null);
                                 start(async () => {
                                   try {
@@ -1402,409 +1622,297 @@ export default function CampaignDetailClient({
         </section>
         ) : null}
 
-        {isAdmin ? (
-          <section className="rounded-xl border bg-white p-5">
-            <h2 className="font-semibold text-hh-dark">{isEvent ? "Edit Event" : "Edit Campaign"}</h2>
-            <div className="mt-4 space-y-3">
+        </div>
+
+        {isEvent ? (
+          <LightShowController
+            campaignId={campaign.id}
+            appBase={appBase}
+            panel={{ open: showOpen, initialEnabled: campaign.lightShowEnabled === true, onOpen: openShow }}
+          />
+        ) : null}
+
+        <div hidden={showOpen} className="space-y-4">
+        {passDashboard && (passDashboard.studentCode || hasStudent) ? (
+          <StudentPassPanel
+            dashboard={passDashboard}
+            campaignId={campaign.id}
+            appBase={appBase}
+            eventTitle={campaign.title}
+            isAdmin={isAdmin}
+          />
+        ) : null}
+
+        {campaign.kind === "event" ? (
+          <CollapsibleSection title="Comp Tickets" summary={compCount ? `${compCount} issued` : "None issued"}>
+            <p className="text-sm text-slate-600">
+              Give free admission on this event. Each guest gets a one-time admit
+              code by email, and the ticket appears in My Events after they sign
+              in with that email.
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div>
-                <Label>{isEvent ? "Event name" : "Campaign name"}</Label>
+                <Label htmlFor="comp-name">Guest name</Label>
                 <Input
+                  id="comp-name"
                   className="mt-1"
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
+                  value={compName}
+                  onChange={(e) => setCompName(e.target.value)}
                 />
               </div>
               <div>
-                <Label>Team / club / activity (optional)</Label>
+                <Label htmlFor="comp-email">Guest email</Label>
                 <Input
+                  id="comp-email"
                   className="mt-1"
-                  value={editActivityName}
-                  onChange={(e) => setEditActivityName(e.target.value)}
-                  placeholder="Varsity Soccer"
+                  type="email"
+                  value={compEmail}
+                  onChange={(e) => setCompEmail(e.target.value)}
                 />
               </div>
-              <div>
-                <Label>Description (optional)</Label>
-                <Input
-                  className="mt-1"
-                  value={editDesc}
-                  onChange={(e) => setEditDesc(e.target.value)}
-                />
-              </div>
-              {campaign.kind === "event" ? (
-                <ToggleSwitch
-                  id="free-event-edit"
-                  checked={editFreeEvent}
-                  onCheckedChange={setEditFreeEvent}
-                  label="Free Event"
-                  description={
-                    editFreeEvent
-                      ? "On — new guests get an admit code when they join. No ticket payment."
-                      : "Off — new guests pay the ticket price before they receive an admit code."
-                  }
-                />
-              ) : null}
-              <div>
-                <Label>
-                  {campaign.kind === "event"
-                    ? editPasses.doubleEnabled && !editFreeEvent
-                      ? "Single ticket price ($)"
-                      : "Ticket price per person ($)"
-                    : "Amount due per participant ($)"}
-                </Label>
-                {campaign.kind === "event" && editFreeEvent ? (
-                  <p className="mt-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-hh-dark">
-                    Free — $0.00
+            </div>
+            <div className="mt-3">
+              <Label htmlFor="comp-bulk">Or paste several guests</Label>
+              <textarea
+                id="comp-bulk"
+                className="mt-1 min-h-[88px] w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
+                placeholder={"Alex Rivera, alex@example.com\nJordan Lee <jordan@example.com>"}
+                value={compBulk}
+                onChange={(e) => setCompBulk(e.target.value)}
+              />
+            </div>
+            <Button
+              className="mt-3"
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                runIn("comp", async () => {
+                  const result = await addEventCompTickets({
+                    campaignId: campaign.id,
+                    guestsText: compBulk,
+                    fullName: compName,
+                    email: compEmail,
+                  });
+                  setCompName("");
+                  setCompEmail("");
+                  setCompBulk("");
+                  router.refresh();
+                  return result.message;
+                })
+              }
+            >
+              Issue Comp Ticket
+            </Button>
+            {note("comp")}
+            <ul className="mt-4 space-y-3">
+              {campaign.participants.filter((p) => p.complimentary).length ===
+              0 ? (
+                <li className="text-sm text-slate-500">
+                  No comp tickets yet.
+                </li>
+              ) : (
+                campaign.participants
+                  .filter((p) => p.complimentary)
+                  .map((p) => (
+                    <li
+                      key={p.id}
+                      className="flex flex-wrap items-start justify-between gap-2 border-t pt-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-medium text-hh-dark">{p.fullName}</p>
+                        <p className="text-xs text-slate-500">
+                          {p.email || "No email"}
+                          {p.claimed ? " · Ticket ready" : " · Revoked"}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {p.claimed && p.email ? (
+                          <button
+                            type="button"
+                            className="text-hh-primary underline"
+                            disabled={pending}
+                            onClick={() =>
+                              runIn("comp", async () =>
+                                resendEventCompTicket({
+                                  campaignId: campaign.id,
+                                  participantId: p.id,
+                                })
+                              )
+                            }
+                          >
+                            Resend email
+                          </button>
+                        ) : null}
+                        {p.claimed ? (
+                          <button
+                            type="button"
+                            className="text-red-700 underline"
+                            disabled={pending}
+                            onClick={() =>
+                              runIn("comp", async () =>
+                                revokeEventCompTicket({
+                                  campaignId: campaign.id,
+                                  participantId: p.id,
+                                })
+                              )
+                            }
+                          >
+                            Revoke
+                          </button>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))
+              )}
+            </ul>
+          </CollapsibleSection>
+        ) : null}
+
+        <CollapsibleSection
+          title="Organizers"
+          summary={`${organizerCount}${inviteCount ? ` · ${inviteCount} invited` : ""}`}
+        >
+            <ul className="flex flex-wrap gap-x-10 gap-y-4">
+              {campaign.accountAdmin ? (
+                <li className="min-w-[12rem]">
+                  <p className="text-xs font-medium text-hh-primary">
+                    {campaign.accountAdmin.role}
                   </p>
-                ) : (
-                  <div className="relative mt-1">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
-                      $
-                    </span>
-                    <Input
-                      className="pl-7"
-                      inputMode="decimal"
-                      value={editAmountDue}
-                      onChange={(e) =>
-                        setEditAmountDue(e.target.value.replace(/[^0-9.]/g, ""))
-                      }
-                      placeholder="75.00"
-                    />
-                  </div>
-                )}
-                <p className="mt-1 text-xs text-slate-500">
-                  Applies to new participant join links. Existing personal links
-                  keep the amount they were created with.
-                </p>
-              </div>
-              {isEvent && !editFreeEvent ? (
-                <EventPassSettingsFields idPrefix="edit" value={editPasses} onChange={setEditPasses} editing />
+                  <p className="mt-0.5 text-base font-semibold text-hh-dark">
+                    {campaign.accountAdmin.name ||
+                      campaign.accountAdmin.email ||
+                      "Account Admin"}
+                  </p>
+                  {campaign.accountAdmin.title ? (
+                    <p className="mt-0.5 text-sm text-slate-600">
+                      {campaign.accountAdmin.title}
+                    </p>
+                  ) : null}
+                  {campaign.accountAdmin.email ? (
+                    <a
+                      href={`mailto:${campaign.accountAdmin.email}`}
+                      className="mt-0.5 block text-sm text-slate-600 hover:text-hh-primary hover:underline"
+                    >
+                      {campaign.accountAdmin.email}
+                    </a>
+                  ) : null}
+                </li>
               ) : null}
-              {campaign.kind === "event" ? (
+              {campaign.coOrganizers.map((m, i) => (
+                <li key={`co-${m.email ?? i}`} className="min-w-[12rem]">
+                  <p className="text-xs font-medium text-slate-500">{m.role}</p>
+                  <p className="mt-0.5 text-base font-semibold text-hh-dark">
+                    {m.name || m.email || "Co-Organizer"}
+                  </p>
+                  {m.email ? (
+                    <a
+                      href={`mailto:${m.email}`}
+                      className="mt-0.5 block text-sm text-slate-600 hover:text-hh-primary hover:underline"
+                    >
+                      {m.email}
+                    </a>
+                  ) : null}
+                </li>
+              ))}
+              {campaign.pendingInvites.map((inv, i) => (
+                <li key={`pending-${inv.email}-${i}`} className="min-w-[12rem]">
+                  <p className="text-xs font-medium text-amber-700">
+                    Invite Pending
+                  </p>
+                  <p className="mt-0.5 text-base font-semibold text-hh-dark">
+                    {inv.email}
+                  </p>
+                  <p className="mt-0.5 text-sm text-slate-500">
+                    Waiting to accept
+                  </p>
+                </li>
+              ))}
+              {!campaign.accountAdmin &&
+              campaign.coOrganizers.length === 0 &&
+              campaign.pendingInvites.length === 0 ? (
+                <li className="text-sm text-slate-500">
+                  No co-organizers on this {isEvent ? "event" : "campaign"} yet.
+                </li>
+              ) : null}
+            </ul>
+          {isAdmin ? (
+            <div className="mt-5 border-t pt-5">
+              <h3 className="text-sm font-semibold text-hh-dark">Invite Co-Organizers</h3>
+              <p className="mt-1 text-xs text-slate-600">
+                Account Admin is always a co-organizer. Invite a coach, teacher,
+                or staff for this {isEvent ? "event" : "campaign"} only.
+                {campaign.kind === "event"
+                  ? " For door check-in, invite each scanner. They sign in on their own phone or laptop and can scan at the same time."
+                  : ""}
+              </p>
+
+              <div className="mt-3 space-y-2">
                 <div>
-                  <Label>Ticket limit (optional)</Label>
-                  <Input
-                    className="mt-1"
-                    inputMode="numeric"
-                    value={editMaxTickets}
-                    onChange={(e) =>
-                      setEditMaxTickets(e.target.value.replace(/[^0-9]/g, ""))
-                    }
-                    placeholder="No limit"
+                  <Label htmlFor="invite-emails">Emails</Label>
+                  <textarea
+                    id="invite-emails"
+                    className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
+                    rows={3}
+                    value={shareEmails}
+                    onChange={(e) => setShareEmails(e.target.value)}
+                    placeholder={"coach@school.edu\nteacher@school.edu"}
                   />
                   <p className="mt-1 text-xs text-slate-500">
-                    Leave blank for no cap. Used tickets count until they are
-                    refunded or revoked.
+                    Invite multiple people at once — commas or new lines.
                   </p>
                 </div>
-              ) : null}
-              {isEvent ? (
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <div>
-                    <Label>Event date</Label>
-                    <Input
-                      className="mt-1"
-                      type="date"
-                      value={editEventDate}
-                      onChange={(e) => setEditEventDate(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label>Start time (optional)</Label>
-                    <Input
-                      className="mt-1"
-                      type="time"
-                      value={editEventStartTime}
-                      onChange={(e) => setEditEventStartTime(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label>Finish time (optional)</Label>
-                    <Input
-                      className="mt-1"
-                      type="time"
-                      value={editEventFinishTime}
-                      onChange={(e) => setEditEventFinishTime(e.target.value)}
-                    />
-                    <p className="mt-1 text-xs text-slate-500">
-                      If blank, the event stays Active through 11:59pm Central,
-                      then closes.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div>
-                    <Label>Start date (optional)</Label>
-                    <Input
-                      className="mt-1"
-                      type="date"
-                      value={editStartDate}
-                      onChange={(e) => setEditStartDate(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label>End date (optional)</Label>
-                    <Input
-                      className="mt-1"
-                      type="date"
-                      value={editEndDate}
-                      onChange={(e) => setEditEndDate(e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-              {!(campaign.kind === "event" && editFreeEvent) ? (
-              <ToggleSwitch
-                id="epf-edit-campaign"
-                checked={editPayerCoversEpf}
-                onCheckedChange={setEditPayerCoversEpf}
-                label="Add checkout processing to the payer's total"
-                description={
-                  editPayerCoversEpf
-                    ? "On — payer's checkout total includes processing (standard)."
-                    : "Off — processing is taken from the amount due."
-                }
-              />
-              ) : null}
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() =>
-                  run(async () => {
-                    const amountDue =
-                      campaign.kind === "event" && editFreeEvent
-                        ? 0
-                        : Number(editAmountDue);
-                    if (
-                      !(campaign.kind === "event" && editFreeEvent) &&
-                      (!Number.isFinite(amountDue) || amountDue <= 0)
-                    ) {
-                      throw new Error(
-                        campaign.kind === "event"
-                          ? "Enter a ticket price, or turn on Free Event."
-                          : "Enter the amount due per participant."
-                      );
-                    }
-                    await updatePaymentCampaign({
-                      paymentAccountId,
-                      campaignId: campaign.id,
-                      title: editTitle,
-                      activityName: editActivityName || null,
-                      description: editDesc,
-                      amountDue,
-                      freeEvent: campaign.kind === "event" && editFreeEvent,
-                      maxTickets:
-                        campaign.kind === "event"
-                          ? editMaxTickets.trim()
-                            ? Number(editMaxTickets)
-                            : null
-                          : undefined,
-                      startDate: isEvent ? null : editStartDate || null,
-                      endDate: isEvent ? null : editEndDate || null,
-                      eventDate: isEvent ? editEventDate || null : null,
-                      eventStartTime: isEvent
-                        ? editEventStartTime || null
-                        : null,
-                      eventFinishTime: isEvent
-                        ? editEventFinishTime || null
-                        : null,
-                      payerCoversEpf: editPayerCoversEpf,
-                      passSettings: isEvent ? eventPassSettingsFromDraft(editPasses, amountDue) : null,
-                    });
-                    router.refresh();
-                    return isEvent ? "Event updated." : "Campaign updated.";
-                  })
-                }
-              >
-                Save Changes
-              </Button>
-            </div>
-          </section>
-        ) : null}
-
-        <section className="rounded-xl border bg-white p-5">
-          <h2 className="font-semibold text-hh-dark">
-            {isEvent ? "Event Logo" : "Campaign Logo"}
-          </h2>
-          <p className="mt-1 text-xs text-slate-600">
-            Optional. Shown on pay links and flyers. PNG, JPG, or WebP up to{" "}
-            {MAX_CAMPAIGN_LOGO_MB} MB. AI-created event images are accepted.
-          </p>
-          {campaign.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={campaign.logoUrl}
-              alt=""
-              className="mt-3 h-20 w-auto max-w-[220px] object-contain"
-            />
-          ) : (
-            <p className="mt-3 text-sm text-slate-500">No logo yet.</p>
-          )}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              disabled={pending}
-              className="max-w-xs text-sm"
-              onChange={(e) => {
-                const file = e.target.files?.[0] ?? null;
-                e.target.value = "";
-                if (!file) return;
-                runLogo(async () => {
-                  if (!file.type.startsWith("image/")) {
-                    throw new Error("Choose an image file (PNG, JPG, or WebP).");
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() =>
+                    runIn("invite", async () => {
+                      const emails = shareEmails
+                        .split(/[\n,;]+/)
+                        .map((e) => e.trim())
+                        .filter(Boolean);
+                      if (emails.length < 1) {
+                        throw new Error("Enter at least one email.");
+                      }
+                      const res = await invitePaymentCampaignCoOrganizers({
+                        paymentAccountId,
+                        campaignId: campaign.id,
+                        emails,
+                      });
+                      if (res.inviteUrls[0]) {
+                        await navigator.clipboard
+                          .writeText(res.inviteUrls[0])
+                          .catch(() => undefined);
+                      }
+                      setShareEmails("");
+                      router.refresh();
+                      const failed =
+                        res.failedEmails.length > 0
+                          ? ` Failed: ${res.failedEmails.join(", ")}.`
+                          : "";
+                      if (res.emailSent) {
+                        return `Invited ${res.invitedCount} co-organizer(s).${failed}`;
+                      }
+                      if (res.emailSkipped) {
+                        return `Created ${res.invitedCount} invite(s) (email not configured on server).${failed}`;
+                      }
+                      return `Created ${res.invitedCount} invite(s).${failed}`;
+                    })
                   }
-                  if (file.size > MAX_CAMPAIGN_LOGO_BYTES) {
-                    throw new Error(
-                      `Logo must be ${MAX_CAMPAIGN_LOGO_MB} MB or smaller.`
-                    );
-                  }
-                  const supabase = createClient();
-                  const {
-                    data: { user },
-                  } = await supabase.auth.getUser();
-                  if (!user) throw new Error("Not signed in.");
-                  const safeName = file.name.replace(/[^\w.-]/g, "");
-                  const path = `${user.id}/payment-campaigns/${campaign.id}-${Date.now()}-${safeName}`;
-                  const { error: upErr } = await supabase.storage
-                    .from("logos")
-                    .upload(path, file, {
-                      upsert: false,
-                      contentType: file.type || undefined,
-                    });
-                  if (upErr) throw new Error(upErr.message);
-                  const { data: pub } = supabase.storage
-                    .from("logos")
-                    .getPublicUrl(path);
-                  await setPaymentCampaignLogo({
-                    paymentAccountId,
-                    campaignId: campaign.id,
-                    logoUrl: pub.publicUrl,
-                  });
-                  router.refresh();
-                  return isEvent ? "Event Logo updated." : "Campaign Logo updated.";
-                });
-              }}
-            />
-            {campaign.logoUrl ? (
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() =>
-                  runLogo(async () => {
-                    await setPaymentCampaignLogo({
-                      paymentAccountId,
-                      campaignId: campaign.id,
-                      logoUrl: null,
-                    });
-                    router.refresh();
-                    return isEvent
-                      ? "Event Logo removed."
-                      : "Campaign Logo removed.";
-                  })
-                }
-              >
-                Remove Logo
-              </Button>
-            ) : null}
-          </div>
-          {logoErr ? (
-            <p className="mt-2 text-sm text-red-600" role="alert">
-              {logoErr}
-            </p>
-          ) : null}
-          {logoMsg ? (
-            <p className="mt-2 text-sm text-emerald-700">{logoMsg}</p>
-          ) : null}
-        </section>
-
-        {isAdmin ? (
-          <section className="rounded-xl border bg-white p-5">
-            <h2 className="font-semibold text-hh-dark">
-              Share with a Co-Organizer
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Account Admin is always a co-organizer. Invite a coach, teacher,
-              or staff for this {isEvent ? "event" : "campaign"} only.
-              {campaign.kind === "event"
-                ? " For door check-in, invite each scanner. They sign in on their own phone or laptop and can scan at the same time."
-                : ""}
-            </p>
-            {(campaign.coOrganizers.length > 0 ||
-              campaign.pendingInvites.length > 0) && (
-              <ul className="mt-3 text-sm text-slate-700">
-                {campaign.coOrganizers.map((m, i) => (
-                  <li key={`m-${i}`}>
-                    {m.name ? `${m.name} · ` : ""}
-                    {m.email ?? "Member"} · Co-Organizer
-                  </li>
-                ))}
-                {campaign.pendingInvites.map((inv, i) => (
-                  <li key={`p-${i}`}>{inv.email} · Invite Pending</li>
-                ))}
-              </ul>
-            )}
-            <div className="mt-3 space-y-2">
-              <div>
-                <Label>Emails</Label>
-                <textarea
-                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
-                  rows={3}
-                  value={shareEmails}
-                  onChange={(e) => setShareEmails(e.target.value)}
-                  placeholder={"coach@school.edu\nteacher@school.edu"}
-                />
-                <p className="mt-1 text-xs text-slate-500">
-                  Invite multiple people at once — commas or new lines.
-                </p>
+                >
+                  Send invite emails
+                </Button>
               </div>
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() =>
-                  run(async () => {
-                    const emails = shareEmails
-                      .split(/[\n,;]+/)
-                      .map((e) => e.trim())
-                      .filter(Boolean);
-                    if (emails.length < 1) {
-                      throw new Error("Enter at least one email.");
-                    }
-                    const res = await invitePaymentCampaignCoOrganizers({
-                      paymentAccountId,
-                      campaignId: campaign.id,
-                      emails,
-                    });
-                    if (res.inviteUrls[0]) {
-                      await navigator.clipboard
-                        .writeText(res.inviteUrls[0])
-                        .catch(() => undefined);
-                    }
-                    setShareEmails("");
-                    router.refresh();
-                    const failed =
-                      res.failedEmails.length > 0
-                        ? ` Failed: ${res.failedEmails.join(", ")}.`
-                        : "";
-                    if (res.emailSent) {
-                      return `Invited ${res.invitedCount} co-organizer(s).${failed}`;
-                    }
-                    if (res.emailSkipped) {
-                      return `Created ${res.invitedCount} invite(s) (email not configured on server).${failed}`;
-                    }
-                    return `Created ${res.invitedCount} invite(s).${failed}`;
-                  })
-                }
-              >
-                Send invite emails
-              </Button>
+              {note("invite")}
             </div>
-          </section>
-        ) : null}
+          ) : null}
+        </CollapsibleSection>
 
-        {err ? <p className="text-sm text-red-600">{err}</p> : null}
-        {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
+        {!isAdmin ? (
+          <CollapsibleSection title={logoLabel} summary={campaign.logoUrl ? "Uploaded" : "None"}>
+            {logoFields}
+          </CollapsibleSection>
+        ) : null}
+        </div>
       </main>
 
       <PayoutChooser
