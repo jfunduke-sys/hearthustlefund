@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  beatCaptureErrorMessage,
   createLiveBeatTracker,
   estimateBeatZeroFromOdf,
   estimateTempoFromOdf,
@@ -184,5 +185,14 @@ describe("live beat tracker", () => {
     }
     const lateDropout = dropoutHits.filter((playAt) => playAt > 5900);
     assert.equal(lateDropout.length, 0);
+  });
+});
+
+describe("beat capture errors", () => {
+  it("explains a blocked microphone", () => {
+    const denied = Object.assign(new Error("Permission denied by user"), { name: "NotAllowedError" });
+    assert.match(beatCaptureErrorMessage(denied, "microphone"), /needs microphone access/);
+    assert.match(beatCaptureErrorMessage(denied, "computer"), /Chrome needs permission/);
+    assert.equal(beatCaptureErrorMessage(new Error("Custom"), "microphone"), "Custom");
   });
 });

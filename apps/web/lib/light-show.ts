@@ -10,9 +10,13 @@ export type LightShowPreset =
   | "beat_flash"
   | "heartbeat";
 
+export const LIGHT_SHOW_ENDED_MESSAGE = "This event has ended, so the flashlight show is off.";
+
 export type LightShowState = {
   campaignId: string;
   enabled: boolean;
+  /** The event is closed or past its end. The show stays off until it reopens. */
+  eventEnded?: boolean;
   joinCode: string | null;
   title: string;
   status: LightShowStatus;

@@ -21,6 +21,7 @@ import { POST as checkout } from "../app/api/create-program-checkout/route";
 import { POST as orgPasses } from "../app/api/org/event-passes/route";
 import * as studentApi from "../app/api/student-pass/route";
 import { POST as signup } from "../app/api/public/payment-participant-signup/route";
+import { loadLightShowCampaignById, loadOrCreateLightShowSession, publicLightShowStateForCampaign, toLightShowState } from "./light-show-server";
 import { GET as lightShow } from "../app/api/public/light-show/[code]/route";
 import { GET as mobileEvents } from "../app/api/mobile/payment-participant/route";
 
@@ -425,4 +426,34 @@ test("the approval memo shows only while an outside guest is pending", async () 
   assert.equal((await enable({})).doubleMemo, "Turn in the slip.");
   await enable({ double: 35, memo: null });
   assert.equal((await loadEventPassSettings(event.id)).doubleMemo, null);
+});
+
+test("the light show is off once the event is closed or past", async () => {
+  const { main } = await buyDouble();
+  const load = async () => {
+    const c = (await loadLightShowCampaignById(event.id))!;
+    return toLightShowState(c, await loadOrCreateLightShowSession(c));
+  };
+  assert.equal((await load()).enabled, true);
+  const session = db.t("light_show_sessions")[0]!;
+  session.status = "running";
+
+  event.status = "closed";
+  const closed = await load();
+  assert.equal(closed.enabled, false);
+  assert.equal(closed.eventEnded, true);
+  assert.equal(closed.status, "ended");
+  assert.equal((await publicLightShowStateForCampaign(event.id))?.enabled, false);
+  const res = await show(main);
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).eventEnded, true);
+
+  event.status = "open";
+  const reopened = await load();
+  assert.equal(reopened.enabled, true);
+  assert.equal(reopened.status, "ended");
+
+  event.event_date = "2020-01-01";
+  assert.equal((await load()).enabled, false);
+  assert.equal((await show(main)).status, 403);
 });

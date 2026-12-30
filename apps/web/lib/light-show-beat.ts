@@ -35,6 +35,22 @@ export function canCaptureComputerAudio(): boolean {
   return true;
 }
 
+/** Turns raw browser permission errors into something an organizer can act on. */
+export function beatCaptureErrorMessage(e: unknown, source: BeatAudioSource): string {
+  const name = e && typeof e === "object" && "name" in e ? String(e.name) : "";
+  const message = e instanceof Error ? e.message : "";
+  const denied = name === "NotAllowedError" || name === "PermissionDeniedError" || /permission denied/i.test(message);
+  if (source === "computer") {
+    if (denied || !message) return "Chrome needs permission to share the music audio from this computer.";
+    return message;
+  }
+  if (name === "NotFoundError") return "No microphone was found on this device.";
+  if (denied || !message) {
+    return "Beat Flash needs microphone access. Allow the microphone for this site in your browser settings, then turn the beat microphone on again.";
+  }
+  return message;
+}
+
 export async function captureOrganizerMicStream(): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia({
     audio: {

@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import {
+  lightShowEventEnded,
   loadLightShowCampaignByCode,
   loadLightShowCampaignById,
   loadOrCreateLightShowSession,
   toPublicLightShowState,
 } from "@/lib/light-show-server";
+import { LIGHT_SHOW_ENDED_MESSAGE } from "@/lib/light-show";
 import { parsePassLightShowCode } from "@heart-and-hustle/shared";
 import { resolvePassLightShow } from "@/lib/event-passes";
 
@@ -30,6 +32,13 @@ export async function GET(
   }
   if (!campaign) {
     return NextResponse.json({ error: "Show not found." }, { status: 404 });
+  }
+  if (lightShowEventEnded(campaign)) {
+    await loadOrCreateLightShowSession(campaign).catch(() => undefined);
+    return NextResponse.json(
+      { error: LIGHT_SHOW_ENDED_MESSAGE, eventEnded: true },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
   }
   if (campaign.light_show_enabled !== true) {
     return NextResponse.json(

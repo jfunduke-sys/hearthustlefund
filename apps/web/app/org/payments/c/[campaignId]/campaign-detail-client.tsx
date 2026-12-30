@@ -1628,7 +1628,12 @@ setNoteAt("payments");
           <LightShowController
             campaignId={campaign.id}
             appBase={appBase}
-            panel={{ open: showOpen, initialEnabled: campaign.lightShowEnabled === true, onOpen: openShow }}
+            panel={{
+              open: showOpen,
+              initialEnabled: campaign.lightShowEnabled === true,
+              initialEnded: displayStatus === "closed",
+              onOpen: openShow,
+            }}
           />
         ) : null}
 

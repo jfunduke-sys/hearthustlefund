@@ -13,6 +13,7 @@ import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { CopyQrButton } from "@/components/copy-qr-button";
 import { createClient } from "@/lib/supabase/client";
 import {
+  LIGHT_SHOW_ENDED_MESSAGE,
   LIGHT_SHOW_PRESETS,
   lightShowChannel,
   parseLightShowHit,
@@ -21,6 +22,7 @@ import {
   type LightShowState,
 } from "@/lib/light-show";
 import {
+  beatCaptureErrorMessage,
   canCaptureComputerAudio,
   captureOrganizerComputerAudioStream,
   captureOrganizerMicStream,
@@ -58,7 +60,7 @@ export default function LightShowController({
   campaignId: string;
   appBase: string;
   /** On the event page: a one-row summary that opens the full controls. */
-  panel?: { open: boolean; initialEnabled: boolean; onOpen: () => void };
+  panel?: { open: boolean; initialEnabled: boolean; initialEnded: boolean; onOpen: () => void };
 }) {
   const [state, setState] = useState<LightShowState | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -314,13 +316,7 @@ export default function LightShowController({
       stream?.getTracks().forEach((track) => track.stop());
       micBlockedRef.current = true;
       await send({ action: "beat_release" });
-      setErr(
-        e instanceof Error
-          ? e.message
-          : beatAudioSourceRef.current === "computer"
-            ? "Chrome needs permission to share the music audio from this computer."
-            : "Microphone permission is needed so this device can follow the beat."
-      );
+      setErr(beatCaptureErrorMessage(e, beatAudioSourceRef.current));
     } finally {
       startingListenRef.current = false;
     }
@@ -369,7 +365,13 @@ export default function LightShowController({
     return `${origin}/show/${encodeURIComponent(joinCode)}`;
   }, [appBase, joinCode]);
   const qrSrc = showUrl ? `/api/qr?url=${encodeURIComponent(showUrl)}` : "";
-  const enabled = state?.enabled === true;
+  const eventEnded = state ? state.eventEnded === true : panel?.initialEnded === true;
+  const enabled = state?.enabled === true && !eventEnded;
+  useEffect(() => {
+    if (!eventEnded) return;
+    stopListen();
+    setErr(null);
+  }, [eventEnded, stopListen]);
   const holderActive = state?.beatListenerActive === true;
   const thisDeviceHoldsBeat =
     holderActive &&
@@ -415,8 +417,10 @@ export default function LightShowController({
   }, [listening, preset, releaseBeat, thisDeviceHoldsBeat]);
 
   if (panel && !panel.open) {
-    const on = state ? enabled : panel.initialEnabled;
-    const status = !on
+    const on = state ? enabled : panel.initialEnabled && !eventEnded;
+    const status = eventEnded
+      ? LIGHT_SHOW_ENDED_MESSAGE
+      : !on
       ? "Off. Turn it on to add the show link to tickets."
       : [
           state?.status === "running" ? "Running now" : "On. Tickets include the show link",
@@ -431,7 +435,7 @@ export default function LightShowController({
             id={`light-show-enabled-${campaignId}`}
             className="min-w-[14rem] flex-1 [&_label]:text-base [&_label]:font-semibold"
             checked={on}
-            disabled={!state || busy}
+            disabled={!state || busy || eventEnded}
             onCheckedChange={(next) => {
               if (!next) void releaseBeat();
               void send({ action: next ? "enable" : "disable" });
@@ -445,7 +449,7 @@ export default function LightShowController({
             </Button>
           ) : null}
         </div>
-        {err ? (
+        {err && !eventEnded ? (
           <p className="mt-2 text-sm text-red-600" role="alert">
             {err}
           </p>
@@ -456,6 +460,7 @@ export default function LightShowController({
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 px-4 py-5">
+      {eventEnded ? null : (
       <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-slate-900">
         <h2 className="font-semibold">Read this to the crowd</h2>
         <p className="mt-1 text-sm text-slate-700">
@@ -472,17 +477,23 @@ export default function LightShowController({
           <p>Thank you, and enjoy the show!</p>
         </div>
       </section>
+      )}
 
       <section className="rounded-2xl bg-white p-4 text-slate-900">
         <ToggleSwitch
           id={`light-show-enabled-${campaignId}`}
           checked={enabled}
+          disabled={eventEnded}
           onCheckedChange={(on) => {
             if (!on) void releaseBeat();
             void send({ action: on ? "enable" : "disable" });
           }}
           label="Flashlight show"
-          description="Turn this on before the event. Guests join once from the ticket and keep that same link open for every sequence."
+          description={
+            eventEnded
+              ? LIGHT_SHOW_ENDED_MESSAGE
+              : "Turn this on before the event. Guests join once from the ticket and keep that same link open for every sequence."
+          }
         />
         {enabled ? (
           <>
@@ -694,7 +705,7 @@ export default function LightShowController({
           ) : null}
         </>
       ) : null}
-      {err ? (
+      {err && !eventEnded ? (
         <p className="text-sm text-red-300">{err}</p>
       ) : null}
       <Dialog open={setupOpen} onOpenChange={setSetupOpen}>

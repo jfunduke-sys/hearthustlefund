@@ -194,10 +194,12 @@ export default function ShowPlayer({ code }: { code: string }) {
         cache: "no-store",
       })
         .then(async (res) => {
-          if (code.startsWith("pass-") && (res.status === 403 || res.status === 404)) {
-            const body = (await res.json().catch(() => ({}))) as { error?: string };
-            setErr(body.error || "This pass can no longer join the show.");
-            setPhase("notice");
+          if (res.status === 403 || res.status === 404) {
+            const body = (await res.json().catch(() => ({}))) as { error?: string; eventEnded?: boolean };
+            if (body.eventEnded || code.startsWith("pass-")) {
+              setErr(body.error || "This pass can no longer join the show.");
+              setPhase("notice");
+            }
             return null;
           }
           return res.json();

@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireEventCheckInAccess } from "@/lib/event-check-in-access";
 import { allocateLightShowJoinCode } from "@/lib/event-tickets";
 import {
+  LIGHT_SHOW_ENDED_MESSAGE,
   isBeatDeviceId,
   isLightShowPreset,
   normalizeLightShowPreset,
@@ -14,6 +15,7 @@ import {
   broadcastLightShowState,
   claimBeatListener,
   heartbeatBeatListener,
+  lightShowEventEnded,
   loadLightShowCampaignById,
   loadOrCreateLightShowSession,
   loadOrganizerBeatLabel,
@@ -65,6 +67,12 @@ export async function POST(request: Request) {
     let campaign = await loadLightShowCampaignById(campaignId);
     if (!campaign) {
       return NextResponse.json({ error: "Event not found." }, { status: 404 });
+    }
+
+    if (lightShowEventEnded(campaign)) {
+      const state = toLightShowState(campaign, await loadOrCreateLightShowSession(campaign));
+      if (action === "beat_release") return NextResponse.json(state);
+      return NextResponse.json({ ...state, error: LIGHT_SHOW_ENDED_MESSAGE }, { status: 409 });
     }
 
     if (!campaign.light_show_join_code) {

@@ -406,6 +406,11 @@ export default async function OrganizerTutorialsPage() {
                 You can run more than one show during the event on the same
                 guest link.
               </li>
+              <li>
+                The light show turns off when the event closes or passes its
+                end time. If you reopen the event, your previous on or off
+                setting comes back.
+              </li>
             </ol>
             <h3 className="mt-4 font-semibold text-hh-dark">Beat Flash</h3>
             <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm text-slate-700">

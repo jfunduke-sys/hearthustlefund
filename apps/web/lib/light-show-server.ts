@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { TICKET_EVENT_COLUMNS, ticketEventInfoFromRow } from "@/lib/ticket-event-info";
 import {
   BEAT_LISTENER_STALE_MS,
   LIGHT_SHOW_BRAND_COLORS,
@@ -23,7 +24,22 @@ type CampaignLightRow = {
   theme_primary_color?: string | null;
   theme_secondary_color?: string | null;
   theme_accent_color?: string | null;
+  status?: string | null;
+  event_date?: string | null;
+  event_start_time?: string | null;
+  event_finish_time?: string | null;
 };
+
+const CAMPAIGN_SELECT = `id, title, kind, light_show_join_code, light_show_enabled, theme_primary_color, theme_secondary_color, theme_accent_color, ${TICKET_EVENT_COLUMNS}`;
+
+export function lightShowEventEnded(campaign: CampaignLightRow): boolean {
+  return ticketEventInfoFromRow(campaign).eventEnded;
+}
+
+/** The saved choice is kept, so reopening the event brings the show back. */
+function lightShowOn(campaign: CampaignLightRow): boolean {
+  return campaign.light_show_enabled === true && !lightShowEventEnded(campaign);
+}
 
 type SessionRow = {
   payment_campaign_id: string;
@@ -53,9 +69,7 @@ export async function loadLightShowCampaignByCode(
   const admin = createAdminClient();
   const { data } = await admin
     .from("payment_campaigns")
-    .select(
-      "id, title, kind, light_show_join_code, light_show_enabled, theme_primary_color, theme_secondary_color, theme_accent_color"
-    )
+    .select(CAMPAIGN_SELECT)
     .eq("light_show_join_code", code)
     .maybeSingle();
   if (!data || data.kind !== "event") return null;
@@ -68,9 +82,7 @@ export async function loadLightShowCampaignById(
   const admin = createAdminClient();
   const { data } = await admin
     .from("payment_campaigns")
-    .select(
-      "id, title, kind, light_show_join_code, light_show_enabled, theme_primary_color, theme_secondary_color, theme_accent_color"
-    )
+    .select(CAMPAIGN_SELECT)
     .eq("id", campaignId)
     .maybeSingle();
   if (!data || data.kind !== "event") return null;
@@ -78,6 +90,29 @@ export async function loadLightShowCampaignById(
 }
 
 export async function loadOrCreateLightShowSession(
+  campaign: CampaignLightRow
+): Promise<SessionRow> {
+  const session = await findOrCreateSession(campaign);
+  if (!lightShowEventEnded(campaign)) return session;
+  if (session.status !== "running" && !session.beat_listener_user_id) return session;
+  // Stop for good, so reopening the event does not restart a sequence.
+  const stopped = {
+    status: "ended",
+    epoch: (Number(session.epoch) || 0) + 1,
+    beat_listener_user_id: null,
+    beat_listener_device_id: null,
+    beat_listener_name: null,
+    beat_listener_role: null,
+    beat_listener_heartbeat_at: null,
+  };
+  await createAdminClient()
+    .from("light_show_sessions")
+    .update({ ...stopped, updated_at: new Date().toISOString() })
+    .eq("payment_campaign_id", campaign.id);
+  return { ...session, ...stopped };
+}
+
+async function findOrCreateSession(
   campaign: CampaignLightRow
 ): Promise<SessionRow> {
   const admin = createAdminClient();
@@ -124,7 +159,8 @@ export function toLightShowState(
 ): LightShowState {
   return {
     campaignId: campaign.id,
-    enabled: campaign.light_show_enabled === true,
+    enabled: lightShowOn(campaign),
+    eventEnded: lightShowEventEnded(campaign),
     joinCode: campaign.light_show_join_code ?? null,
     title: campaign.title || "Event",
     status: isLightShowStatus(session.status) ? session.status : "idle",
@@ -427,6 +463,6 @@ export async function publicLightShowStateForCampaign(
   if (!campaign?.light_show_join_code) return null;
   return {
     joinCode: campaign.light_show_join_code,
-    enabled: campaign.light_show_enabled === true,
+    enabled: lightShowOn(campaign),
   };
 }
