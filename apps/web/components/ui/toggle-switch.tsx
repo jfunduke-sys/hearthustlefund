@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { InfoTip } from "@/components/ui/info-tip";
 
 /** Accessible on/off control — use instead of a required-looking checkbox for optional settings. */
 export function ToggleSwitch({
@@ -11,12 +12,14 @@ export function ToggleSwitch({
   description,
   className,
   disabled = false,
+  info,
 }: {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   id: string;
   label: string;
   description: string;
+  info?: string;
   className?: string;
   disabled?: boolean;
 }) {
@@ -55,6 +58,7 @@ export function ToggleSwitch({
         >
           {label}
         </label>
+        {info ? <InfoTip text={info} className="ml-1.5" /> : null}
         <p id={`${id}-desc`} className="mt-0.5 text-sm leading-snug text-slate-600">
           {description}
         </p>

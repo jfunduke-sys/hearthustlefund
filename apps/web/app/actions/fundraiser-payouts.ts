@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fundraiserMoneyKey, stripeRefusedTransfer, TRANSFER_UNCONFIRMED, withMoneyLock } from "@/lib/money-lock";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
+import { fundraiserIsClosed } from "@/lib/campaign-archive";
 import {
   computePayoutOptions,
   isPayoutMethod,
@@ -83,12 +84,15 @@ async function requestFundraiserPayoutLocked(input: {
   const { data: fundraiser } = await admin
     .from("fundraisers")
     .select(
-      "id, coach_id, school_name, team_name, status, stripe_connect_account_id, stripe_connect_payouts_enabled"
+      "id, coach_id, school_name, team_name, status, end_date, stripe_connect_account_id, stripe_connect_payouts_enabled"
     )
     .eq("id", input.fundraiserId)
     .maybeSingle();
   if (!fundraiser || fundraiser.coach_id !== user.id) {
     throw new Error("Fundraiser not found.");
+  }
+  if (!fundraiserIsClosed(fundraiser.status, fundraiser.end_date)) {
+    throw new Error("Payout is available after the fundraiser ends.");
   }
 
   const balance = await getFundraiserPayoutBalance(input.fundraiserId);

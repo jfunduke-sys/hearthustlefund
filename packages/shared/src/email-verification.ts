@@ -14,7 +14,7 @@ export function eventRequiresVerifiedEmail(c: {
 
 export function verifiedEmailSettingCopy(on: boolean): string {
   return on
-    ? "On — guests confirm a code sent to their email before getting a ticket. One ticket per email."
+    ? "On — only people with a verified email can receive a ticket. One ticket per email. Ask guests to register before they arrive. Walk-ins without email get a comp ticket."
     : "Off — guests get a ticket right away with just a name. They confirm an email only to save it to an account.";
 }
 

@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+import { InfoTip } from "@/components/ui/info-tip";
 import { CopyQrButton } from "@/components/copy-qr-button";
 import { createClient } from "@/lib/supabase/client";
 import { importLightShowSigningKey, signLightShowMessage } from "@/lib/light-show-signing";
@@ -481,6 +482,7 @@ export default function LightShowController({
               void send({ action: next ? "enable" : "disable" });
             }}
             label="Flashlight Show"
+            info="On adds a Join the flashlight show link to tickets. You run the show from Open Show Controls."
             description={status}
           />
           {on ? (
@@ -529,6 +531,7 @@ export default function LightShowController({
             void send({ action: on ? "enable" : "disable" });
           }}
           label="Flashlight show"
+          info="On adds a Join the flashlight show link to tickets. Guests keep that same link open for every sequence."
           description={
             eventEnded
               ? LIGHT_SHOW_ENDED_MESSAGE
@@ -615,7 +618,10 @@ export default function LightShowController({
           {preset === "beat_flash" ? (
             <section className="rounded-2xl bg-white p-4 text-slate-900">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <h2 className="font-semibold">Beat Flash</h2>
+                <h2 className="inline-flex items-center gap-1.5 font-semibold">
+                  Beat Flash
+                  <InfoTip text="Computer audio listens to this laptop. Microphone listens through the device mic. Guest phones do not listen." />
+                </h2>
                 <button
                   type="button"
                   className="text-sm font-medium text-hh-primary underline"

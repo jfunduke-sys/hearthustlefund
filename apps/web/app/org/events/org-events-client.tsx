@@ -187,7 +187,7 @@ export default function OrgEventsClient({
                           >
                             Check in
                           </Link>
-                          {isAdmin && c.netBalance > 0 ? (
+                          {isAdmin && c.dbStatus === "closed" && c.netBalance > 0 ? (
                             <button
                               type="button"
                               className="text-hh-primary underline"

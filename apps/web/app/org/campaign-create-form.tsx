@@ -7,6 +7,7 @@ import { createPaymentCampaign } from "@/app/actions/payment-campaigns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LabelWithInfo } from "@/components/ui/info-tip";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import {
   EventPassSettingsFields,
@@ -34,7 +35,6 @@ export default function CampaignCreateForm({
   const [eventStartTime, setEventStartTime] = useState("");
   const [eventFinishTime, setEventFinishTime] = useState("");
   const [coEmails, setCoEmails] = useState("");
-  const [payerCoversEpf, setPayerCoversEpf] = useState(true);
   const [freeEvent, setFreeEvent] = useState(false);
   const [maxTickets, setMaxTickets] = useState("");
   const [requireVerified, setRequireVerified] = useState<boolean | null>(null);
@@ -77,6 +77,7 @@ export default function CampaignCreateForm({
               checked={freeEvent}
               onCheckedChange={setFreeEvent}
               label="Free Event"
+              info="Guests get an admit code when they join. No payment."
               description={
                 freeEvent
                   ? "On — guests get an admit code when they join. No ticket payment."
@@ -95,18 +96,6 @@ export default function CampaignCreateForm({
                 placeholder={isEvent ? "Winter concert" : "Spring field trip"}
               />
             </div>
-            <div>
-              <Label>Team / club / activity (optional)</Label>
-              <Input
-                className="mt-1"
-                value={activityName}
-                onChange={(e) => setActivityName(e.target.value)}
-                placeholder="Varsity Soccer"
-              />
-            </div>
-          </div>
-
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div>
               <Label>
                 {isEvent
@@ -136,7 +125,7 @@ export default function CampaignCreateForm({
             </div>
             {isEvent ? (
               <div>
-                <Label>Ticket limit (optional)</Label>
+                <Label><LabelWithInfo info="Stops new tickets when this many are issued. Leave blank for no limit.">Ticket limit (optional)</LabelWithInfo></Label>
                 <Input
                   className="mt-1"
                   inputMode="numeric"
@@ -148,29 +137,7 @@ export default function CampaignCreateForm({
                 />
               </div>
             ) : null}
-            <div className={isEvent ? "sm:col-span-2" : ""}>
-              <Label>Description (optional)</Label>
-              <Input
-                className="mt-1"
-                value={desc}
-                onChange={(e) => setDesc(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {isEvent && freeEvent ? (
-            <div className="mt-4 rounded-lg border border-slate-200 p-4">
-              <ToggleSwitch id="verify-email-create" checked={verifiedOn} onCheckedChange={setRequireVerified}
-                label="Require verified email" description={verifiedEmailSettingCopy(verifiedOn)} />
-            </div>
-          ) : null}
-
-          {isEvent && !freeEvent ? (
-            <EventPassSettingsFields idPrefix="create" value={passDraft} onChange={setPassDraft} />
-          ) : null}
-
-          {isEvent ? (
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            {isEvent ? (
               <div>
                 <Label>Event date</Label>
                 <Input
@@ -185,100 +152,129 @@ export default function CampaignCreateForm({
                   date.
                 </p>
               </div>
-              <div>
-                <Label>Start time (optional)</Label>
-                <Input
-                  className="mt-1"
-                  type="time"
-                  value={eventStartTime}
-                  onChange={(e) => setEventStartTime(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label>Finish time (optional)</Label>
-                <Input
-                  className="mt-1"
-                  type="time"
-                  value={eventFinishTime}
-                  onChange={(e) => setEventFinishTime(e.target.value)}
-                />
-                <p className="mt-1 text-xs text-slate-500">
-                  If blank, the event stays Active through 11:59pm Central, then
-                  closes.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div>
-                <Label>Start date (optional)</Label>
-                <Input
-                  className="mt-1"
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label>End date (optional)</Label>
-                <Input
-                  className="mt-1"
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
-
-          {isEvent ? (
-            <div className="mt-4 rounded-lg border border-slate-200 p-4">
-              <ToggleSwitch
-                id="light-show-create"
-                checked={lightShowEnabled}
-                onCheckedChange={setLightShowEnabled}
-                label="Flashlight show"
-                description={
-                  lightShowEnabled
-                    ? "On — tickets include the Join the flashlight show link from the start. You run the show from the event page."
-                    : "Off — you can turn this on later from the event page."
-                }
-              />
-            </div>
-          ) : null}
-
-          <div className="mt-3">
-            <Label>Co-Organizer Emails (optional)</Label>
-            <textarea
-              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
-              rows={3}
-              value={coEmails}
-              onChange={(e) => setCoEmails(e.target.value)}
-              placeholder={"coach@school.edu\nteacher@school.edu"}
-            />
-            <p className="mt-1 text-xs text-slate-500">
-              One or more emails, separated by commas or new lines. Each gets
-              access to this {isEvent ? "event" : "campaign"} only.
-              {isEvent
-                ? " Invite door staff so they can scan tickets at each entrance."
-                : ""}
-            </p>
+            ) : null}
           </div>
 
-          {!(isEvent && freeEvent) ? (
-            <ToggleSwitch
-              className="mt-4"
-              id="epf-create-campaign"
-              checked={payerCoversEpf}
-              onCheckedChange={setPayerCoversEpf}
-              label="Add checkout processing to the payer's total"
-              description={
-                payerCoversEpf
-                  ? "On — payer's checkout total includes processing (standard)."
-                  : "Off — processing is taken from the amount due."
-              }
-            />
+          {isEvent && freeEvent ? (
+            <div className="mt-4 rounded-lg border border-slate-200 p-4">
+              <ToggleSwitch id="verify-email-create" checked={verifiedOn} onCheckedChange={setRequireVerified}
+                label="Require verified email" info="Only people with a verified email can receive a ticket. One ticket per email." description={verifiedEmailSettingCopy(verifiedOn)} />
+            </div>
           ) : null}
+
+          <details open className="mt-4 rounded-lg border border-slate-200 p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-hh-dark">
+              More options
+            </summary>
+            <p className="mt-2 text-xs text-slate-500">
+              Optional. You can change these later.
+            </p>
+
+            <div className="mt-3">
+              <Label>Team / club / activity (optional)</Label>
+              <Input
+                className="mt-1"
+                value={activityName}
+                onChange={(e) => setActivityName(e.target.value)}
+                placeholder="Varsity Soccer"
+              />
+            </div>
+            <div className="mt-3">
+              <Label>Description (optional)</Label>
+              <Input
+                className="mt-1"
+                value={desc}
+                onChange={(e) => setDesc(e.target.value)}
+              />
+            </div>
+
+            {isEvent && !freeEvent ? (
+              <EventPassSettingsFields idPrefix="create" value={passDraft} onChange={setPassDraft} />
+            ) : null}
+
+            {isEvent ? (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label>Start time (optional)</Label>
+                  <Input
+                    className="mt-1"
+                    type="time"
+                    value={eventStartTime}
+                    onChange={(e) => setEventStartTime(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label><LabelWithInfo info="The event closes and unused tickets expire after this time. Leave blank to close at 11:59pm Central.">Finish time (optional)</LabelWithInfo></Label>
+                  <Input
+                    className="mt-1"
+                    type="time"
+                    value={eventFinishTime}
+                    onChange={(e) => setEventFinishTime(e.target.value)}
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    If blank, the event stays Active through 11:59pm Central, then
+                    closes.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label><LabelWithInfo info="Payments open at 12:01am Central on this date. Leave blank to open right away.">Start date (optional)</LabelWithInfo></Label>
+                  <Input
+                    className="mt-1"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label><LabelWithInfo info="The campaign stays open through 11:59pm Central, then closes. Leave blank to close it yourself.">End date (optional)</LabelWithInfo></Label>
+                  <Input
+                    className="mt-1"
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {isEvent ? (
+              <div className="mt-4 rounded-lg border border-slate-200 p-4">
+                <ToggleSwitch
+                  id="light-show-create"
+                  checked={lightShowEnabled}
+                  onCheckedChange={setLightShowEnabled}
+                  label="Flashlight show"
+                  info="Tickets get a link so guests can join a phone flashlight show you control from the event page."
+                  description={
+                    lightShowEnabled
+                      ? "On — tickets include the Join the flashlight show link from the start. You run the show from the event page."
+                      : "Off — you can turn this on later from the event page."
+                  }
+                />
+              </div>
+            ) : null}
+
+            <div className="mt-3">
+              <Label><LabelWithInfo info="These people can view this event or campaign and help with check-in. Only you can change settings or request a payout.">Co-Organizer Emails (optional)</LabelWithInfo></Label>
+              <textarea
+                className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
+                rows={3}
+                value={coEmails}
+                onChange={(e) => setCoEmails(e.target.value)}
+                placeholder={"coach@school.edu\nteacher@school.edu"}
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                One or more emails, separated by commas or new lines. Each gets
+                access to this {isEvent ? "event" : "campaign"} only.
+                {isEvent
+                  ? " Invite door staff so they can scan tickets at each entrance."
+                  : ""}
+              </p>
+            </div>
+          </details>
 
           {!(isEvent && freeEvent) ? (
             <p className="mt-3 text-xs text-slate-500">
@@ -326,7 +322,7 @@ export default function CampaignCreateForm({
                     eventDate: isEvent ? eventDate : null,
                     eventStartTime: isEvent ? eventStartTime || null : null,
                     eventFinishTime: isEvent ? eventFinishTime || null : null,
-                    payerCoversEpf,
+                    payerCoversEpf: true,
                     coOrganizerEmails: coEmails
                       ? coEmails.split(/[\n,;]+/)
                       : [],
@@ -334,7 +330,7 @@ export default function CampaignCreateForm({
                     lightShowEnabled: isEvent && lightShowEnabled,
                     passSettings: isEvent ? eventPassSettingsFromDraft(passDraft, due) : null,
                   });
-                  router.replace(`/org/payments/c/${encodeURIComponent(res.id)}`);
+                  router.replace(`/org/payments/c/${encodeURIComponent(res.id)}?created=1`);
                   router.refresh();
                 } catch (e) {
                   setErr(e instanceof Error ? e.message : "Could not create.");

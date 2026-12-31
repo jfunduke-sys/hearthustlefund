@@ -6,7 +6,7 @@ import {
 } from "@heart-and-hustle/shared";
 
 /** Bump when the document body text changes (SuperAdmin + public /terms/fundraiser). */
-export const FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION = "16" as const;
+export const FUNDRAISING_SERVICES_AGREEMENT_DOC_VERSION = "17" as const;
 
 type Props = {
   pfrReg: string;
@@ -259,6 +259,7 @@ export function FundraisingServicesAgreementBody({
           that payout). Company will initiate the chosen method after applicable
           donation amounts have <strong>cleared</strong> through Stripe&apos;s
           payment processing (settled and available under Stripe&apos;s rules).
+          Payout is available after the fundraiser ends.
           Bank settlement, weekends, holidays, account verification, chargebacks,
           or other events outside Company&apos;s control may affect when funds are
           received.

@@ -24,6 +24,7 @@ import {
   updateCoachFundraiserUsesCampaignGroups,
 } from "@/app/actions/coach";
 import { CoachPayoutCard } from "@/components/coach-payout-card";
+import { fundraiserIsClosed } from "@/lib/campaign-archive";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -1019,6 +1020,7 @@ More tips will show inside the app once you're in. Thanks!`;
               campaignTotal={totalRaised}
               connectReady={Boolean(fundraiser.stripe_connect_payouts_enabled)}
               hasConnectAccount={Boolean(fundraiser.stripe_connect_account_id)}
+              payoutAllowed={fundraiserIsClosed(fundraiser.status, fundraiser.end_date)}
             />
 
             <div className="rounded-2xl border border-slate-200/60 bg-gradient-to-br from-rose-100/70 via-amber-100/55 to-sky-100/65 p-5 shadow-inner ring-1 ring-slate-900/[0.05] md:p-6">

@@ -40,6 +40,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+import { LabelWithInfo } from "@/components/ui/info-tip";
 import LightShowController from "./light-show/light-show-controller";
 import { CollapsibleSection } from "./collapsible-section";
 import { CopyQrButton } from "@/components/copy-qr-button";
@@ -187,8 +188,9 @@ export default function CampaignDetailClient({
   const searchParams = useSearchParams();
   const editing = searchParams.get("edit") === "1" && isAdmin;
   const showOpen = searchParams.get("show") === "1" && campaign.kind === "event";
+  const justCreated = searchParams.get("created") === "1";
   const [noteAt, setNoteAt] = useState("top");
-  const [qrOpen, setQrOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(justCreated);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
@@ -200,9 +202,6 @@ export default function CampaignDetailClient({
   const [editDesc, setEditDesc] = useState(campaign.description ?? "");
   const [editStartDate, setEditStartDate] = useState(campaign.startDate ?? "");
   const [editEndDate, setEditEndDate] = useState(campaign.endDate ?? "");
-  const [editPayerCoversEpf, setEditPayerCoversEpf] = useState(
-    campaign.payerCoversEpf !== false
-  );
   const [editAmountDue, setEditAmountDue] = useState(
     campaign.amountDue != null ? String(campaign.amountDue) : ""
   );
@@ -279,7 +278,6 @@ export default function CampaignDetailClient({
     setEditDesc(campaign.description ?? "");
     setEditStartDate(campaign.startDate ?? "");
     setEditEndDate(campaign.endDate ?? "");
-    setEditPayerCoversEpf(campaign.payerCoversEpf !== false);
     setEditAmountDue(
       campaign.amountDue != null ? String(campaign.amountDue) : ""
     );
@@ -301,7 +299,6 @@ export default function CampaignDetailClient({
     campaign.amountDue,
     campaign.startDate,
     campaign.endDate,
-    campaign.payerCoversEpf,
     campaign.kind,
     campaign.maxTickets,
     campaign.requireVerifiedEmail,
@@ -586,29 +583,13 @@ export default function CampaignDetailClient({
                     onChange={(e) => setEditTitle(e.target.value)}
                   />
                 </div>
-                <div>
-                  <Label>Team / club / activity (optional)</Label>
-                  <Input
-                    className="mt-1"
-                    value={editActivityName}
-                    onChange={(e) => setEditActivityName(e.target.value)}
-                    placeholder="Varsity Soccer"
-                  />
-                </div>
-                <div>
-                  <Label>Description (optional)</Label>
-                  <Input
-                    className="mt-1"
-                    value={editDesc}
-                    onChange={(e) => setEditDesc(e.target.value)}
-                  />
-                </div>
                 {campaign.kind === "event" ? (
                   <ToggleSwitch
                     id="free-event-edit"
                     checked={editFreeEvent}
                     onCheckedChange={setEditFreeEvent}
                     label="Free Event"
+                    info="Guests get an admit code when they join. No payment."
                     description={
                       editFreeEvent
                         ? "On — new guests get an admit code when they join. No ticket payment."
@@ -649,12 +630,9 @@ export default function CampaignDetailClient({
                     keep the amount they were created with.
                   </p>
                 </div>
-                {isEvent && !editFreeEvent ? (
-                  <EventPassSettingsFields idPrefix="edit" value={editPasses} onChange={setEditPasses} editing />
-                ) : null}
                 {campaign.kind === "event" ? (
                   <div>
-                    <Label>Ticket limit (optional)</Label>
+                    <Label><LabelWithInfo info="Stops new tickets when this many are issued. Leave blank for no limit.">Ticket limit (optional)</LabelWithInfo></Label>
                     <Input
                       className="mt-1"
                       inputMode="numeric"
@@ -672,77 +650,93 @@ export default function CampaignDetailClient({
                 ) : null}
                 {isEvent && editFreeEvent ? (
                   <ToggleSwitch id="verify-email-edit" checked={editVerifiedOn} onCheckedChange={setEditVerified}
-                    label="Require verified email" description={verifiedEmailSettingCopy(editVerifiedOn)} />
+                    label="Require verified email" info="Only people with a verified email can receive a ticket. One ticket per email." description={verifiedEmailSettingCopy(editVerifiedOn)} />
                 ) : null}
                 {isEvent ? (
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <div>
-                      <Label>Event date</Label>
-                      <Input
-                        className="mt-1"
-                        type="date"
-                        value={editEventDate}
-                        onChange={(e) => setEditEventDate(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <Label>Start time (optional)</Label>
-                      <Input
-                        className="mt-1"
-                        type="time"
-                        value={editEventStartTime}
-                        onChange={(e) => setEditEventStartTime(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <Label>Finish time (optional)</Label>
-                      <Input
-                        className="mt-1"
-                        type="time"
-                        value={editEventFinishTime}
-                        onChange={(e) => setEditEventFinishTime(e.target.value)}
-                      />
-                      <p className="mt-1 text-xs text-slate-500">
-                        If blank, the event stays Active through 11:59pm Central,
-                        then closes.
-                      </p>
-                    </div>
+                  <div>
+                    <Label>Event date</Label>
+                    <Input
+                      className="mt-1"
+                      type="date"
+                      value={editEventDate}
+                      onChange={(e) => setEditEventDate(e.target.value)}
+                    />
                   </div>
-                ) : (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div>
-                      <Label>Start date (optional)</Label>
-                      <Input
-                        className="mt-1"
-                        type="date"
-                        value={editStartDate}
-                        onChange={(e) => setEditStartDate(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <Label>End date (optional)</Label>
-                      <Input
-                        className="mt-1"
-                        type="date"
-                        value={editEndDate}
-                        onChange={(e) => setEditEndDate(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                )}
-                {!(campaign.kind === "event" && editFreeEvent) ? (
-                <ToggleSwitch
-                  id="epf-edit-campaign"
-                  checked={editPayerCoversEpf}
-                  onCheckedChange={setEditPayerCoversEpf}
-                  label="Add checkout processing to the payer's total"
-                  description={
-                    editPayerCoversEpf
-                      ? "On — payer's checkout total includes processing (standard)."
-                      : "Off — processing is taken from the amount due."
-                  }
-                />
                 ) : null}
+                <details open className="rounded-lg border border-slate-200 p-4">
+                  <summary className="cursor-pointer text-sm font-semibold text-hh-dark">
+                    More options
+                  </summary>
+                  <div className="mt-3 space-y-4">
+                    <div>
+                      <Label>Team / club / activity (optional)</Label>
+                      <Input
+                        className="mt-1"
+                        value={editActivityName}
+                        onChange={(e) => setEditActivityName(e.target.value)}
+                        placeholder="Varsity Soccer"
+                      />
+                    </div>
+                    <div>
+                      <Label>Description (optional)</Label>
+                      <Input
+                        className="mt-1"
+                        value={editDesc}
+                        onChange={(e) => setEditDesc(e.target.value)}
+                      />
+                    </div>
+                    {isEvent && !editFreeEvent ? (
+                      <EventPassSettingsFields idPrefix="edit" value={editPasses} onChange={setEditPasses} editing />
+                    ) : null}
+                    {isEvent ? (
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div>
+                          <Label>Start time (optional)</Label>
+                          <Input
+                            className="mt-1"
+                            type="time"
+                            value={editEventStartTime}
+                            onChange={(e) => setEditEventStartTime(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <Label><LabelWithInfo info="The event closes and unused tickets expire after this time. Leave blank to close at 11:59pm Central.">Finish time (optional)</LabelWithInfo></Label>
+                          <Input
+                            className="mt-1"
+                            type="time"
+                            value={editEventFinishTime}
+                            onChange={(e) => setEditEventFinishTime(e.target.value)}
+                          />
+                          <p className="mt-1 text-xs text-slate-500">
+                            If blank, the event stays Active through 11:59pm Central,
+                            then closes.
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div>
+                          <Label><LabelWithInfo info="Payments open at 12:01am Central on this date. Leave blank to open right away.">Start date (optional)</LabelWithInfo></Label>
+                          <Input
+                            className="mt-1"
+                            type="date"
+                            value={editStartDate}
+                            onChange={(e) => setEditStartDate(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <Label><LabelWithInfo info="The campaign stays open through 11:59pm Central, then closes. Leave blank to close it yourself.">End date (optional)</LabelWithInfo></Label>
+                          <Input
+                            className="mt-1"
+                            type="date"
+                            value={editEndDate}
+                            onChange={(e) => setEditEndDate(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </details>
                 {err && noteAt === "edit" ? (
                   <p className="text-sm text-red-600" role="alert">
                     {err}
@@ -791,7 +785,6 @@ export default function CampaignDetailClient({
                         eventFinishTime: isEvent
                           ? editEventFinishTime || null
                           : null,
-                        payerCoversEpf: editPayerCoversEpf,
                         passSettings: isEvent ? eventPassSettingsFromDraft(editPasses, amountDue) : null,
                       });
                       closeEditor();
@@ -819,122 +812,72 @@ export default function CampaignDetailClient({
       {/* Stays mounted behind the other screens so a running flashlight show keeps going. */}
       <main hidden={editing} className={showOpen ? "" : "mx-auto max-w-5xl space-y-4 px-4 py-8"}>
         <div hidden={showOpen} className="space-y-4">
-        <section className="rounded-xl border bg-white p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-                <StatusBadge status={displayStatus} />
-                <span>
-                  {isEvent ? "Event" : "Campaign"} total ${campaign.campaignTotal.toFixed(2)} · Current
-                  net ${campaign.netBalance.toFixed(2)}
-                </span>
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {isEvent
-                  ? formatEventSchedule({
-                      eventDate: campaign.eventDate,
-                      eventStartTime: campaign.eventStartTime,
-                      eventFinishTime: campaign.eventFinishTime,
-                    })
-                  : campaign.startDate || campaign.endDate
-                    ? formatShortUsDateRange(campaign.startDate, campaign.endDate)
-                    : "No start/end dates"}
-              </p>
-              {campaign.description ? (
-                <p className="mt-2 text-sm text-slate-700">
-                  {campaign.description}
-                </p>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {campaign.kind === "event" ? (
-                <Link
-                  href={`/org/payments/c/${encodeURIComponent(campaign.id)}/check-in`}
-                  className="inline-flex items-center rounded-md bg-hh-primary px-3 py-2 text-sm font-semibold text-white hover:bg-hh-primary/90"
-                >
-                  Door Check-in
-                </Link>
-              ) : null}
-              {isAdmin ? (
-                <button
-                  type="button"
-                  onClick={openEditor}
-                  className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
-                >
-                  {editLabel}
-                </button>
-              ) : null}
+        {isEvent ? (
+          <section className="rounded-xl border border-hh-primary/30 bg-white p-5">
+            <h2 className="font-semibold text-hh-dark">Event controls</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Use these on event night. Share tickets, scan at the door, approve waiting guests, then end the event after everyone has arrived.
+            </p>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
               <a
-                className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
-                href={`/api/org/payment-campaign-export?campaignId=${encodeURIComponent(campaign.id)}`}
+                href="#share-tickets"
+                className="inline-flex items-center justify-center rounded-md bg-hh-primary px-3 py-2.5 text-sm font-semibold text-white hover:bg-hh-primary/90"
               >
-                Download CSV
+                Share tickets
               </a>
-              {isAdmin && campaign.netBalance > 0 ? (
-                <Button
-                  className="bg-hh-primary text-white"
-                  disabled={pending}
-                  onClick={() => setPayoutOpen(true)}
+              <Link
+                href={`/org/payments/c/${encodeURIComponent(campaign.id)}/check-in`}
+                className="inline-flex items-center justify-center rounded-md bg-hh-dark px-3 py-2.5 text-sm font-semibold text-white hover:bg-hh-dark/90"
+              >
+                Door check-in
+              </Link>
+              {passDashboard && (passDashboard.settings.doubleEnabled || hasDouble) ? (
+                <a
+                  href="#pending-guest-approvals"
+                  className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-hh-dark hover:bg-slate-50"
                 >
-                  Get Payout
-                </Button>
+                  Approve guests{pendingCount ? ` (${pendingCount})` : ""}
+                </a>
               ) : null}
               {isAdmin && campaign.status === "open" ? (
-                <Button
-                  variant="secondary"
+                <button
+                  type="button"
                   disabled={pending}
+                  className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-hh-dark hover:bg-slate-50"
                   onClick={() => {
-                    if (isEvent && !window.confirm(END_EVENT_CONFIRM)) return;
+                    if (!window.confirm(END_EVENT_CONFIRM)) return;
                     run(async () => {
                       await closePaymentCampaign({
                         paymentAccountId,
                         campaignId: campaign.id,
                       });
                       router.refresh();
-                      return isEvent ? "Event ended." : "Campaign closed.";
+                      return "Event ended.";
                     });
                   }}
                 >
-                  {isEvent ? "End Event" : "Close Campaign"}
-                </Button>
-              ) : null}
-              {isAdmin && campaign.status === "closed" ? (
-                <Button
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={() =>
-                    run(async () => {
-                      await reopenPaymentCampaign({
-                        paymentAccountId,
-                        campaignId: campaign.id,
-                      });
-                      router.refresh();
-                      return isEvent ? "Event reopened." : "Campaign reopened.";
-                    })
-                  }
-                >
-                  {isEvent ? "Reopen Event" : "Reopen Campaign"}
-                </Button>
+                  End Event
+                </button>
               ) : null}
             </div>
-          </div>
-
-          {note("top")}
-          {savedNotice ? (
-            <p className="mt-4 text-sm text-emerald-700" role="status">
-              {savedNotice}
-            </p>
-          ) : null}
-        </section>
-
-        {passDashboard && (passDashboard.settings.doubleEnabled || hasDouble) ? (
-          <PendingGuestApprovals dashboard={passDashboard} campaignId={campaign.id} />
+          </section>
         ) : null}
 
-        <section className="rounded-xl border bg-white p-5">
+        <section id="share-tickets" className="rounded-xl border bg-white p-5">
           <h2 className="font-semibold text-hh-dark">
-            {campaign.kind === "event" ? "Ticket Join Link" : "Participant Join Link"}
+            {justCreated
+              ? isEvent
+                ? "Share this event"
+                : "Share this campaign"
+              : campaign.kind === "event"
+                ? "Ticket Join Link"
+                : "Participant Join Link"}
           </h2>
+          {justCreated ? (
+            <p className="mt-1 text-sm font-medium text-emerald-800">
+              Created. Copy the link or show the QR code. That is the next step.
+            </p>
+          ) : null}
           <p className="mt-1 text-sm text-slate-600">
             {campaign.kind === "event"
               ? freeEvent
@@ -1061,6 +1004,118 @@ export default function CampaignDetailClient({
             </Button>
           )}
         </section>
+
+        <section className="rounded-xl border bg-white p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                <StatusBadge status={displayStatus} />
+                <span>
+                  {isEvent ? "Event" : "Campaign"} total ${campaign.campaignTotal.toFixed(2)} · Current
+                  net ${campaign.netBalance.toFixed(2)}
+                </span>
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {isEvent
+                  ? formatEventSchedule({
+                      eventDate: campaign.eventDate,
+                      eventStartTime: campaign.eventStartTime,
+                      eventFinishTime: campaign.eventFinishTime,
+                    })
+                  : campaign.startDate || campaign.endDate
+                    ? formatShortUsDateRange(campaign.startDate, campaign.endDate)
+                    : "No start/end dates"}
+              </p>
+              {campaign.description ? (
+                <p className="mt-2 text-sm text-slate-700">
+                  {campaign.description}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {campaign.kind === "event" ? (
+                <Link
+                  href={`/org/payments/c/${encodeURIComponent(campaign.id)}/check-in`}
+                  className="inline-flex items-center rounded-md bg-hh-primary px-3 py-2 text-sm font-semibold text-white hover:bg-hh-primary/90"
+                >
+                  Door Check-in
+                </Link>
+              ) : null}
+              {isAdmin ? (
+                <button
+                  type="button"
+                  onClick={openEditor}
+                  className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
+                >
+                  {editLabel}
+                </button>
+              ) : null}
+              <a
+                className="inline-flex items-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-hh-dark hover:bg-slate-50"
+                href={`/api/org/payment-campaign-export?campaignId=${encodeURIComponent(campaign.id)}`}
+              >
+                Download CSV
+              </a>
+              {isAdmin && campaign.status === "closed" && campaign.netBalance > 0 ? (
+                <Button
+                  className="bg-hh-primary text-white"
+                  disabled={pending}
+                  onClick={() => setPayoutOpen(true)}
+                >
+                  Get Payout
+                </Button>
+              ) : null}
+              {isAdmin && campaign.status === "open" ? (
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => {
+                    if (isEvent && !window.confirm(END_EVENT_CONFIRM)) return;
+                    run(async () => {
+                      await closePaymentCampaign({
+                        paymentAccountId,
+                        campaignId: campaign.id,
+                      });
+                      router.refresh();
+                      return isEvent ? "Event ended." : "Campaign closed.";
+                    });
+                  }}
+                >
+                  {isEvent ? "End Event" : "Close Campaign"}
+                </Button>
+              ) : null}
+              {isAdmin && campaign.status === "closed" ? (
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() =>
+                    run(async () => {
+                      await reopenPaymentCampaign({
+                        paymentAccountId,
+                        campaignId: campaign.id,
+                      });
+                      router.refresh();
+                      return isEvent ? "Event reopened." : "Campaign reopened.";
+                    })
+                  }
+                >
+                  {isEvent ? "Reopen Event" : "Reopen Campaign"}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          {note("top")}
+          {savedNotice ? (
+            <p className="mt-4 text-sm text-emerald-700" role="status">
+              {savedNotice}
+            </p>
+          ) : null}
+        </section>
+
+        {passDashboard && (passDashboard.settings.doubleEnabled || hasDouble) ? (
+          <PendingGuestApprovals dashboard={passDashboard} campaignId={campaign.id} />
+        ) : null}
 
         {campaign.kind === "event" ? (
           <CollapsibleSection title="Ticket Holders" summary={ticketCount}>
@@ -1680,7 +1735,7 @@ setNoteAt("payments");
               </div>
             </div>
             <div className="mt-3">
-              <Label htmlFor="comp-bulk">Or paste several guests</Label>
+              <Label htmlFor="comp-bulk"><LabelWithInfo info="One guest per line: name, then email. Example: Alex Rivera, alex@example.com">Or paste several guests</LabelWithInfo></Label>
               <textarea
                 id="comp-bulk"
                 className="mt-1 min-h-[88px] w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
@@ -1856,7 +1911,7 @@ setNoteAt("payments");
 
               <div className="mt-3 space-y-2">
                 <div>
-                  <Label htmlFor="invite-emails">Emails</Label>
+                  <Label htmlFor="invite-emails"><LabelWithInfo info="These people can view this page and help with check-in. Only you can change settings or request a payout.">Emails</LabelWithInfo></Label>
                   <textarea
                     id="invite-emails"
                     className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm"

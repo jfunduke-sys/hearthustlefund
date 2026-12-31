@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LabelWithInfo } from "@/components/ui/info-tip";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Card,
@@ -397,7 +398,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                   you can skip this step—you&apos;re already verified.
                 </p>
                 <div className="space-y-2">
-                  <Label htmlFor="code">Fundraiser code</Label>
+                  <Label htmlFor="code"><LabelWithInfo info="The HH code Heart & Hustle sends after approving your fundraiser request.">Fundraiser code</LabelWithInfo></Label>
                   <Input
                     id="code"
                     value={code}
@@ -455,7 +456,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="participants">Number of participants</Label>
+                  <Label htmlFor="participants"><LabelWithInfo info="How many students will raise money. Each gets their own donation link.">Number of participants</LabelWithInfo></Label>
                   <Input
                     id="participants"
                     type="text"
@@ -488,7 +489,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
 
                 <fieldset className="space-y-4 rounded-md border border-slate-200 p-3">
                   <legend className="px-1 text-sm font-medium text-slate-800">
-                    Fundraising goal
+                    <LabelWithInfo info="Pick one. Team goal splits across participants. Per participant multiplies by the number of students.">Fundraising goal</LabelWithInfo>
                   </legend>
 
                   <div className="flex flex-col gap-4">

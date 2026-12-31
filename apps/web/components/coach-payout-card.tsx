@@ -18,12 +18,14 @@ export function CoachPayoutCard({
   campaignTotal,
   connectReady,
   hasConnectAccount,
+  payoutAllowed,
 }: {
   fundraiserId: string;
   available: number;
   campaignTotal: number;
   connectReady: boolean;
   hasConnectAccount: boolean;
+  payoutAllowed: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -67,10 +69,12 @@ export function CoachPayoutCard({
             Check (2–3 days, no fee) or bank transfer (fee taken from payout).
           </p>
         </div>
-        {available > 0 ? (
+        {available > 0 && payoutAllowed ? (
           <Button disabled={pending} onClick={() => setOpen(true)}>
             Get Payout
           </Button>
+        ) : available > 0 ? (
+          <p className="text-sm text-slate-500">Payout opens after the fundraiser ends.</p>
         ) : (
           <p className="text-sm text-slate-500">Nothing left to payout.</p>
         )}

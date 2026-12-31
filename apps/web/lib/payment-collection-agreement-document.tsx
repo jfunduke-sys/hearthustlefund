@@ -2,7 +2,7 @@ import { BRAND } from "@/lib/brand";
 import { SALES_TAX_ORG_RESPONSIBILITY } from "@heart-and-hustle/shared";
 
 /** Bump when the document body text changes. */
-export const PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION = "4" as const;
+export const PAYMENT_COLLECTION_AGREEMENT_DOC_VERSION = "5" as const;
 
 export function PaymentCollectionAgreementBody() {
   return (
@@ -78,7 +78,8 @@ export function PaymentCollectionAgreementBody() {
           shares the event join code and stop when the event is closed. An
           event may include an optional light show that flashes guest phone
           lights. Each campaign or event pays out only its own current net
-          balance. Closed and paid-out campaigns and events move to the
+          balance. Payout is available after the payment campaign or event is
+          closed. Closed and paid-out campaigns and events move to the
           organization&apos;s past records and remain available as a CSV
           download.
         </p>

@@ -70,8 +70,8 @@ export default function OrgPayoutsClient({
               are separate and stay on the fundraiser dashboard.
             </li>
             <li>
-              Open that campaign or event and choose Get Payout when you have a
-              current net balance.
+              Close the campaign or end the event, then choose Get Payout when
+              money is still waiting.
             </li>
             <li>
               Choose Check, or Bank Transfer if Stripe bank setup is complete.

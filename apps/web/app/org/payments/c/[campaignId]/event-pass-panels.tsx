@@ -8,6 +8,7 @@ import { refundProgramPayment } from "@/app/actions/payment-campaigns";
 import { CopyQrButton } from "@/components/copy-qr-button";
 import { OutsideGuestBadges } from "@/components/event-pass-cards";
 import { EMPTY_GUEST, GuestDetailsFields, type GuestDraft } from "@/components/guest-details-fields";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Button } from "@/components/ui/button";
 import { CollapsibleSection } from "./collapsible-section";
 
@@ -299,6 +300,9 @@ export function StudentPassPanel({
                 }}>
                 Reset code
               </Button>
+            ) : null}
+            {isAdmin && studentCode ? (
+              <InfoTip text="Makes a new code. The old code, link, and QR code stop working. Passes already claimed stay valid." className="self-center" />
             ) : null}
           </div>
           <div className="flex flex-wrap items-start gap-4">

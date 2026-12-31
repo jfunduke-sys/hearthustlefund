@@ -290,14 +290,15 @@ export default function PaySetupScreen() {
     setStep(next);
   };
 
-  const screenTitle = isEvent
+  const beforeChoice = gatedSignup || (step !== "form" && !alreadySignedIn);
+  const screenTitle = beforeChoice ? "Get Free Ticket" : isEvent
     ? alreadySignedIn
       ? paidEvent
         ? "Your Details"
         : "Join"
       : "Create Account"
     : "Join Payment";
-  const eyebrow = isEvent
+  const eyebrow = beforeChoice ? "Free ticket" : isEvent
     ? alreadySignedIn
       ? paidEvent
         ? "Event tickets"
@@ -367,7 +368,7 @@ export default function PaySetupScreen() {
         ) : step === "choice" ? (
           <>
             <Text style={styles.amount}>{email} is verified.</Text>
-            <Text style={styles.hint}>Create an account to keep your ticket in My Events, or just open your ticket.</Text>
+            <Text style={[styles.hint, { fontSize: 15, lineHeight: 21 }]}>Create an account to keep your ticket in My Events, or just open your ticket.</Text>
             {error ? <Text style={styles.err}>{error}</Text> : null}
             <PrimaryButton label="Create an Account" onPress={() => goTo("form")} />
             <TextLink label={loading ? "One moment…" : "Show My Ticket"} disabled={loading} onPress={() => void showGuestTicket()} />
@@ -413,6 +414,10 @@ export default function PaySetupScreen() {
             {isEvent
               ? "You are signed in — we will add this event ticket to your account."
               : "You are signed in — we will add this payment campaign to your account."}
+          </Text>
+        ) : gatedSignup ? (
+          <Text style={styles.hint}>
+            Next, you will confirm your email with a code we send you.
           </Text>
         ) : (
           <>

@@ -3,6 +3,7 @@
 import { MAX_DOUBLE_MEMO_LENGTH, parseEventPassSettings, type EventPassSettings } from "@heart-and-hustle/shared";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LabelWithInfo } from "@/components/ui/info-tip";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 
 export type EventPassDraft = {
@@ -50,6 +51,7 @@ export function EventPassSettingsFields({
           checked={value.doubleEnabled}
           onCheckedChange={(doubleEnabled) => set({ doubleEnabled })}
           label="Allow double ticket purchases"
+          info="One payment covers two people. Each person gets their own pass and checks in separately."
           description={
             value.doubleEnabled
               ? "On — buyers can choose Single or Double. A double ticket gives two people their own passes."
@@ -59,7 +61,7 @@ export function EventPassSettingsFields({
         {value.doubleEnabled ? (
           <>
             <div>
-              <Label htmlFor={`${idPrefix}-double-price`}>Double ticket price ($)</Label>
+              <Label htmlFor={`${idPrefix}-double-price`}><LabelWithInfo info="Enter the full price for both people. We do not calculate a discount for you.">Double ticket price ($)</LabelWithInfo></Label>
               <div className="relative mt-1">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span>
                 <Input
@@ -78,7 +80,7 @@ export function EventPassSettingsFields({
               </p>
             </div>
             <div>
-              <Label htmlFor={`${idPrefix}-double-memo`}>Approval memo (optional)</Label>
+              <Label htmlFor={`${idPrefix}-double-memo`}><LabelWithInfo info="Shown to buyers bringing a guest from another school until you approve that guest.">Approval memo (optional)</LabelWithInfo></Label>
               <textarea
                 id={`${idPrefix}-double-memo`}
                 className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
@@ -114,6 +116,7 @@ export function EventPassSettingsFields({
           checked={value.studentEnabled}
           onCheckedChange={(studentEnabled) => set({ studentEnabled })}
           label="Free Student Pass"
+          info="Students with your private code claim one free pass. Everyone else still pays the ticket price."
           description={
             value.studentEnabled
               ? "On — students with your private code can claim one free pass. Everyone else still pays."
@@ -122,7 +125,7 @@ export function EventPassSettingsFields({
         />
         {value.studentEnabled ? (
           <div>
-            <Label htmlFor={`${idPrefix}-student-cap`}>Free Student Pass limit (optional)</Label>
+            <Label htmlFor={`${idPrefix}-student-cap`}><LabelWithInfo info="Stops new student claims after this many passes. Leave blank for no limit.">Free Student Pass limit (optional)</LabelWithInfo></Label>
             <Input
               id={`${idPrefix}-student-cap`}
               className="mt-1"

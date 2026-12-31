@@ -144,18 +144,14 @@ export default async function OrganizerTutorialsPage() {
               </li>
               <li>Enter the campaign name and the amount due per participant.</li>
               <li>
-                Optional: add a team or activity name, description, start date,
-                end date, and co-organizer emails.
-              </li>
-              <li>
-                Leave checkout processing on unless your organization wants the
-                fee taken from the amount due.
+                Optional settings are under More options: team or activity name,
+                description, start date, end date, and co-organizer emails.
               </li>
               <li>Click Create Payment Campaign.</li>
               <li>
-                Copy the Participant Join Link or Join Code and share it with
-                families. Each person gets a personal pay link for the preset
-                amount.
+                The next page opens on Share this campaign. Copy the Participant
+                Join Link or show the QR code and send it to families. Each
+                person gets a personal pay link for the preset amount.
               </li>
               <li>
                 Optional: upload a Campaign Logo in Edit Payment Campaign. PNG, JPG,
@@ -176,8 +172,9 @@ export default async function OrganizerTutorialsPage() {
                 date before reopening.
               </li>
               <li>
-                If a closed campaign still has money waiting, it stays on the
-                dashboard with Payout needed. Open it and choose Get Payout.
+                Close the campaign first. If a closed campaign still has money
+                waiting, it stays on the dashboard with Payout needed. Open it
+                and choose Get Payout.
               </li>
               <li>
                 After it is closed and paid out, it moves to Account → Past
@@ -203,7 +200,7 @@ export default async function OrganizerTutorialsPage() {
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
               <li>Open Payment Campaigns from the dashboard or Account menu.</li>
               <li>Scroll to Create a Single Payment Link.</li>
-              <li>Choose the type, enter a title and amount, and add a payer name if you want.</li>
+              <li>Enter a title and amount, and add a payer name if you want. This is for one payer and a custom amount. Use a payment campaign when several people owe the same amount.</li>
               <li>Check the sales-tax acknowledgment, then Create Pay Link.</li>
               <li>Copy the link, open it, or print the flyer / QR code.</li>
               <li>Cancel an unpaid link from the Single Payment Links list if you no longer need it.</li>
@@ -215,21 +212,35 @@ export default async function OrganizerTutorialsPage() {
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
               <li>On the dashboard, click Create New Event.</li>
               <li>
-                Enter the event name, ticket price, and required event date.
-                Start time and finish time are optional.
+                Enter the event name, ticket price, ticket limit if you want
+                one, and the required event date. Turn on Free Event if guests
+                should get an admit code without paying.
               </li>
               <li>
-                Turn on Free Event if guests should get an admit code without
-                paying.
+                For free events, choose Require verified email. It starts on
+                when you set a ticket limit and off otherwise. When it is on,
+                only people with a verified email can receive a ticket. Guests
+                confirm a code sent to their email. One verified email gets
+                one ticket, so ask them to register before they arrive. Add
+                walk-ins without email access as comp tickets. When it is off,
+                guests get a ticket right away and confirm an email only if
+                they save it to an account. A code expires after 10 minutes.
+                Ask guests to check spam. If the email already has an account,
+                they must sign in.
               </li>
               <li>
-                For free events, choose whether to Require verified email. It
-                starts on when you set a ticket limit and off otherwise. When
-                it is on, guests confirm a code sent to their email and get
-                one ticket per email, so ask them to register before they
-                arrive. Add walk-ins without email access as comp tickets.
-                When it is off, guests get a ticket right away and confirm an
-                email only if they save it to an account.
+                Family tickets depend on the event. A parent can buy two paid
+                tickets, or one double ticket, with the same receipt email.
+                If Require verified email is on for a free event, two children
+                need two emails. Each Free Student Pass needs that
+                student&apos;s own verified email and account. One student
+                account can claim only one student pass.
+              </li>
+              <li>
+                More options stays open so you can add double tickets, Free
+                Student Pass, start time, finish time, flashlight show,
+                description, team name, and co-organizer emails. You can
+                change these later with Edit Event.
               </li>
               <li>
                 Optional for paid events: turn on Allow double ticket purchases
@@ -237,7 +248,7 @@ export default async function OrganizerTutorialsPage() {
                 when they enter the code, then choose Single or Double at
                 checkout. Each person gets their own pass. Review guests from
                 another school under Pending Guest Approvals on the event
-                page. You can change this later with the Edit Event button.
+                page.
               </li>
               <li>
                 Optional with double tickets: add an Approval memo, such as
@@ -254,14 +265,13 @@ export default async function OrganizerTutorialsPage() {
                 before check-in.
               </li>
               <li>
-                Optional: set a ticket limit, description, team or activity
-                name, and co-organizer emails for door staff. Turn on
-                Flashlight show if you want tickets to include the show link
-                from the start.
+                Click Create Event. The next page opens on Event controls and
+                Share this event. Copy the Ticket Join Link or show the QR
+                code. Ticket sales start when you share the code. There is no
+                separate sales start or end date.
               </li>
               <li>
-                Click Create Event. To change these settings later, click Edit
-                Event at the top of the event page, then Save Changes.
+                To change settings later, click Edit Event, then Save Changes.
               </li>
               <li>
                 Optional: upload an Event Logo in Edit Event. PNG, JPG, or WebP up
@@ -269,14 +279,9 @@ export default async function OrganizerTutorialsPage() {
                 AI-created event images are accepted.
               </li>
               <li>
-                Share the Ticket Join Link or QR code. Click Show QR to display the
-                code. Ticket sales start when
-                you share the code. There is no separate sales start or end
-                date.
-              </li>
-              <li>
                 Paid guests pay, then receive an admit code. Free-event guests
-                receive an admit code when they join.
+                receive an admit code when they join. If verified email is off,
+                website email is optional and the ticket is not emailed.
               </li>
               <li>
                 Every paid ticket requires an email at checkout. The buyer
@@ -308,8 +313,9 @@ export default async function OrganizerTutorialsPage() {
                 not need to download the image.
               </li>
               <li>
-                If a closed event still has ticket money waiting, it stays on
-                the dashboard with Payout needed. After payout, it moves to
+                End the event first. If a closed event still has ticket money
+                waiting, it stays on the dashboard with Payout needed. After
+                payout, it moves to
                 Account → Past Events. Search that list by name, team/activity,
                 event date, or co-organizer. It only has a CSV download.
               </li>
@@ -338,7 +344,7 @@ export default async function OrganizerTutorialsPage() {
               Door check-in
             </h2>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
-              <li>Open the event, then click Door Check-in.</li>
+              <li>Open the event, then click Door check-in in Event controls.</li>
               <li>Enter the entrance name and scanner name.</li>
               <li>
                 Use a laptop, MacBook, iPad, tablet, or phone. Tap Use Camera
@@ -348,6 +354,16 @@ export default async function OrganizerTutorialsPage() {
               <li>
                 A valid unused ticket checks the guest in. A used, refunded, or
                 unknown code shows Do Not Admit.
+              </li>
+              <li>
+                A Free Student Pass stops and asks staff to check the student
+                ID. Confirm check-in only if the ID matches the name on the
+                pass.
+              </li>
+              <li>
+                A guest from another school on a double ticket stays blocked
+                until you approve that guest under Pending Guest Approvals on
+                the event page. Until then, the door shows Do Not Admit.
               </li>
               <li>
                 After a valid scan, the ticket moves to Checked In in My
@@ -465,11 +481,25 @@ export default async function OrganizerTutorialsPage() {
               </li>
               <li>
                 After approval, click Create New Fundraiser on the dashboard
-                and enter the HH code.
+                and enter the HH code. Dashes and capitalization are optional.
               </li>
               <li>
-                Complete the fundraiser setup, then share the donation link
-                with supporters.
+                Enter the school name, team name, and number of participants.
+                Each participant gets their own donation link.
+              </li>
+              <li>
+                Choose Team Goal Amount if the group only needs a grand total.
+                Choose Per Participant Goal if each student must raise a set
+                amount. The other number is calculated for you.
+              </li>
+              <li>
+                Enter the start date and end date. Add a donor page message or
+                logo if you want. Then create the fundraiser.
+              </li>
+              <li>
+                Share the team join code so students can join. After they join,
+                each student shares their own donation link. Participants send
+                texts from their own phones.
               </li>
               <li>
                 Open the fundraiser from the dashboard to see donations and
@@ -480,8 +510,8 @@ export default async function OrganizerTutorialsPage() {
                 Optional 5% Support, when offered, applies only to fundraising.
               </li>
               <li>
-                If a fundraiser has ended and still has money waiting, it stays
-                on the dashboard with Payout needed. Open the fundraiser
+                After the end date, if money is still waiting, the fundraiser
+                stays on the dashboard with Payout needed. Open the fundraiser
                 dashboard and choose Get Payout. If you want bank transfer,
                 click Set up Stripe and finish the Stripe bank setup.
               </li>
@@ -503,12 +533,17 @@ export default async function OrganizerTutorialsPage() {
             <h2 className="text-lg font-semibold text-hh-dark">Payouts</h2>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700">
               <li>
+                Close the payment campaign or end the event first. Payout is
+                available after it is closed. Fundraiser payout is available
+                after the end date.
+              </li>
+              <li>
                 Closed campaigns, events, and fundraisers that still have money
                 are marked Payout needed on the Organizer Dashboard.
               </li>
               <li>
-                Open the payment campaign or event that has a current net
-                balance. You can also start from the Payout needed banner.
+                Open the closed payment campaign or event. You can also start
+                from the Payout needed banner.
               </li>
               <li>Click Get Payout.</li>
               <li>

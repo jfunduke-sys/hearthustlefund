@@ -5,6 +5,7 @@ import {
   formatPayoutMethodLabel,
   type PayoutMethod,
 } from "@heart-and-hustle/shared";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -65,6 +66,7 @@ export function PayoutChooser({
               <div>
                 <p className="font-semibold text-hh-dark">
                   {formatPayoutMethodLabel("check")}
+                  <InfoTip className="ml-1.5" text="We mail a check for the full balance. No bank setup needed." />
                 </p>
                 <p className="mt-0.5 text-2xl font-extrabold tabular-nums text-hh-dark">
                   ${quote.check.netAmount.toFixed(2)}
@@ -88,7 +90,10 @@ export function PayoutChooser({
           <div className="rounded-lg border border-slate-200 p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-semibold text-hh-dark">Bank Transfer</p>
+                <p className="font-semibold text-hh-dark">
+                  Bank Transfer
+                  <InfoTip className="ml-1.5" text="Sends the balance to your bank after a one-time Stripe setup. A small transfer fee applies." />
+                </p>
                 <p className="mt-0.5 text-2xl font-extrabold tabular-nums text-hh-dark">
                   ${quote.connect.netAmount.toFixed(2)}
                 </p>

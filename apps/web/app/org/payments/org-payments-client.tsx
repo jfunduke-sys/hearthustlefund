@@ -98,8 +98,6 @@ export default function OrgPaymentsClient({
   const [err, setErr] = useState<string | null>(null);
   const [payoutFor, setPayoutFor] = useState<CampaignRow | null>(null);
   const [taxOk, setTaxOk] = useState(false);
-  const [billKind, setBillKind] =
-    useState<ProgramBillKind>("payment_request");
   const [billTitle, setBillTitle] = useState("");
   const [billPayerName, setBillPayerName] = useState("");
   const [billAmount, setBillAmount] = useState("");
@@ -280,7 +278,7 @@ export default function OrgPaymentsClient({
                         </td>
                         <td className="px-2 py-2">
                           <div className="flex flex-wrap gap-2">
-                            {isAdmin && c.netBalance > 0 ? (
+                            {isAdmin && c.status === "closed" && c.netBalance > 0 ? (
                               <button
                                 type="button"
                                 className="text-hh-primary underline"
@@ -409,20 +407,6 @@ export default function OrgPaymentsClient({
               <div className="mt-4 space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <Label>Type</Label>
-                    <select
-                      className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-                      value={billKind}
-                      onChange={(e) =>
-                        setBillKind(e.target.value as ProgramBillKind)
-                      }
-                    >
-                      <option value="payment_request">Payment request</option>
-                      <option value="invoice">Invoice</option>
-                      <option value="team_dues">Team dues</option>
-                    </select>
-                  </div>
-                  <div>
                     <Label>Title</Label>
                     <Input
                       className="mt-1"
@@ -496,7 +480,7 @@ export default function OrgPaymentsClient({
                       }
                       const res = await createStandaloneProgramBill({
                         paymentAccountId,
-                        kind: billKind,
+                        kind: "payment_request",
                         title,
                         payerName: billPayerName,
                         salesTaxOrgAcknowledged: taxOk,

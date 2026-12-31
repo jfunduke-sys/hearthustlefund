@@ -1090,6 +1090,9 @@ async function requestCampaignPayoutLocked(input: {
     .eq("payment_account_id", input.paymentAccountId)
     .maybeSingle();
   if (!campaign) throw new Error("Campaign not found.");
+  if (campaign.status !== "closed") {
+    throw new Error("Close this campaign or end the event before requesting a payout.");
+  }
 
   const balance = await getCampaignBalance(input.campaignId);
   if (balance.netBalance < MIN_DONATION_DOLLARS) {
