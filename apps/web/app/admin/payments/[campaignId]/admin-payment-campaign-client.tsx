@@ -14,6 +14,7 @@ import {
   adminRequestCampaignPayout,
   adminUpdatePaymentCampaign,
 } from "@/app/actions/admin-payment-ops";
+import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import { PayoutChooser } from "@/components/payout-chooser";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -206,6 +207,11 @@ export default function AdminPaymentCampaignClient({
                   value={editAmountDue}
                   onChange={(e) => setEditAmountDue(e.target.value)}
                 />
+                {detail.campaign.kind !== "event" ? (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Minimum ${MIN_DONATION_DOLLARS.toFixed(2)}
+                  </p>
+                ) : null}
               </div>
             </div>
             <div>

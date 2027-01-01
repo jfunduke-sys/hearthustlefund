@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { adminCreatePaymentCampaign } from "@/app/actions/admin-payment-ops";
+import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import { adminCreateFundraiserSignInvite } from "@/app/actions/admin-fundraiser-sign";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -105,6 +106,9 @@ export default function OrganizationCreateForms({
           <div>
             <Label>Amount due</Label>
             <Input className="mt-1" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
+            <p className="mt-1 text-xs text-slate-500">
+              Minimum ${MIN_DONATION_DOLLARS.toFixed(2)}
+            </p>
           </div>
           <div className="sm:col-span-3">
             <Button

@@ -142,7 +142,10 @@ export default async function OrganizerTutorialsPage() {
                 Payment Campaigns from Account, then Create New Payment
                 Campaign.
               </li>
-              <li>Enter the campaign name and the amount due per participant.</li>
+              <li>
+                Enter the campaign name and the amount due per participant.
+                Payment campaigns must be at least $5.00 per participant.
+              </li>
               <li>
                 Optional settings are under More options: team or activity name,
                 description, start date, end date, and co-organizer emails.

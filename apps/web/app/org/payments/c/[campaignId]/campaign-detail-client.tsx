@@ -49,6 +49,7 @@ import {
   MAX_CAMPAIGN_LOGO_MB,
 } from "@/lib/campaign-logo";
 import { campaignIsArchived } from "@/lib/campaign-archive";
+import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import { redirectToStripeConnect } from "@/lib/connect-onboarding";
 import type { EventPassDashboard } from "@/lib/event-pass-dashboard";
 import {
@@ -625,6 +626,11 @@ export default function CampaignDetailClient({
                       />
                     </div>
                   )}
+                  {campaign.kind !== "event" ? (
+                    <p className="mt-1 text-xs text-slate-500">
+                      Minimum ${MIN_DONATION_DOLLARS.toFixed(2)}
+                    </p>
+                  ) : null}
                   <p className="mt-1 text-xs text-slate-500">
                     Applies to new participant join links. Existing personal links
                     keep the amount they were created with.

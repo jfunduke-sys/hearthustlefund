@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { SALES_TAX_ORG_ACKNOWLEDGMENT, verifiedEmailSettingCopy } from "@heart-and-hustle/shared";
 import { createPaymentCampaign } from "@/app/actions/payment-campaigns";
+import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -122,6 +123,11 @@ export default function CampaignCreateForm({
                   />
                 </div>
               )}
+              {!isEvent ? (
+                <p className="mt-1 text-xs text-slate-500">
+                  Minimum ${MIN_DONATION_DOLLARS.toFixed(2)}
+                </p>
+              ) : null}
             </div>
             {isEvent ? (
               <div>

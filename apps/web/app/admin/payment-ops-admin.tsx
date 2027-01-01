@@ -15,6 +15,7 @@ import {
   adminRequestCampaignPayout,
   adminSetPaymentAccountStatus,
 } from "@/app/actions/admin-payment-ops";
+import { MIN_DONATION_DOLLARS } from "@/lib/brand";
 import { PayoutChooser } from "@/components/payout-chooser";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -174,6 +175,9 @@ export function PaymentOpsAdmin({
                 onChange={(e) => setCreateAmountDue(e.target.value)}
                 inputMode="decimal"
               />
+              <span className="mt-1 block text-xs text-slate-500">
+                Minimum ${MIN_DONATION_DOLLARS.toFixed(2)}
+              </span>
             </label>
           </div>
           <Button
