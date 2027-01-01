@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   approvePaymentRequest,
@@ -10,7 +10,10 @@ import {
 } from "@/app/actions/admin";
 import { adminSetPaymentAccountStatus } from "@/app/actions/admin-payment-ops";
 import { formatPaymentLaunchEmailDraft } from "@/lib/organizer-launch-emails";
-import { paymentEntitiesLikelyMatch } from "@heart-and-hustle/shared";
+import {
+  formatDisplayDateTime,
+  paymentEntitiesLikelyMatch,
+} from "@heart-and-hustle/shared";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,15 +30,73 @@ export type PaymentRequestRow = {
   id: string;
   organization_name: string;
   school_district: string;
+  school_street?: string | null;
   school_state?: string | null;
   school_city?: string | null;
+  school_zip?: string | null;
+  school_address?: string | null;
   program_name: string | null;
   admin_name: string;
+  admin_first_name?: string | null;
+  admin_last_name?: string | null;
   admin_email: string;
+  admin_phone?: string | null;
+  notes?: string | null;
   status: string;
   created_at: string;
   request_source?: "organization_registration" | "payment_collection";
+  signer_name?: string | null;
+  signer_title?: string | null;
+  sales_tax_org_acknowledged?: boolean | null;
+  payment_agreement_id?: string | null;
+  agreement_version?: string | null;
+  agreement_signed_at?: string | null;
+  agreement_signer_email?: string | null;
 };
+
+function dash(value: string | null | undefined) {
+  const text = value?.trim();
+  return text ? text : "—";
+}
+
+function formatPaymentAddress(r: PaymentRequestRow) {
+  const street = r.school_street?.trim();
+  const city = r.school_city?.trim();
+  const region = [r.school_state?.trim(), r.school_zip?.trim()]
+    .filter(Boolean)
+    .join(" ");
+  const parts = [street, city, region].filter(Boolean);
+  if (parts.length > 0) return parts.join(", ");
+  return dash(r.school_address);
+}
+
+function contactName(r: PaymentRequestRow) {
+  const split = [r.admin_first_name?.trim(), r.admin_last_name?.trim()]
+    .filter(Boolean)
+    .join(" ");
+  return split || r.admin_name;
+}
+
+function requestKindLabel(r: PaymentRequestRow) {
+  return r.request_source === "organization_registration"
+    ? "Organization registration"
+    : "Payment collection request";
+}
+
+function Detail({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <dt className="font-semibold text-slate-600">{label}</dt>
+      <dd className="whitespace-pre-wrap">{children}</dd>
+    </div>
+  );
+}
 
 export type PaymentAccountMatchRow = {
   id: string;
@@ -75,6 +136,7 @@ export function PaymentRequestsAdmin({
   const [err, setErr] = useState<string | null>(null);
   const [launch, setLaunch] = useState<LaunchPayload | null>(null);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [viewOpen, setViewOpen] = useState<PaymentRequestRow | null>(null);
 
   const scoped = sourceFilter
     ? requests.filter((r) => r.request_source === sourceFilter)
@@ -143,11 +205,13 @@ export function PaymentRequestsAdmin({
             : "Payment Collection Requests"}
       </h2>
       <p className="text-sm text-slate-600">
-        These requests use the Organization Agreement, not the Illinois
-        Fundraiser Agreement. Approving issues a PP- code and emails instructions from
-        no-reply@hearthustlefund.com when Resend is configured. Duplicate
-        school/district matches are blocked unless you invite onto the existing
-        account or explicitly approve anyway.
+        Open View to review the full registration form before approving. Confirm
+        the organization, address, contact, phone, title, and signer look
+        legitimate. These requests use the Organization Agreement, not the
+        Illinois Fundraiser Agreement. Approving issues a PP- code and emails
+        instructions from no-reply@hearthustlefund.com when Resend is configured.
+        Duplicate school/district matches are blocked unless you invite onto the
+        existing account or explicitly approve anyway.
       </p>
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
       {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
@@ -186,8 +250,11 @@ export function PaymentRequestsAdmin({
                   <p className="font-medium">{r.organization_name}</p>
                   <p className="text-xs text-slate-500">
                     {r.program_name || r.school_district}
-                    {r.school_state ? ` · ${r.school_state}` : ""}
+                    {r.school_city || r.school_state
+                      ? ` · ${[r.school_city, r.school_state].filter(Boolean).join(", ")}`
+                      : ""}
                   </p>
+                  <p className="text-xs text-slate-500">{formatPaymentAddress(r)}</p>
                   {hasDupes ? (
                     <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-950">
                       <p className="font-semibold">Possible duplicate</p>
@@ -207,9 +274,21 @@ export function PaymentRequestsAdmin({
                   ) : null}
                 </td>
                 <td className="py-2">
-                  {r.admin_name}
+                  {contactName(r)}
+                  {r.signer_title ? (
+                    <>
+                      <br />
+                      <span className="text-xs text-slate-500">{r.signer_title}</span>
+                    </>
+                  ) : null}
                   <br />
                   <span className="text-xs">{r.admin_email}</span>
+                  {r.admin_phone ? (
+                    <>
+                      <br />
+                      <span className="text-xs">{r.admin_phone}</span>
+                    </>
+                  ) : null}
                 </td>
                 <td className="py-2">
                   <Badge
@@ -224,8 +303,16 @@ export function PaymentRequestsAdmin({
                   ) : null}
                 </td>
                 <td className="py-2">
+                  <div className="flex flex-col items-stretch gap-2 sm:items-end">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setViewOpen(r)}
+                    >
+                      View
+                    </Button>
                   {r.status === "pending" ? (
-                    <div className="flex flex-col items-stretch gap-2 sm:items-end">
+                    <>
                       {!hasDupes ? (
                         <Button
                           size="sm"
@@ -373,8 +460,9 @@ export function PaymentRequestsAdmin({
                       >
                         Reject
                       </Button>
-                    </div>
+                    </>
                   ) : null}
+                  </div>
                 </td>
               </tr>
             );
@@ -384,6 +472,84 @@ export function PaymentRequestsAdmin({
       {requests.length === 0 ? (
         <p className="text-sm text-slate-500">No payment-collection requests.</p>
       ) : null}
+
+      <Dialog
+        open={!!viewOpen}
+        onOpenChange={(open) => {
+          if (!open) setViewOpen(null);
+        }}
+      >
+        <DialogContent className="max-h-[min(85vh,720px)] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Registration form</DialogTitle>
+            <DialogDescription>
+              Full submitted details
+              {viewOpen ? ` — ${viewOpen.organization_name}` : ""}. Use this to
+              confirm the organization and contact are legitimate before
+              approving.
+            </DialogDescription>
+          </DialogHeader>
+          {viewOpen ? (
+            <dl className="space-y-3 text-sm text-slate-800">
+              <Detail label="Request type">{requestKindLabel(viewOpen)}</Detail>
+              <Detail label="Organization name">
+                {viewOpen.organization_name}
+              </Detail>
+              <Detail label="District or legal entity">
+                {dash(viewOpen.school_district)}
+              </Detail>
+              <Detail label="Program">{dash(viewOpen.program_name)}</Detail>
+              <Detail label="Address">{formatPaymentAddress(viewOpen)}</Detail>
+              <Detail label="Street">{dash(viewOpen.school_street)}</Detail>
+              <Detail label="City">{dash(viewOpen.school_city)}</Detail>
+              <Detail label="State">{dash(viewOpen.school_state)}</Detail>
+              <Detail label="ZIP">{dash(viewOpen.school_zip)}</Detail>
+              <Detail label="Contact name">{contactName(viewOpen)}</Detail>
+              <Detail label="Title / role">{dash(viewOpen.signer_title)}</Detail>
+              <Detail label="Email">{viewOpen.admin_email}</Detail>
+              <Detail label="Phone">{dash(viewOpen.admin_phone)}</Detail>
+              <Detail label="Typed legal name (signature)">
+                {dash(viewOpen.signer_name)}
+              </Detail>
+              <Detail label="Sales tax acknowledgment">
+                {viewOpen.sales_tax_org_acknowledged === true
+                  ? "Yes — organization is responsible for any sales tax"
+                  : viewOpen.sales_tax_org_acknowledged === false
+                    ? "No"
+                    : "—"}
+              </Detail>
+              <Detail label="Organization Agreement">
+                {viewOpen.payment_agreement_id
+                  ? `Signed${
+                      viewOpen.agreement_version
+                        ? ` · version ${viewOpen.agreement_version}`
+                        : ""
+                    }${
+                      viewOpen.agreement_signed_at
+                        ? ` · ${formatDisplayDateTime(viewOpen.agreement_signed_at)}`
+                        : ""
+                    }`
+                  : "No signed agreement linked"}
+              </Detail>
+              {viewOpen.agreement_signer_email ? (
+                <Detail label="Agreement signer email">
+                  {viewOpen.agreement_signer_email}
+                </Detail>
+              ) : null}
+              <Detail label="Notes">{dash(viewOpen.notes)}</Detail>
+              <Detail label="Status">{viewOpen.status}</Detail>
+              <Detail label="Submitted">
+                {formatDisplayDateTime(viewOpen.created_at)}
+              </Detail>
+            </dl>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setViewOpen(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!launch} onOpenChange={() => setLaunch(null)}>
         <DialogContent className="max-w-lg">

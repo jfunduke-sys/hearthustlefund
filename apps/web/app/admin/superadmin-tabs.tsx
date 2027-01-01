@@ -426,13 +426,14 @@ export function SuperadminTabs({
                 className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
                 role="status"
               >
-                <strong className="font-semibold">Reminder:</strong> Before you
-                approve a request, confirm you have a{" "}
+                <strong className="font-semibold">Reminder:</strong> Open View
+                to review the full fundraiser form, including address, phone,
+                signer, and notes, before approving. Confirm the school and
+                contact are legitimate. Also confirm you have a{" "}
                 <strong className="font-semibold">W-9</strong> on file from the
-                organization (tax ID for payments). Open the request to
-                view the <strong>signed campaign agreement</strong>, countersign
-                for Heart &amp; Hustle, and print/save the PDF for state filing
-                before the campaign starts.
+                organization (tax ID for payments). Open the signed campaign
+                agreement, countersign for Heart &amp; Hustle, and print/save
+                the PDF for state filing before the campaign starts.
               </div>
             </CardHeader>
             <CardContent className="overflow-x-auto">
@@ -1243,10 +1244,34 @@ export function SuperadminTabs({
               </div>
               <div>
                 <dt className="font-semibold text-slate-600">
+                  Title / role
+                </dt>
+                <dd>{viewOpen.signer_title?.trim() || "—"}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-600">
+                  Typed legal name (signature)
+                </dt>
+                <dd>{viewOpen.signer_name?.trim() || "—"}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-600">
                   Estimated participants
                 </dt>
                 <dd>{viewOpen.estimated_athletes ?? "—"}</dd>
-                <dt className="text-sm text-slate-600">Teams / Groups</dt>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-600">
+                  Estimated fundraising goal
+                </dt>
+                <dd>
+                  {viewOpen.estimated_goal != null
+                    ? `$${Number(viewOpen.estimated_goal).toLocaleString("en-US")}`
+                    : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-600">Teams / Groups</dt>
                 <dd>
                   {viewOpen.wants_campaign_groups === true
                     ? "Yes — groups & group managers"

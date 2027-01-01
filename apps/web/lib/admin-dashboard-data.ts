@@ -56,28 +56,45 @@ type PaymentRequestQueryRow = {
   id: string;
   organization_name: string;
   school_district: string;
+  school_street?: string | null;
   school_state: string | null;
   school_city: string | null;
+  school_zip?: string | null;
+  school_address?: string | null;
   program_name: string | null;
   admin_name: string;
+  admin_first_name?: string | null;
+  admin_last_name?: string | null;
   admin_email: string;
+  admin_phone?: string | null;
   status: string;
   created_at: string;
   notes?: string | null;
   request_source?: string | null;
+  signer_name?: string | null;
+  signer_title?: string | null;
+  sales_tax_org_acknowledged?: boolean | null;
+  payment_agreement_id?: string | null;
+};
+
+type PaymentAgreementQueryRow = {
+  id: string;
+  agreement_version: string | null;
+  signer_name: string | null;
+  signer_title: string | null;
+  signer_email: string | null;
+  signed_at: string | null;
 };
 
 async function loadPaymentRequests(
   admin: ReturnType<typeof createAdminClient>
 ): Promise<PaymentRequestQueryRow[]> {
-  const withSource = await admin
+  const full = await admin
     .from("payment_requests")
-    .select(
-      "id, organization_name, school_district, school_state, school_city, program_name, admin_name, admin_email, status, created_at, notes, request_source"
-    )
+    .select("*")
     .order("created_at", { ascending: false });
-  if (!withSource.error) {
-    return (withSource.data ?? []) as PaymentRequestQueryRow[];
+  if (!full.error) {
+    return (full.data ?? []) as PaymentRequestQueryRow[];
   }
   const fallback = await admin
     .from("payment_requests")
@@ -114,6 +131,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardData> {
     { data: athletes },
     { data: contacts },
     paymentRequestRows,
+    { data: paymentAgreements },
     { data: paymentAccounts },
     { data: paymentCampaigns },
     { data: paymentMembers },
@@ -128,6 +146,11 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardData> {
     admin.from("athletes").select("*"),
     admin.from("athlete_contacts").select("*"),
     loadPaymentRequests(admin),
+    admin
+      .from("payment_agreements")
+      .select(
+        "id, agreement_version, signer_name, signer_title, signer_email, signed_at"
+      ),
     admin
       .from("payment_accounts")
       .select(
@@ -155,19 +178,44 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardData> {
   ]);
 
   const requests = (requestsRes.data ?? []) as SchoolRequest[];
-  const paymentRequests: PaymentRequestRow[] = paymentRequestRows.map((row) => ({
-    id: row.id,
-    organization_name: row.organization_name,
-    school_district: row.school_district,
-    school_state: row.school_state,
-    school_city: row.school_city,
-    program_name: row.program_name,
-    admin_name: row.admin_name,
-    admin_email: row.admin_email,
-    status: row.status,
-    created_at: row.created_at,
-    request_source: paymentRequestSourceFromRow(row),
-  }));
+  const agreementById = new Map(
+    ((paymentAgreements ?? []) as PaymentAgreementQueryRow[]).map((row) => [
+      row.id,
+      row,
+    ])
+  );
+  const paymentRequests: PaymentRequestRow[] = paymentRequestRows.map((row) => {
+    const agreement = row.payment_agreement_id
+      ? agreementById.get(row.payment_agreement_id)
+      : undefined;
+    return {
+      id: row.id,
+      organization_name: row.organization_name,
+      school_district: row.school_district,
+      school_street: row.school_street ?? null,
+      school_state: row.school_state,
+      school_city: row.school_city,
+      school_zip: row.school_zip ?? null,
+      school_address: row.school_address ?? null,
+      program_name: row.program_name,
+      admin_name: row.admin_name,
+      admin_first_name: row.admin_first_name ?? null,
+      admin_last_name: row.admin_last_name ?? null,
+      admin_email: row.admin_email,
+      admin_phone: row.admin_phone ?? null,
+      status: row.status,
+      created_at: row.created_at,
+      notes: row.notes ?? null,
+      request_source: paymentRequestSourceFromRow(row),
+      signer_name: row.signer_name ?? agreement?.signer_name ?? null,
+      signer_title: row.signer_title ?? agreement?.signer_title ?? null,
+      sales_tax_org_acknowledged: row.sales_tax_org_acknowledged ?? null,
+      payment_agreement_id: row.payment_agreement_id ?? null,
+      agreement_version: agreement?.agreement_version ?? null,
+      agreement_signed_at: agreement?.signed_at ?? null,
+      agreement_signer_email: agreement?.signer_email ?? null,
+    };
+  });
 
   const totalRaised =
     donations?.reduce((s, d) => s + Number((d as Donation).amount), 0) ?? 0;
