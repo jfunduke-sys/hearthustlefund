@@ -6,6 +6,7 @@ import { BRAND } from "@/lib/brand";
 import {
   canRefundProgramPayment,
   computePaymentCampaignBalance,
+  personNameFromParts,
   type PaymentCampaignStatus,
 } from "@heart-and-hustle/shared";
 import {
@@ -173,7 +174,7 @@ export default async function OrgPaymentCampaignPage({
       admin
         .from("program_payments")
         .select(
-          "id, bill_id, amount, total_charged_amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
+          "id, bill_id, amount, total_charged_amount, student_name, student_first_name, student_last_name, payer_name, payer_first_name, payer_last_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
         )
         .eq("payment_campaign_id", campaignId)
         .order("created_at", { ascending: false }),
@@ -185,14 +186,14 @@ export default async function OrgPaymentCampaignPage({
       admin
         .from("program_bills")
         .select(
-          "id, kind, status, title, payer_name, student_name, unique_link_token, payment_campaign_participant_id, created_at"
+          "id, kind, status, title, payer_name, payer_first_name, payer_last_name, student_name, student_first_name, student_last_name, unique_link_token, payment_campaign_participant_id, created_at"
         )
         .eq("payment_campaign_id", campaignId)
         .order("created_at", { ascending: false }),
       admin
         .from("payment_campaign_participants")
         .select(
-          "id, full_name, email, phone, program_bill_id, created_at, complimentary"
+          "id, full_name, first_name, last_name, email, phone, program_bill_id, created_at, complimentary"
         )
         .eq("payment_campaign_id", campaignId)
         .order("created_at", { ascending: true }),
@@ -280,7 +281,11 @@ export default async function OrgPaymentCampaignPage({
     amount: number;
     total_charged_amount?: number | null;
     student_name?: string | null;
+    student_first_name?: string | null;
+    student_last_name?: string | null;
     payer_name?: string | null;
+    payer_first_name?: string | null;
+    payer_last_name?: string | null;
     payer_email?: string | null;
     checkout_payment_method?: string | null;
     payment_campaign_participant_id?: string | null;
@@ -293,7 +298,11 @@ export default async function OrgPaymentCampaignPage({
     status: string;
     title: string;
     payer_name: string | null;
+    payer_first_name?: string | null;
+    payer_last_name?: string | null;
     student_name?: string | null;
+    student_first_name?: string | null;
+    student_last_name?: string | null;
     unique_link_token: string;
     payment_campaign_participant_id?: string | null;
     created_at: string;
@@ -309,7 +318,9 @@ export default async function OrgPaymentCampaignPage({
       ? "id, bill_id, amount, total_charged_amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at"
       : msg.includes("total_charged_amount")
         ? "id, bill_id, amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
-        : "id, bill_id, amount, payer_name, payer_email, created_at";
+        : msg.includes("first_name") || msg.includes("last_name")
+          ? "id, bill_id, amount, total_charged_amount, student_name, payer_name, payer_email, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
+          : "id, bill_id, amount, payer_name, payer_email, created_at";
     const basic = await admin
       .from("program_payments")
       .select(selectWithoutRefund)
@@ -324,7 +335,12 @@ export default async function OrgPaymentCampaignPage({
   if (billsRes.error) {
     const basic = await admin
       .from("program_bills")
-      .select("id, kind, status, title, payer_name, unique_link_token, created_at")
+      .select(
+        billsRes.error.message.includes("first_name") ||
+          billsRes.error.message.includes("last_name")
+          ? "id, kind, status, title, payer_name, student_name, unique_link_token, payment_campaign_participant_id, created_at"
+          : "id, kind, status, title, payer_name, unique_link_token, created_at"
+      )
       .eq("payment_campaign_id", campaignId)
       .order("created_at", { ascending: false });
     billRows = (basic.data as BillDb[] | null) ?? [];
@@ -333,6 +349,8 @@ export default async function OrgPaymentCampaignPage({
   type ParticipantDb = {
     id: string;
     full_name: string;
+    first_name?: string | null;
+    last_name?: string | null;
     email?: string | null;
     phone?: string | null;
     program_bill_id: string | null;
@@ -345,7 +363,9 @@ export default async function OrgPaymentCampaignPage({
   } else if (
     partsRes.error.message.includes("email") ||
     partsRes.error.message.includes("phone") ||
-    partsRes.error.message.includes("complimentary")
+    partsRes.error.message.includes("complimentary") ||
+    partsRes.error.message.includes("first_name") ||
+    partsRes.error.message.includes("last_name")
   ) {
     const basic = await admin
       .from("payment_campaign_participants")
@@ -482,7 +502,11 @@ export default async function OrgPaymentCampaignPage({
       title: string;
       token: string;
       student_name: string | null;
+      student_first_name: string | null;
+      student_last_name: string | null;
       payer_name: string | null;
+      payer_first_name: string | null;
+      payer_last_name: string | null;
       participantId: string | null;
       status: string | null;
     }
@@ -495,7 +519,11 @@ export default async function OrgPaymentCampaignPage({
       title: b.title as string,
       token: b.unique_link_token as string,
       student_name: (b.student_name as string | null | undefined) ?? null,
+      student_first_name: (b.student_first_name as string | null | undefined) ?? null,
+      student_last_name: (b.student_last_name as string | null | undefined) ?? null,
       payer_name: (b.payer_name as string | null) ?? null,
+      payer_first_name: (b.payer_first_name as string | null | undefined) ?? null,
+      payer_last_name: (b.payer_last_name as string | null | undefined) ?? null,
       participantId: pid,
       status: (b.status as string | null | undefined) ?? null,
     };
@@ -506,7 +534,13 @@ export default async function OrgPaymentCampaignPage({
 
   const participantById: Record<
     string,
-    { fullName: string; billToken: string | null; claimed: boolean }
+    {
+      fullName: string;
+      firstName: string;
+      lastName: string;
+      billToken: string | null;
+      claimed: boolean;
+    }
   > = {};
   for (const p of participantRows) {
     const id = p.id as string;
@@ -518,8 +552,15 @@ export default async function OrgPaymentCampaignPage({
       (billId ? billById[billId]?.status : null) ||
       billRows.find((b) => b.payment_campaign_participant_id === id)?.status ||
       null;
-    participantById[id] = {
+    const participantName = personNameFromParts({
+      firstName: p.first_name,
+      lastName: p.last_name,
       fullName: p.full_name as string,
+    });
+    participantById[id] = {
+      fullName: participantName.fullName || (p.full_name as string),
+      firstName: participantName.firstName,
+      lastName: participantName.lastName,
       billToken,
       claimed: billStatus === "paid",
     };
@@ -544,9 +585,16 @@ export default async function OrgPaymentCampaignPage({
 
   const participants = participantRows.map((p) => {
     const id = p.id as string;
+    const name = personNameFromParts({
+      firstName: p.first_name,
+      lastName: p.last_name,
+      fullName: p.full_name as string,
+    });
     return {
       id,
-      fullName: p.full_name as string,
+      fullName: name.fullName || (p.full_name as string),
+      firstName: name.firstName,
+      lastName: name.lastName,
       email: receiptEmailByParticipant[id] ?? (p.email as string | null | undefined) ?? null,
       phone: (p.phone as string | null | undefined) ?? null,
       paid: paidByParticipant[id] ?? 0,
@@ -582,9 +630,27 @@ export default async function OrgPaymentCampaignPage({
       (pid && participantById[pid]?.fullName) ||
       bill?.student_name?.trim() ||
       null;
+    const studentName = studentFromPayment || studentFallback || "—";
+    const studentParts = personNameFromParts({
+      firstName:
+        p.student_first_name ||
+        (pid ? participantById[pid]?.firstName : null) ||
+        bill?.student_first_name,
+      lastName:
+        p.student_last_name ||
+        (pid ? participantById[pid]?.lastName : null) ||
+        bill?.student_last_name,
+      fullName: studentName === "—" ? "" : studentName,
+    });
     const payerFromPayment =
       (p.payer_name as string | null | undefined)?.trim() || null;
     const payerFallback = bill?.payer_name?.trim() || null;
+    const payerName = payerFromPayment || payerFallback || "—";
+    const payerParts = personNameFromParts({
+      firstName: p.payer_first_name || bill?.payer_first_name,
+      lastName: p.payer_last_name || bill?.payer_last_name,
+      fullName: payerName === "—" ? "" : payerName,
+    });
     const refundedAt = p.refunded_at ?? null;
     const amount = Number(p.amount);
     const totalChargedRaw = p.total_charged_amount;
@@ -596,8 +662,12 @@ export default async function OrgPaymentCampaignPage({
       id: p.id as string,
       amount,
       totalCharged,
-      studentName: studentFromPayment || studentFallback || "—",
-      payerName: payerFromPayment || payerFallback || "—",
+      studentName,
+      studentFirstName: studentParts.firstName,
+      studentLastName: studentParts.lastName,
+      payerName,
+      payerFirstName: payerParts.firstName,
+      payerLastName: payerParts.lastName,
       payerEmail: (p.payer_email as string | null | undefined) ?? null,
       method: (p.checkout_payment_method as string | null | undefined) ?? null,
       createdAt: (p.created_at as string) ?? null,

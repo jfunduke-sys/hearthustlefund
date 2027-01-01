@@ -73,7 +73,7 @@ test("unclear Stripe failures keep the payout reserved", () => {
 test("the public join action ignores a supplied user id", async () => {
   const victim = db.addUser("victim@x.org");
   const mine = await trustedJoin({ joinCode: "ABCDEFG", studentName: "Val Victim", userId: victim.id });
-  const forged = await publicJoin({ joinCode: "ABCDEFG", studentName: "Mallory", userId: victim.id } as never);
+  const forged = await publicJoin({ joinCode: "ABCDEFG", studentName: "Mallory Test", userId: victim.id } as never);
   assert.notEqual(forged.token, mine.token);
   assert.equal(db.t("payment_campaign_participants").find((p) => p.id === forged.participantId)!.user_id, null);
 });

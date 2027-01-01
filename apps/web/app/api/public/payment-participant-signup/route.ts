@@ -124,6 +124,8 @@ export async function POST(request: Request) {
     const joined = await joinPaymentCampaignAndCreatePayLink({
       joinCode,
       studentName: fullName,
+      firstName: parsed.data.firstName,
+      lastName: parsed.data.lastName,
       email,
       phone: phone ?? null,
       userId,

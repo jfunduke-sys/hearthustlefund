@@ -12,6 +12,9 @@ import {
   computeProgramPaymentCheckout,
   parseAttendingStudentName,
   parseGuestDetails,
+  parsePersonName,
+  personNameFromParts,
+  joinPersonName,
   formatProgramBillStatus,
   programPaymentCardFeeDescription,
   type CheckoutPaymentMethod,
@@ -107,12 +110,17 @@ export default function PayForm({
   const remaining = isDouble ? doublePrice! : singleRemaining;
   const needsApprovalEmail = isDouble && guest.outsideSchool;
 
-  const [payerName, setPayerName] = useState(bill.payerName ?? "");
+  const initialPayer = personNameFromParts({ fullName: bill.payerName ?? "" });
+  const initialStudent = personNameFromParts({
+    fullName: studentNamePrefill ?? bill.studentName ?? "",
+  });
+  const [payerFirstName, setPayerFirstName] = useState(initialPayer.firstName);
+  const [payerLastName, setPayerLastName] = useState(initialPayer.lastName);
   const [payerEmail, setPayerEmail] = useState(bill.payerEmail ?? "");
   const [payerPhone, setPayerPhone] = useState("");
-  const [studentName, setStudentName] = useState(
-    studentNamePrefill ?? bill.studentName ?? ""
-  );
+  const [studentFirstName, setStudentFirstName] = useState(initialStudent.firstName);
+  const [studentLastName, setStudentLastName] = useState(initialStudent.lastName);
+  const studentName = joinPersonName(studentFirstName, studentLastName);
   const [paymentMethod, setPaymentMethod] =
     useState<CheckoutPaymentMethod>("card");
   const [loading, setLoading] = useState(false);
@@ -134,17 +142,27 @@ export default function PayForm({
   async function pay() {
     setError(null);
     if (closed) return;
-    if (!payerName.trim()) {
-      setError("Enter your name.");
+    const parsedPayer = parsePersonName(
+      { firstName: payerFirstName, lastName: payerLastName },
+      "payer"
+    );
+    if (!parsedPayer.ok) {
+      setError(parsedPayer.error);
       return;
     }
-    if (
-      collectStudentName &&
-      studentNameLocked &&
-      !studentName.trim()
-    ) {
+    if (collectStudentName && studentNameLocked && !studentName.trim()) {
       setError("Participant name is required on this pay link.");
       return;
+    }
+    if (collectStudentName && !studentNameLocked && (studentFirstName.trim() || studentLastName.trim())) {
+      const parsedStudent = parsePersonName(
+        { firstName: studentFirstName, lastName: studentLastName },
+        "participant"
+      );
+      if (!parsedStudent.ok) {
+        setError(parsedStudent.error);
+        return;
+      }
     }
     if (isDouble) {
       const attendee = parseAttendingStudentName(attendeeName);
@@ -185,10 +203,14 @@ export default function PayForm({
           token: bill.token,
           feePaymentMode: feeMode,
           paymentMethod, // fee mode is campaign-controlled; server enforces it
-          payer_name: payerName.trim(),
+          payer_name: parsedPayer.value.fullName,
+          payer_first_name: parsedPayer.value.firstName,
+          payer_last_name: parsedPayer.value.lastName,
           payer_email: payerEmail.trim() || null,
           payer_phone: digits.length >= 10 ? digits : null,
-          student_name: collectStudentName ? studentName.trim() : null,
+          student_name: collectStudentName ? studentName.trim() || null : null,
+          student_first_name: collectStudentName ? studentFirstName.trim() || null : null,
+          student_last_name: collectStudentName ? studentLastName.trim() || null : null,
           ...(isDouble
             ? {
                 doubleTicket: {
@@ -403,19 +425,35 @@ export default function PayForm({
               </>
             ) : collectStudentName ? (
               <div>
-                <Label htmlFor="studentName">
+                <Label>
                   {studentNameLocked
                     ? "Participant name"
                     : "Payment is for (optional)"}
                 </Label>
-                <Input
-                  id="studentName"
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  className="mt-1"
-                  readOnly={studentNameLocked}
-                  aria-readonly={studentNameLocked || undefined}
-                />
+                <div className="mt-1 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="studentFirstName">First name</Label>
+                    <Input
+                      id="studentFirstName"
+                      value={studentFirstName}
+                      onChange={(e) => setStudentFirstName(e.target.value)}
+                      className="mt-1"
+                      readOnly={studentNameLocked}
+                      aria-readonly={studentNameLocked || undefined}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="studentLastName">Last name</Label>
+                    <Input
+                      id="studentLastName"
+                      value={studentLastName}
+                      onChange={(e) => setStudentLastName(e.target.value)}
+                      className="mt-1"
+                      readOnly={studentNameLocked}
+                      aria-readonly={studentNameLocked || undefined}
+                    />
+                  </div>
+                </div>
                 {studentNameLocked ? (
                   <p className="mt-1 text-xs text-slate-500">
                     Prefilled from this participant&apos;s pay link.
@@ -429,13 +467,29 @@ export default function PayForm({
               </div>
             ) : null}
             <div>
-              <Label htmlFor="payerName">Your name</Label>
-              <Input
-                id="payerName"
-                value={payerName}
-                onChange={(e) => setPayerName(e.target.value)}
-                className="mt-1"
-              />
+              <Label>Your name</Label>
+              <div className="mt-1 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="payerFirstName">First name</Label>
+                  <Input
+                    id="payerFirstName"
+                    value={payerFirstName}
+                    onChange={(e) => setPayerFirstName(e.target.value)}
+                    className="mt-1"
+                    autoComplete="given-name"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="payerLastName">Last name</Label>
+                  <Input
+                    id="payerLastName"
+                    value={payerLastName}
+                    onChange={(e) => setPayerLastName(e.target.value)}
+                    className="mt-1"
+                    autoComplete="family-name"
+                  />
+                </div>
+              </div>
             </div>
             <div>
               <Label htmlFor="payerEmail">

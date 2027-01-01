@@ -6,6 +6,7 @@ import { GuestPageHeader } from "@/components/guest-page-header";
 import { useRouter } from "next/navigation";
 import { BRAND } from "@/lib/brand";
 import { joinPaymentCampaignAndCreatePayLink } from "@/app/actions/payment-campaign-participants";
+import { joinPersonName, parsePersonName } from "@heart-and-hustle/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,7 +39,8 @@ export default function JoinPaymentCampaignForm({
   verification = null,
 }: Props) {
   const router = useRouter();
-  const [studentName, setStudentName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
@@ -52,11 +54,18 @@ export default function JoinPaymentCampaignForm({
     e.preventDefault();
     setError(null);
     if (closed) return;
+    const parsedName = parsePersonName({ firstName, lastName }, "participant");
+    if (!parsedName.ok) {
+      setError(parsedName.error);
+      return;
+    }
     setLoading(true);
     try {
       const res = await joinPaymentCampaignAndCreatePayLink({
         joinCode,
-        studentName,
+        studentName: joinPersonName(firstName, lastName),
+        firstName,
+        lastName,
         email: email.trim() || null,
         phone: phone.trim() || null,
       });
@@ -110,21 +119,36 @@ export default function JoinPaymentCampaignForm({
           >
             <p className="text-sm text-slate-600">
               {freeEvent
-                ? "Enter the guest name to get a free ticket and a one-time admit code for the door."
+                ? "Enter the guest first and last name to get a free ticket and a one-time admit code for the door."
                 : kind === "event"
-                  ? "Enter the guest name, then pay for the ticket. The one-time admit code is issued after payment."
-                  : "Enter the participant name to get a personal pay link and QR code for the preset amount. Send that link to a parent/guardian or payer — payment is credited to this participant on the campaign."}
+                  ? "Enter the guest first and last name, then pay for the ticket. The one-time admit code is issued after payment."
+                  : "Enter the participant first and last name to get a personal pay link and QR code for the preset amount. Send that link to a parent/guardian or payer — payment is credited to this participant on the campaign."}
             </p>
-            <div>
-              <Label htmlFor="studentName">Participant name</Label>
-              <Input
-                id="studentName"
-                className="mt-1"
-                value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
-                required
-                autoComplete="name"
-              />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="firstName">First name</Label>
+                <Input
+                  id="firstName"
+                  className="mt-1"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  required
+                  maxLength={60}
+                  autoComplete="given-name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="lastName">Last name</Label>
+                <Input
+                  id="lastName"
+                  className="mt-1"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  required
+                  maxLength={60}
+                  autoComplete="family-name"
+                />
+              </div>
             </div>
             {offersDouble ? null : (
             <div>

@@ -11,6 +11,8 @@ export type JoinPaymentCampaignResult = join.JoinPaymentCampaignResult;
 export async function joinPaymentCampaignAndCreatePayLink(input: {
   joinCode: string;
   studentName: string;
+  firstName?: string | null;
+  lastName?: string | null;
   email?: string | null;
   phone?: string | null;
   billKind?: "team_dues" | "event_ticket";
@@ -18,6 +20,8 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
   return join.joinPaymentCampaignAndCreatePayLink({
     joinCode: input.joinCode,
     studentName: input.studentName,
+    firstName: input.firstName,
+    lastName: input.lastName,
     email: input.email,
     phone: input.phone,
     billKind: input.billKind,

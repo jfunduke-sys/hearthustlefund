@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { campaignAmountAllowsJoin } from "@/lib/campaign-amount";
 import { eventHasCapacity, fulfillFreeEventTicket } from "@/lib/event-tickets";
 import {
+  parsePersonName,
   paymentCampaignAcceptsNewPayments,
   paymentCampaignKind,
 } from "@heart-and-hustle/shared";
@@ -34,6 +35,8 @@ export type JoinPaymentCampaignResult = {
 export async function joinPaymentCampaignAndCreatePayLink(input: {
   joinCode: string;
   studentName: string;
+  firstName?: string | null;
+  lastName?: string | null;
   email?: string | null;
   phone?: string | null;
   userId?: string | null;
@@ -46,10 +49,20 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
   if (!isValidPaymentCampaignJoinCode(code)) {
     throw new Error("Enter a valid campaign join code.");
   }
-  const studentName = input.studentName.trim();
-  if (studentName.length < 2) {
-    throw new Error("Enter the participant name.");
+  const parsedName = parsePersonName(
+    {
+      firstName: input.firstName,
+      lastName: input.lastName,
+      fullName: input.studentName,
+    },
+    "participant"
+  );
+  if (!parsedName.ok) {
+    throw new Error(parsedName.error);
   }
+  const studentName = parsedName.value.fullName;
+  const firstName = parsedName.value.firstName;
+  const lastName = parsedName.value.lastName;
   const email = input.email?.trim().toLowerCase() || null;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("Enter a valid email, or leave it blank.");
@@ -221,6 +234,8 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
     payment_campaign_id: campaign.id,
     payment_account_id: account.id,
     full_name: studentName,
+    first_name: firstName,
+    last_name: lastName,
     email,
     phone,
   };
@@ -236,6 +251,22 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
       .single();
     participant = res.data as { id: string } | null;
     partErr = res.error;
+    if (
+      partErr &&
+      (partErr.message.includes("first_name") ||
+        partErr.message.includes("last_name"))
+    ) {
+      const withoutParts = { ...insertRow };
+      delete withoutParts.first_name;
+      delete withoutParts.last_name;
+      const retry = await admin
+        .from("payment_campaign_participants")
+        .insert(withoutParts)
+        .select("id")
+        .single();
+      participant = retry.data as { id: string } | null;
+      partErr = retry.error;
+    }
     if (
       partErr &&
       userId &&
@@ -288,6 +319,8 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
       athlete_id: null,
       payment_campaign_participant_id: participant.id,
       student_name: studentName,
+      student_first_name: firstName,
+      student_last_name: lastName,
       kind: billKind,
       status: "open",
       title,
@@ -298,6 +331,47 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
     })
     .select("id, unique_link_token")
     .single();
+
+  if (
+    billErr &&
+    (billErr.message.includes("student_first_name") ||
+      billErr.message.includes("student_last_name"))
+  ) {
+    const retryNames = await admin
+      .from("program_bills")
+      .insert({
+        payment_account_id: account.id,
+        payment_campaign_id: campaign.id,
+        fundraiser_id: null,
+        coach_id: campaign.created_by,
+        athlete_id: null,
+        payment_campaign_participant_id: participant.id,
+        student_name: studentName,
+        kind: billKind,
+        status: "open",
+        title,
+        payer_name: null,
+        payer_email: email,
+        payer_phone: phone,
+        sales_tax_org_acknowledged: true,
+      })
+      .select("id, unique_link_token")
+      .single();
+    if (!retryNames.error && retryNames.data) {
+      return finishJoin({
+        admin,
+        billId: retryNames.data.id as string,
+        token: retryNames.data.unique_link_token as string,
+        participantId: participant.id,
+        studentName,
+        amount: joinAmount,
+        campaignTitle: campaign.title as string,
+        organizationName: account.organization_name as string,
+        programName: account.program_name as string,
+        lineTitle: title,
+      });
+    }
+  }
 
   if (billErr || !bill) {
     // Kind constraint may reject event_ticket before migration — retry team_dues.
@@ -315,6 +389,8 @@ export async function joinPaymentCampaignAndCreatePayLink(input: {
           athlete_id: null,
           payment_campaign_participant_id: participant.id,
           student_name: studentName,
+          student_first_name: firstName,
+          student_last_name: lastName,
           kind: "team_dues",
           status: "open",
           title,

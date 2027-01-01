@@ -165,8 +165,9 @@ export default async function OrganizerTutorialsPage() {
                 Campaign at the top of the campaign page, then Save Changes.
               </li>
               <li>
-                Watch who has paid on the campaign page. Download CSV if you
-                need a spreadsheet.
+                Watch who has paid on the campaign page. Participants and
+                payers enter first and last name. Search those lists by first
+                or last name. Download CSV if you need a spreadsheet.
               </li>
               <li>
                 When collection is finished, click Close Campaign. Closed

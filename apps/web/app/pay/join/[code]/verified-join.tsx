@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { EXISTING_ACCOUNT_COPY, saveTicketPath } from "@heart-and-hustle/shared";
+import { EXISTING_ACCOUNT_COPY, joinPersonName, parsePersonName, personNameFromParts, saveTicketPath } from "@heart-and-hustle/shared";
 import { EmailApiError, EmailVerification, emailApi } from "@/components/email-verification";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +21,10 @@ const link = "text-sm text-hh-primary underline";
 
 /** Free event that requires a verified email. */
 export default function VerifiedJoin({ joinCode, account }: { joinCode: string; account: JoinAccount | null }) {
-  const [name, setName] = useState(account?.name ?? "");
+  const initialName = personNameFromParts({ fullName: account?.name ?? "" });
+  const [firstName, setFirstName] = useState(initialName.firstName);
+  const [lastName, setLastName] = useState(initialName.lastName);
+  const name = joinPersonName(firstName, lastName);
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [proof, setProof] = useState<string | null>(null);
@@ -52,6 +55,8 @@ export default function VerifiedJoin({ joinCode, account }: { joinCode: string; 
       const r = await myApi<{ token: string }>("/api/mobile/payment-campaign-join", "POST", {
         joinCode,
         fullName: name.trim(),
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
         phone: phone.trim() || null,
       });
       window.location.assign(`/pay/${encodeURIComponent(r.token)}/share`);
@@ -59,7 +64,7 @@ export default function VerifiedJoin({ joinCode, account }: { joinCode: string; 
 
   const joinAsGuest = (address: string, p: string) =>
     run(async () => {
-      const r = await emailApi<Issued>({ action: "join", joinCode, email: address, proof: p, name: name.trim(), phone: phone.trim() || null });
+      const r = await emailApi<Issued>({ action: "join", joinCode, email: address, proof: p, name: name.trim(), firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim() || null });
       rememberSaveProof(r.token, r.saveProof);
       setIssued(r);
     });
@@ -113,7 +118,8 @@ export default function VerifiedJoin({ joinCode, account }: { joinCode: string; 
       e.preventDefault();
       setError(null);
       const digits = phone.replace(/\D/g, "");
-      if (name.trim().length < 2) return setError("Enter the guest name.");
+      const parsedName = parsePersonName({ firstName, lastName }, "guest");
+      if (!parsedName.ok) return setError(parsedName.error);
       if (phone.trim() && digits.length < 10) return setError("Enter a valid 10-digit U.S. phone, or leave it blank.");
       if (account) void joinAsAccount();
       else if (proof) void joinAsGuest(email, proof);
@@ -122,11 +128,17 @@ export default function VerifiedJoin({ joinCode, account }: { joinCode: string; 
       {account ? (
         <p className="text-sm text-slate-700">Signed in as <strong>{account.email}</strong></p>
       ) : (
-        <p className="text-sm text-slate-600">Enter your name, then confirm your email to get a free ticket. One ticket per email.</p>
+        <p className="text-sm text-slate-600">Enter your first and last name, then confirm your email to get a free ticket. One ticket per email.</p>
       )}
-      <div>
-        <Label htmlFor="studentName">Participant name</Label>
-        <Input id="studentName" className="mt-1" required maxLength={200} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="firstName">First name</Label>
+          <Input id="firstName" className="mt-1" required maxLength={60} autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="lastName">Last name</Label>
+          <Input id="lastName" className="mt-1" required maxLength={60} autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} />
+        </div>
       </div>
       {proof ? <p className="text-sm text-emerald-700">{email} is verified.</p> : null}
       <div>

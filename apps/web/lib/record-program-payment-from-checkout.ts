@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { HH_PRODUCT_PROGRAM_PAYMENT } from "@heart-and-hustle/shared";
+import { HH_PRODUCT_PROGRAM_PAYMENT, personNameFromParts } from "@heart-and-hustle/shared";
 import {
   fetchStripeFeeCentsForPaymentIntent,
   isStripePaymentIntentId,
@@ -82,7 +82,7 @@ export async function recordProgramPaymentFromCheckoutSession(
   const { data: bill } = await admin
     .from("program_bills")
     .select(
-      "id, status, fundraiser_id, payment_account_id, payment_campaign_id, payment_campaign_participant_id, student_name"
+      "id, status, fundraiser_id, payment_account_id, payment_campaign_id, payment_campaign_participant_id, student_name, student_first_name, student_last_name"
     )
     .eq("id", billId)
     .maybeSingle();
@@ -128,6 +128,16 @@ export async function recordProgramPaymentFromCheckoutSession(
     (md.student_name || "").trim() ||
     (typeof bill.student_name === "string" ? bill.student_name.trim() : "") ||
     null;
+  const studentParts = personNameFromParts({
+    firstName: md.student_first_name || bill.student_first_name,
+    lastName: md.student_last_name || bill.student_last_name,
+    fullName: studentName,
+  });
+  const payerParts = personNameFromParts({
+    firstName: md.payer_first_name,
+    lastName: md.payer_last_name,
+    fullName: md.payer_name,
+  });
   const participantId =
     (md.payment_campaign_participant_id || "").trim() ||
     (typeof bill.payment_campaign_participant_id === "string"
@@ -142,6 +152,8 @@ export async function recordProgramPaymentFromCheckoutSession(
     payment_campaign_id: bill.payment_campaign_id || md.payment_campaign_id || null,
     payment_campaign_participant_id: participantId,
     student_name: studentName,
+    student_first_name: studentParts.firstName || null,
+    student_last_name: studentParts.lastName || null,
     stripe_payment_id: paymentId,
     stripe_fee_cents: feeCents,
     amount: orgCents / 100,
@@ -150,12 +162,31 @@ export async function recordProgramPaymentFromCheckoutSession(
     fee_payment_mode: md.fee_payment_mode || null,
     total_charged_amount: totalCents / 100,
     checkout_payment_method: md.checkout_payment_method || null,
-    payer_name: (md.payer_name || "").trim() || null,
+    payer_name: payerParts.fullName || (md.payer_name || "").trim() || null,
+    payer_first_name: payerParts.firstName || null,
+    payer_last_name: payerParts.lastName || null,
     payer_email: (md.payer_email || "").trim() || null,
     payer_phone: (md.payer_phone || "").trim() || null,
   };
 
   let insErr = (await admin.from("program_payments").insert(paymentRow)).error;
+  if (
+    insErr &&
+    (insErr.message.includes("student_first_name") ||
+      insErr.message.includes("student_last_name") ||
+      insErr.message.includes("payer_first_name") ||
+      insErr.message.includes("payer_last_name"))
+  ) {
+    insErr = (
+      await admin.from("program_payments").insert({
+        ...paymentRow,
+        student_first_name: undefined,
+        student_last_name: undefined,
+        payer_first_name: undefined,
+        payer_last_name: undefined,
+      })
+    ).error;
+  }
   if (
     insErr &&
     (insErr.message.includes("student_name") ||

@@ -17,6 +17,7 @@ import {
   TICKET_RECEIPT_EMAIL_REQUIRED,
   normalizeTicketReceiptEmail,
   computeProgramPaymentCheckout,
+  parsePersonName,
   paymentCampaignAcceptsNewPayments,
   paymentCampaignShouldAutoClose,
   eventShouldAutoClose,
@@ -32,9 +33,13 @@ const bodySchema = z.object({
     .optional(),
   paymentMethod: z.enum(["card", "us_bank_account"]).optional(),
   payer_name: z.string().nullable().optional(),
+  payer_first_name: z.string().nullable().optional(),
+  payer_last_name: z.string().nullable().optional(),
   payer_email: z.string().nullable().optional(),
   payer_phone: z.string().nullable().optional(),
   student_name: z.string().nullable().optional(),
+  student_first_name: z.string().nullable().optional(),
+  student_last_name: z.string().nullable().optional(),
   doubleTicket: z
     .object({
       attendeeName: z.string().max(200),
@@ -373,11 +378,34 @@ export async function POST(request: Request) {
     }
   }
 
+  const parsedPayer = parsePersonName(
+    {
+      firstName: b.payer_first_name,
+      lastName: b.payer_last_name,
+      fullName: b.payer_name,
+    },
+    "payer"
+  );
+  if (!parsedPayer.ok) {
+    return NextResponse.json({ error: parsedPayer.error }, { status: 400 });
+  }
   const billStudentName =
     typeof bill.student_name === "string" ? bill.student_name.trim() : "";
+  const parsedStudent = parsePersonName(
+    {
+      firstName: b.student_first_name || bill.student_first_name,
+      lastName: b.student_last_name || bill.student_last_name,
+      fullName: doubleOrder?.holderName ?? (b.student_name?.trim() || billStudentName || ""),
+    },
+    "participant"
+  );
   const studentName =
     doubleOrder?.holderName ??
-    (b.student_name?.trim() || billStudentName || "").slice(0, 120);
+    (parsedStudent.ok
+      ? parsedStudent.value.fullName
+      : (b.student_name?.trim() || billStudentName || "").slice(0, 120));
+  const studentFirstName = parsedStudent.ok ? parsedStudent.value.firstName : "";
+  const studentLastName = parsedStudent.ok ? parsedStudent.value.lastName : "";
   const participantId =
     typeof bill.payment_campaign_participant_id === "string"
       ? bill.payment_campaign_participant_id
@@ -402,10 +430,14 @@ export async function POST(request: Request) {
       payment_account_id: bill.payment_account_id ?? "",
       payment_campaign_id: bill.payment_campaign_id ?? "",
       payment_campaign_participant_id: participantId,
-      payer_name: b.payer_name ?? "",
+      payer_name: parsedPayer.value.fullName,
+      payer_first_name: parsedPayer.value.firstName,
+      payer_last_name: parsedPayer.value.lastName,
       payer_email: b.payer_email ?? "",
       payer_phone: b.payer_phone ?? "",
       student_name: studentName,
+      student_first_name: studentFirstName,
+      student_last_name: studentLastName,
       fee_payment_mode: feeMode,
       checkout_payment_method: paymentMethod,
       stated_amount_cents: String(statedCents),

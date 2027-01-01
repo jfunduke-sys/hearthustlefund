@@ -15,6 +15,9 @@ import {
   END_EVENT_CONFIRM,
   eventRequiresVerifiedEmail,
   verifiedEmailSettingCopy,
+  comparePersonName,
+  nameMatchesQuery,
+  personNameFromParts,
 } from "@heart-and-hustle/shared";
 import { StatusBadge } from "@/components/status-badge";
 import { createClient } from "@/lib/supabase/client";
@@ -110,6 +113,8 @@ type Campaign = {
   participants: {
     id: string;
     fullName: string;
+    firstName?: string;
+    lastName?: string;
     email: string | null;
     phone: string | null;
     paid: number;
@@ -146,7 +151,11 @@ type PaymentRow = {
   /** Full amount charged to the payer (org amount + fee when added at checkout). */
   totalCharged: number | null;
   studentName: string;
+  studentFirstName?: string;
+  studentLastName?: string;
   payerName: string;
+  payerFirstName?: string;
+  payerLastName?: string;
   payerEmail: string | null;
   method: string | null;
   createdAt: string | null;
@@ -236,6 +245,8 @@ export default function CampaignDetailClient({
   const [editPasses, setEditPasses] = useState(() => eventPassDraft(passDashboard?.settings));
   const [holderFilter, setHolderFilter] = useState<"all" | "pending" | "double" | "student">("all");
   const [holderSearch, setHolderSearch] = useState("");
+  const [participantSearch, setParticipantSearch] = useState("");
+  const [paymentSearch, setPaymentSearch] = useState("");
   const passAction = usePassAction(campaign.id);
   const savedPasses = JSON.stringify(passDashboard?.settings ?? null);
   useEffect(() => {
@@ -264,6 +275,75 @@ export default function CampaignDetailClient({
   });
 
   const freeEvent = campaign.kind === "event" && (campaign.amountDue ?? 0) === 0;
+  const visibleParticipants = campaign.participants
+    .filter((p) => {
+      const name = personNameFromParts({
+        firstName: p.firstName,
+        lastName: p.lastName,
+        fullName: p.fullName,
+      });
+      return nameMatchesQuery(
+        participantSearch,
+        name.firstName,
+        name.lastName,
+        name.fullName,
+        p.email,
+        p.phone
+      );
+    })
+    .slice()
+    .sort((a, b) =>
+      comparePersonName(
+        personNameFromParts({
+          firstName: a.firstName,
+          lastName: a.lastName,
+          fullName: a.fullName,
+        }),
+        personNameFromParts({
+          firstName: b.firstName,
+          lastName: b.lastName,
+          fullName: b.fullName,
+        })
+      )
+    );
+  const visiblePayments = payments
+    .filter((p) => {
+      const student = personNameFromParts({
+        firstName: p.studentFirstName,
+        lastName: p.studentLastName,
+        fullName: p.studentName,
+      });
+      const payer = personNameFromParts({
+        firstName: p.payerFirstName,
+        lastName: p.payerLastName,
+        fullName: p.payerName,
+      });
+      return nameMatchesQuery(
+        paymentSearch,
+        student.firstName,
+        student.lastName,
+        student.fullName,
+        payer.firstName,
+        payer.lastName,
+        payer.fullName,
+        p.payerEmail
+      );
+    })
+    .slice()
+    .sort((a, b) =>
+      comparePersonName(
+        personNameFromParts({
+          firstName: a.studentFirstName,
+          lastName: a.studentLastName,
+          fullName: a.studentName,
+        }),
+        personNameFromParts({
+          firstName: b.studentFirstName,
+          lastName: b.studentLastName,
+          fullName: b.studentName,
+        })
+      )
+    );
   const participantsPaidCount = campaign.participants.filter((p) => {
     if (freeEvent) return Boolean(p.claimed);
     if (p.complimentary && p.claimed) return true;
@@ -1405,11 +1485,19 @@ setNoteAt("holders");
               Paid ({participantsPaidCount})
             </p>
           </div>
+          <Input
+            className="mt-3 max-w-sm"
+            aria-label="Search participants"
+            placeholder="Search first or last name"
+            value={participantSearch}
+            onChange={(e) => setParticipantSearch(e.target.value)}
+          />
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="px-2 py-2">Participant</th>
+                  <th className="px-2 py-2">First name</th>
+                  <th className="px-2 py-2">Last name</th>
                   <th className="px-2 py-2">Contact</th>
                   <th className="px-2 py-2">Paid ({participantsPaidCount})</th>
                   <th className="px-2 py-2">Personal pay link</th>
@@ -1418,21 +1506,36 @@ setNoteAt("holders");
               <tbody>
                 {campaign.participants.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-2 py-5 text-slate-500">
+                    <td colSpan={5} className="px-2 py-5 text-slate-500">
                       No participants have joined yet. Share the participant
                       join link above.
                     </td>
                   </tr>
+                ) : visibleParticipants.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-2 py-5 text-slate-500">
+                      No participants match this search.
+                    </td>
+                  </tr>
                 ) : (
-                  campaign.participants.map((p) => (
+                  visibleParticipants.map((p) => {
+                    const name = personNameFromParts({
+                      firstName: p.firstName,
+                      lastName: p.lastName,
+                      fullName: p.fullName,
+                    });
+                    return (
                     <tr key={p.id} className="border-t align-top">
                       <td className="px-2 py-3">
-                        <p className="font-medium text-hh-dark">{p.fullName}</p>
+                        <p className="font-medium text-hh-dark">{name.firstName || p.fullName}</p>
                         {p.createdAt ? (
                           <p className="mt-0.5 text-xs text-slate-500">
                             Joined {new Date(p.createdAt).toLocaleDateString()}
                           </p>
                         ) : null}
+                      </td>
+                      <td className="px-2 py-3 font-medium text-hh-dark">
+                        {name.lastName || "—"}
                       </td>
                       <td className="px-2 py-3 text-xs text-slate-600">
                         {p.email || p.phone ? (
@@ -1525,7 +1628,8 @@ setNoteAt("holders");
                         )}
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -1543,12 +1647,21 @@ setNoteAt("holders");
             &amp; Hustle.
           </p>
           {note("payments")}
+          <Input
+            className="mt-3 max-w-sm"
+            aria-label="Search payments"
+            placeholder="Search participant or payer name"
+            value={paymentSearch}
+            onChange={(e) => setPaymentSearch(e.target.value)}
+          />
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="px-2 py-2">Participant</th>
-                  <th className="px-2 py-2">Payer</th>
+                  <th className="px-2 py-2">Participant first</th>
+                  <th className="px-2 py-2">Participant last</th>
+                  <th className="px-2 py-2">Payer first</th>
+                  <th className="px-2 py-2">Payer last</th>
                   <th className="px-2 py-2">Amount</th>
                   <th className="px-2 py-2">When</th>
                   <th className="px-2 py-2">Method</th>
@@ -1561,18 +1674,42 @@ setNoteAt("holders");
                 {payments.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={isAdmin ? 8 : 7}
+                      colSpan={isAdmin ? 10 : 9}
                       className="px-2 py-6 text-slate-500"
                     >
                       No payments yet. Share the participant join link above.
                     </td>
                   </tr>
+                ) : visiblePayments.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={isAdmin ? 10 : 9}
+                      className="px-2 py-6 text-slate-500"
+                    >
+                      No payments match this search.
+                    </td>
+                  </tr>
                 ) : (
-                  payments.map((p) => (
+                  visiblePayments.map((p) => {
+                    const student = personNameFromParts({
+                      firstName: p.studentFirstName,
+                      lastName: p.studentLastName,
+                      fullName: p.studentName,
+                    });
+                    const payer = personNameFromParts({
+                      firstName: p.payerFirstName,
+                      lastName: p.payerLastName,
+                      fullName: p.payerName,
+                    });
+                    return (
                     <tr key={p.id} className="border-t">
-                      <td className="px-2 py-2 font-medium">{p.studentName}</td>
+                      <td className="px-2 py-2 font-medium">{student.firstName || p.studentName}</td>
+                      <td className="px-2 py-2 font-medium">{student.lastName || "—"}</td>
                       <td className="px-2 py-2">
-                        <p>{p.payerName}</p>
+                        <p>{payer.firstName || p.payerName}</p>
+                      </td>
+                      <td className="px-2 py-2">
+                        <p>{payer.lastName || "—"}</p>
                         {p.payerEmail ? (
                           <p className="text-xs text-slate-500">{p.payerEmail}</p>
                         ) : null}
@@ -1677,7 +1814,8 @@ setNoteAt("payments");
                         </td>
                       ) : null}
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>

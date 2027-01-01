@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { escapeCsv } from "@/lib/safe-output";
+import { personNameFromParts } from "@heart-and-hustle/shared";
 import { createClient } from "@/lib/supabase/server";
 import { linkedPass, loadPassesForCampaign } from "@/lib/event-passes";
 
@@ -88,20 +89,20 @@ export async function GET(request: NextRequest) {
   ] = await Promise.all([
     admin
       .from("payment_campaign_participants")
-      .select("id, full_name, email, phone, program_bill_id, created_at")
+      .select("id, full_name, first_name, last_name, email, phone, program_bill_id, created_at")
       .eq("payment_campaign_id", campaignId)
       .order("created_at", { ascending: true }),
     admin
       .from("program_payments")
       .select(
-        "id, bill_id, amount, student_name, payer_name, payer_email, payer_phone, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
+        "id, bill_id, amount, student_name, student_first_name, student_last_name, payer_name, payer_first_name, payer_last_name, payer_email, payer_phone, checkout_payment_method, payment_campaign_participant_id, created_at, refunded_at"
       )
       .eq("payment_campaign_id", campaignId)
       .order("created_at", { ascending: true }),
     admin
       .from("program_bills")
       .select(
-        "id, title, status, student_name, payer_name, unique_link_token, payment_campaign_participant_id, kind, created_at"
+        "id, title, status, student_name, student_first_name, student_last_name, payer_name, payer_first_name, payer_last_name, unique_link_token, payment_campaign_participant_id, kind, created_at"
       )
       .eq("payment_campaign_id", campaignId)
       .order("created_at", { ascending: true }),
@@ -148,6 +149,10 @@ export async function GET(request: NextRequest) {
     "pay_link",
     "contact_email",
     "contact_phone",
+    "student_first_name",
+    "student_last_name",
+    "payer_first_name",
+    "payer_last_name",
   ];
   const lines = [header.join(",")];
   const passes = await loadPassesForCampaign(campaignId);
@@ -164,6 +169,11 @@ export async function GET(request: NextRequest) {
         ?.token ?? null;
     const token = bill?.token || tokenFromParticipant || null;
     const paid = paidByParticipant[id] ?? 0;
+    const participantName = personNameFromParts({
+      firstName: part.first_name as string | null,
+      lastName: part.last_name as string | null,
+      fullName: part.full_name as string,
+    });
     lines.push(
       [
         "participant",
@@ -187,18 +197,32 @@ export async function GET(request: NextRequest) {
         token ? `${appBase}/pay/${encodeURIComponent(token)}` : "",
         escapeCsv((part.email as string | null) ?? ""),
         escapeCsv((part.phone as string | null) ?? ""),
+        escapeCsv(participantName.firstName),
+        escapeCsv(participantName.lastName),
+        "",
+        "",
       ].join(",")
     );
   }
 
   for (const p of payments ?? []) {
     const bill = billById.get(p.bill_id as string);
+    const studentName =
+      ((p.student_name as string | null) || bill?.studentName || "") ?? "";
+    const studentParts = personNameFromParts({
+      firstName: (p.student_first_name as string | null) ?? null,
+      lastName: (p.student_last_name as string | null) ?? null,
+      fullName: studentName,
+    });
+    const payerParts = personNameFromParts({
+      firstName: (p.payer_first_name as string | null) ?? null,
+      lastName: (p.payer_last_name as string | null) ?? null,
+      fullName: (p.payer_name as string | null) ?? "",
+    });
     lines.push(
       [
         "payment",
-        escapeCsv(
-          ((p.student_name as string | null) || bill?.studentName || "") ?? ""
-        ),
+        escapeCsv(studentName),
         escapeCsv((p.payer_name as string | null) ?? ""),
         escapeCsv((p.payer_email as string | null) ?? ""),
         escapeCsv((p.payer_phone as string | null) ?? ""),
@@ -212,6 +236,10 @@ export async function GET(request: NextRequest) {
           : "",
         "",
         "",
+        escapeCsv(studentParts.firstName),
+        escapeCsv(studentParts.lastName),
+        escapeCsv(payerParts.firstName),
+        escapeCsv(payerParts.lastName),
       ].join(",")
     );
   }
@@ -236,6 +264,34 @@ export async function GET(request: NextRequest) {
           : "",
         "",
         "",
+        escapeCsv(
+          personNameFromParts({
+            firstName: b.student_first_name as string | null,
+            lastName: b.student_last_name as string | null,
+            fullName: (b.student_name as string | null) ?? "",
+          }).firstName
+        ),
+        escapeCsv(
+          personNameFromParts({
+            firstName: b.student_first_name as string | null,
+            lastName: b.student_last_name as string | null,
+            fullName: (b.student_name as string | null) ?? "",
+          }).lastName
+        ),
+        escapeCsv(
+          personNameFromParts({
+            firstName: b.payer_first_name as string | null,
+            lastName: b.payer_last_name as string | null,
+            fullName: (b.payer_name as string | null) ?? "",
+          }).firstName
+        ),
+        escapeCsv(
+          personNameFromParts({
+            firstName: b.payer_first_name as string | null,
+            lastName: b.payer_last_name as string | null,
+            fullName: (b.payer_name as string | null) ?? "",
+          }).lastName
+        ),
       ].join(",")
     );
   }
@@ -261,6 +317,10 @@ export async function GET(request: NextRequest) {
         new Date(p.issued_at).toISOString(),
         escapeCsv(detail),
         "", "", "",
+        escapeCsv(personNameFromParts({ fullName: p.holder_name }).firstName),
+        escapeCsv(personNameFromParts({ fullName: p.holder_name }).lastName),
+        "",
+        "",
       ].join(",")
     );
   }

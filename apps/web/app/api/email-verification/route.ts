@@ -36,6 +36,8 @@ const bodySchema = z.discriminatedUnion("action", [
     email: z.string().max(254),
     proof: z.string().max(1000),
     name: z.string().trim().min(2, "Enter the guest name.").max(200),
+    firstName: z.string().trim().max(60).optional(),
+    lastName: z.string().trim().max(60).optional(),
     phone: z.string().max(40).nullable().optional(),
   }),
 ]);
@@ -137,6 +139,8 @@ export async function POST(request: Request) {
       joinPaymentCampaignAndCreatePayLink({
         joinCode: body.joinCode,
         studentName: body.name,
+        firstName: body.firstName,
+        lastName: body.lastName,
         email,
         phone: body.phone ?? null,
         emailVerified: true,

@@ -9,6 +9,8 @@ export const dynamic = "force-dynamic";
 const bodySchema = z.object({
   joinCode: z.string().trim().min(1).max(32),
   fullName: z.string().trim().min(2).max(200),
+  firstName: z.string().trim().max(60).optional(),
+  lastName: z.string().trim().max(60).optional(),
   phone: z.string().trim().max(40).nullable().optional(),
 });
 
@@ -69,6 +71,8 @@ export async function POST(request: Request) {
     const joined = await joinPaymentCampaignAndCreatePayLink({
       joinCode: parsed.data.joinCode,
       studentName: parsed.data.fullName,
+      firstName: parsed.data.firstName,
+      lastName: parsed.data.lastName,
       email: user.email ?? null,
       phone: parsed.data.phone ?? null,
       userId: user.id,
