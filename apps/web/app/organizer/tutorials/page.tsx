@@ -291,11 +291,14 @@ export default async function OrganizerTutorialsPage() {
                 website email is optional and the ticket is not emailed.
               </li>
               <li>
-                Every paid ticket requires an email at checkout. Payer name is
-                prefilled with the participant name and can be changed if a
-                parent or guardian is paying. Share Payment Link is under the
-                total. The buyer gets a ticket receipt with the admit code and
-                a link. After paying, they can create a free account to keep
+                Every paid ticket requires an email at checkout. If that name
+                and email already bought a ticket for this event, checkout
+                shows a warning and tells the buyer to look in email for the
+                ticket. The purchase can still continue. The earlier admit
+                code is not shown. Payer name is prefilled with the participant
+                name and can be changed if a parent or guardian is paying.
+                Share Payment Link is under the total. The buyer gets a ticket
+                receipt with the admit code and a link. After paying, they can create a free account to keep
                 the ticket in My Events on the website or in the app. If a
                 buyer loses their ticket, click Resend ticket or have door
                 staff look them up by name or email.

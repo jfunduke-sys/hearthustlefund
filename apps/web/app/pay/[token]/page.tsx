@@ -4,6 +4,7 @@ import { loadTicketEventInfo } from "@/lib/ticket-event-info";
 import { loadEventPassSettings, loadPublicPassesForBill } from "@/lib/event-passes";
 import { billHasSettledDoubleOrder, doubleOfferForBill } from "@/lib/event-pass-ops";
 import { checkoutDraftFromBill } from "@/lib/checkout-draft";
+import { hasPriorPaidEventTicket } from "@/lib/duplicate-event-ticket";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markProgramBillViewed } from "@/app/actions/program-bills";
 import PayForm from "./pay-form";
@@ -15,6 +16,7 @@ import {
 import { sumActiveProgramPayments } from "@/lib/program-payment-totals";
 import { publicLightShowStateForCampaign } from "@/lib/light-show-server";
 import {
+  DUPLICATE_EVENT_TICKET_WARNING,
   formatAdmitCodeDisplay,
   paymentCampaignKind,
 } from "@heart-and-hustle/shared";
@@ -148,6 +150,14 @@ export default async function PayPage({
     ? await publicLightShowStateForCampaign(bill.payment_campaign_id as string)
     : null;
   const draft = checkoutDraftFromBill(bill);
+  const duplicateTicket =
+    isEventTicket && bill.status !== "paid" && bill.status !== "cancelled"
+      ? await hasPriorPaidEventTicket({
+          billId: bill.id as string,
+          token: params.token,
+          email: (bill.payer_email as string | null) ?? null,
+        })
+      : false;
 
   return (
     <PayForm
@@ -194,6 +204,7 @@ export default async function PayPage({
           ? `/pay/${encodeURIComponent(params.token)}/share`
           : null
       }
+      duplicateTicketWarning={duplicateTicket ? DUPLICATE_EVENT_TICKET_WARNING : null}
     />
   );
 }

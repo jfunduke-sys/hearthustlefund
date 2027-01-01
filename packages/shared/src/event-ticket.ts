@@ -130,3 +130,6 @@ export function parseAdmitScanPayload(raw: string): string | null {
 export function eventCheckInSucceeded(result: EventCheckInResult): boolean {
   return result === "admitted";
 }
+
+export const DUPLICATE_EVENT_TICKET_WARNING =
+  "This name and email already have a ticket purchase for this event. Look in your email for the ticket. You can still pay if you need another ticket.";

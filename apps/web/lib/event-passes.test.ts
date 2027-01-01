@@ -21,6 +21,7 @@ import { recordProgramPaymentFromCheckoutSession } from "./record-program-paymen
 import { markProgramPaymentRefunded } from "./mark-program-payment-refunded";
 import { POST as checkout } from "../app/api/create-program-checkout/route";
 import { POST as saveDraft } from "../app/api/public/checkout-draft/route";
+import { POST as duplicateTicket } from "../app/api/public/duplicate-event-ticket/route";
 import { POST as orgPasses } from "../app/api/org/event-passes/route";
 import * as studentApi from "../app/api/student-pass/route";
 import { POST as signup } from "../app/api/public/payment-participant-signup/route";
@@ -158,6 +159,23 @@ test("single checkout and issuance are unchanged", async () => {
   const result = await scan(rows[0]!);
   assert.equal(result.result, "admitted");
   assert.equal(result.pass, undefined);
+});
+
+test("repeat checkout warns without revealing the existing admit code", async () => {
+  const paid = makeBill("Alex Smith");
+  paid.status = "paid";
+  const again = makeBill("Alex Smith");
+  const other = makeBill("Alex Jones");
+  const check = (bill: Row, email: string) =>
+    duplicateTicket(post("/api/public/duplicate-event-ticket", { billId: bill.id, token: bill.unique_link_token, email }));
+  const match = await check(again, "Parent@Home.com");
+  const body = await match.json();
+  assert.equal(match.status, 200);
+  assert.equal(body.duplicate, true);
+  assert.equal(JSON.stringify(body).includes("admit"), false);
+  assert.equal((await (await check(other, "parent@home.com")).json()).duplicate, false);
+  assert.equal((await (await check(again, "other@home.com")).json()).duplicate, false);
+  assert.equal((await (await duplicateTicket(post("/api/public/duplicate-event-ticket", { billId: again.id, token: "wrong", email: "parent@home.com" }))).json()).duplicate, false);
 });
 
 test("shared checkout keeps the double choice and guest details", async () => {

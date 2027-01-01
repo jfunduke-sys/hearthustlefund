@@ -18,6 +18,7 @@ import {
   joinPersonName,
   formatProgramBillStatus,
   programPaymentCardFeeDescription,
+  DUPLICATE_EVENT_TICKET_WARNING,
   type CheckoutPaymentMethod,
   type FeePaymentMode,
   type ProgramBillKind,
@@ -76,6 +77,8 @@ type Props = {
   doubleMemo?: string | null;
   /** Offer to save a paid ticket to an account. */
   accountPrompt?: React.ReactNode;
+  /** Same name and email already bought a ticket for this event. */
+  duplicateTicketWarning?: string | null;
 };
 
 export default function PayForm({
@@ -101,6 +104,7 @@ export default function PayForm({
   doublePrice = null,
   doubleMemo = null,
   accountPrompt = null,
+  duplicateTicketWarning = null,
 }: Props) {
   const router = useRouter();
   const singleRemaining = Math.round((stated - paid) * 100) / 100;
@@ -138,6 +142,7 @@ export default function PayForm({
   const [loading, setLoading] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [duplicateWarning, setDuplicateWarning] = useState(duplicateTicketWarning);
 
   async function saveDraft(choice: "single" | "double", nextGuest: GuestDraft) {
     if (!isEventTicket || closed) return;
@@ -166,6 +171,32 @@ export default function PayForm({
       if (draftTimer.current) window.clearTimeout(draftTimer.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isEventTicket || closed) return;
+    const email = payerEmail.trim();
+    if (!email) {
+      setDuplicateWarning(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void fetch("/api/public/duplicate-event-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          billId: bill.id,
+          token: bill.token,
+          email,
+        }),
+      })
+        .then((res) => res.json())
+        .then((body: { duplicate?: boolean }) => {
+          setDuplicateWarning(body.duplicate ? DUPLICATE_EVENT_TICKET_WARNING : null);
+        })
+        .catch(() => undefined);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [bill.id, bill.token, closed, isEventTicket, payerEmail]);
 
   const feeMode: FeePaymentMode = payerCoversEpf
     ? "donor_covered"
@@ -346,6 +377,11 @@ export default function PayForm({
           <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
             This ticket is not paid yet. Pay now to receive the one-time admit
             code for the door.
+          </p>
+        ) : null}
+        {isEventTicket && !closed && duplicateWarning ? (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="status">
+            {duplicateWarning}
           </p>
         ) : null}
 
@@ -596,13 +632,24 @@ export default function PayForm({
                 className="mt-1"
                 required={isEventTicket}
                 autoComplete="email"
-                aria-describedby={isEventTicket ? "payerEmail-hint" : undefined}
+                aria-describedby={
+                  isEventTicket
+                    ? duplicateWarning
+                      ? "payerEmail-hint payerEmail-duplicate"
+                      : "payerEmail-hint"
+                    : undefined
+                }
               />
               {isEventTicket ? (
                 <p id="payerEmail-hint" className="mt-1 text-xs text-slate-500">
                   {needsApprovalEmail
                     ? "We will email your ticket receipt and your guest approval update here."
                     : "We will email your ticket receipt here so you can find your ticket later."}
+                </p>
+              ) : null}
+              {isEventTicket && duplicateWarning ? (
+                <p id="payerEmail-duplicate" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status">
+                  {duplicateWarning}
                 </p>
               ) : null}
             </div>
