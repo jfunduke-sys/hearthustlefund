@@ -71,6 +71,25 @@ export function getEventDisplayStatus(input: {
   return "active";
 }
 
+/**
+ * Door staff can admit tickets on the event date, including before the start
+ * time. Scans on earlier days are rejected so a ticket is not used early.
+ * Events with no date can be checked in any day.
+ */
+export function eventCheckInAllowed(input: {
+  eventDate?: string | null;
+  now?: Date;
+  timeZone?: string;
+}): boolean {
+  const eventDate = normalizeDateOnly(input.eventDate);
+  if (!eventDate) return true;
+  const today = calendarDateInTimeZone(
+    input.now ?? new Date(),
+    input.timeZone ?? CAMPAIGN_CALENDAR_TIME_ZONE
+  );
+  return today >= eventDate;
+}
+
 export function eventShouldAutoClose(input: {
   status: string;
   eventDate?: string | null;

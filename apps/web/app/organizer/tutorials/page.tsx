@@ -356,8 +356,10 @@ export default async function OrganizerTutorialsPage() {
                 admit code.
               </li>
               <li>
-                A valid unused ticket checks the guest in. A used, refunded, or
-                unknown code shows Do Not Admit.
+                A valid unused ticket checks the guest in on the event date,
+                including before the start time. Scanning on an earlier day
+                shows Do Not Admit and does not use the ticket. A used,
+                refunded, or unknown code also shows Do Not Admit.
               </li>
               <li>
                 A Free Student Pass stops and asks staff to check the student

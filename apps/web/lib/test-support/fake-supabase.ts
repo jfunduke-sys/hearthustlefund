@@ -1,9 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { randomUUID } from "node:crypto";
+import { calendarDateInTimeZone } from "@heart-and-hustle/shared";
 
 /**
  * In-memory stand-in for the Supabase REST and auth APIs, used by tests.
- * The RPC handlers mirror add_event_double_and_student_passes.sql.
+ * The RPC handlers mirror add_event_double_and_student_passes.sql
+ * and block_early_event_check_in.sql.
  */
 export type Row = Record<string, any>;
 
@@ -81,6 +83,13 @@ export function createFakeSupabase() {
     const out = (result: string) => ({ result, holderName: r.holder_name, admitCode: code, checkedInAt: r.checked_in_at, stationLabel: a.p_station_label });
     if (r.status === "void") return out("void");
     if (r.status === "checked_in") return out("already_used");
+    const campaign = byId("payment_campaigns", r.payment_campaign_id);
+    const eventDate = campaign?.event_date
+      ? String(campaign.event_date).slice(0, 10)
+      : null;
+    if (eventDate && calendarDateInTimeZone(new Date()) < eventDate) {
+      return out("too_early");
+    }
     if (r.approval_status === "pending" || r.approval_status === "declined") return out("locked");
     if (r.pass_kind === "student" && !confirmed) return out("confirm_required");
     update("event_tickets", r, { status: "checked_in", checked_in_at: now(), checked_in_by: a.p_scanner_user_id });

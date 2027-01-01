@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 import Stripe from "stripe";
-import { computeProgramPaymentCheckout, passLightShowCode } from "@heart-and-hustle/shared";
+import { calendarDateInTimeZone, computeProgramPaymentCheckout, generateRandomAdmitCode, passLightShowCode } from "@heart-and-hustle/shared";
 import { createFakeSupabase, type Row } from "./test-support/fake-supabase";
 import { issueEmailProof } from "./email-verification";
 import { setShortCacheDisabled } from "./short-cache";
@@ -59,7 +59,7 @@ beforeEach(() => {
   outsider = db.addUser("nobody@else.org");
   account = db.insert("payment_accounts", { organization_name: "Lincoln High", program_name: "Student Council", status: "active" });
   const mk = (title: string, code: string) =>
-    db.insert("payment_campaigns", { payment_account_id: account.id, title, status: "open", kind: "event", amount_due: 20, created_by: owner.id, payer_covers_epf: true, max_tickets: null, event_date: "2099-01-01", light_show_enabled: true, light_show_join_code: code });
+    db.insert("payment_campaigns", { payment_account_id: account.id, title, status: "open", kind: "event", amount_due: 20, created_by: owner.id, payer_covers_epf: true, max_tickets: null, event_date: calendarDateInTimeZone(new Date()), light_show_enabled: true, light_show_join_code: code });
   event = mk("Winter Dance", "SHOWAAA");
   otherEvent = mk("Spring Dance", "SHOWBBB");
   db.insert("payment_account_members", { payment_account_id: account.id, user_id: owner.id, role: "owner" });
@@ -370,6 +370,22 @@ test("repeated wrong codes are limited", async () => {
   const u = student();
   for (let i = 0; i < STUDENT_CODE_USER_LIMIT; i++) await assert.rejects(claim("ZZZZZZZZZ", u), /not valid/);
   await assert.rejects(claim(code, u), /Too many/);
+});
+
+test("door check-in does not admit a ticket before the event date", async () => {
+  event.event_date = "2099-06-01";
+  const ticket = db.insert("event_tickets", {
+    payment_campaign_id: event.id,
+    payment_account_id: account.id,
+    admit_code: generateRandomAdmitCode(),
+    holder_name: "Early Guest",
+    status: "issued",
+  });
+  const early = await scan(ticket);
+  assert.equal(early.result, "too_early");
+  assert.equal(ticket.status, "issued");
+  event.event_date = calendarDateInTimeZone(new Date());
+  assert.equal((await scan(ticket)).result, "admitted");
 });
 
 test("student check-in waits for confirmation; revoke blocks entry and the light show", async () => {

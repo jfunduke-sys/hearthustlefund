@@ -3,6 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRAND } from "@/lib/brand";
+import {
+  eventCheckInAllowed,
+  formatTicketEventDate,
+} from "@heart-and-hustle/shared";
 import { requireEventCheckInAccess } from "@/lib/event-check-in-access";
 import EventCheckInClient from "./check-in-client";
 
@@ -33,6 +37,14 @@ export default async function EventCheckInPage({
   }
 
   const admin = createAdminClient();
+  const { data: schedule } = await admin
+    .from("payment_campaigns")
+    .select("event_date")
+    .eq("id", campaignId)
+    .maybeSingle();
+  const eventDate = (schedule?.event_date as string | null) ?? null;
+  const checkInOpen = eventCheckInAllowed({ eventDate });
+  const eventDateLabel = formatTicketEventDate({ eventDate });
   const [{ count: issued }, { count: admitted }, recent] = await Promise.all([
     admin
       .from("event_tickets")
@@ -86,6 +98,11 @@ export default async function EventCheckInPage({
           station_label: string | null;
           created_at: string;
         }>}
+        earlyMessage={
+          checkInOpen
+            ? null
+            : `Check-in opens on the event date${eventDateLabel ? `, ${eventDateLabel}` : ""}. Scanning before then will not admit anyone, and the ticket stays unused.`
+        }
       />
     </div>
   );

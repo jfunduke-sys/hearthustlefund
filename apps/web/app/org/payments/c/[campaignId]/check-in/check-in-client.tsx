@@ -107,12 +107,14 @@ export default function EventCheckInClient({
   initialRemaining,
   initialAdmitted,
   initialRecent,
+  earlyMessage,
 }: {
   campaignId: string;
   brand?: string;
   initialRemaining: number;
   initialAdmitted: number;
   initialRecent: RecentScan[];
+  earlyMessage?: string | null;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -467,6 +469,11 @@ export default function EventCheckInClient({
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-3 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {earlyMessage ? (
+        <p className="rounded-xl border border-amber-400/70 bg-amber-950 px-4 py-3 text-sm text-amber-100">
+          {earlyMessage}
+        </p>
+      ) : null}
       <div className="grid gap-3 landscape:grid-cols-2 md:grid-cols-2 md:items-stretch">
         <section
           className={`flex min-h-[7.5rem] flex-col items-center justify-center rounded-2xl px-4 py-4 text-center shadow-lg transition-colors md:min-h-[18rem] ${bannerClass}`}
@@ -523,6 +530,11 @@ export default function EventCheckInClient({
                   {outcome.stationLabel ? ` at ${outcome.stationLabel}` : ""}
                   {" · "}
                   {new Date(outcome.checkedInAt).toLocaleTimeString()}
+                </p>
+              ) : null}
+              {outcome.result === "too_early" ? (
+                <p className="mt-2 text-sm text-white/90">
+                  This ticket stays unused. Scan it again on the event date.
                 </p>
               ) : null}
             </>

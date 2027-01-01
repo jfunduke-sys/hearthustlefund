@@ -6,6 +6,7 @@ import {
   paymentCampaignShouldAutoClose,
 } from "./payment-account";
 import {
+  eventCheckInAllowed,
   eventShouldAutoClose,
   getEventDisplayStatus,
 } from "./event-status";
@@ -49,6 +50,20 @@ test("end date inclusive that calendar day; after closes", () => {
     paymentCampaignShouldAutoClose("open", "2026-04-15", afterEnd),
     true
   );
+});
+
+test("door check-in waits until the event date", () => {
+  const dayBefore = new Date("2026-04-11T17:00:00.000Z");
+  const eventDayBeforeStart = new Date("2026-04-12T16:00:00.000Z");
+  assert.equal(
+    eventCheckInAllowed({ eventDate: "2026-04-12", now: dayBefore }),
+    false
+  );
+  assert.equal(
+    eventCheckInAllowed({ eventDate: "2026-04-12", now: eventDayBeforeStart }),
+    true
+  );
+  assert.equal(eventCheckInAllowed({ eventDate: null }), true);
 });
 
 test("event is open before the event date and accepts ticket sales", () => {
