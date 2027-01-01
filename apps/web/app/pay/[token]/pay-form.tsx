@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { GuestPageHeader } from "@/components/guest-page-header";
 import { loadStripe } from "@stripe/stripe-js";
 import { BRAND, MIN_DONATION_DOLLARS } from "@/lib/brand";
@@ -28,7 +29,7 @@ import { Label } from "@/components/ui/label";
 import { CheckoutQrBlock } from "@/components/checkout-qr";
 import { ApprovalMemo } from "@/components/approval-memo";
 import { normalizePhoneDigits } from "@/lib/phone";
-import { EMPTY_GUEST, GuestDetailsFields } from "@/components/guest-details-fields";
+import { EMPTY_GUEST, GuestDetailsFields, type GuestDraft } from "@/components/guest-details-fields";
 
 const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
   ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
@@ -65,7 +66,10 @@ type Props = {
   admitHref?: string | null;
   lightShowHref?: string | null;
   isEventTicket?: boolean;
-  parentPayHref?: string | null;
+  shareHref?: string | null;
+  /** Saved Single/Double choice and guest details for a shared payment link. */
+  savedTicketChoice?: "single" | "double" | null;
+  savedGuest?: GuestDraft | null;
   /** Full price for a double ticket when the event offers one. */
   doublePrice?: number | null;
   /** Organizer memo for outside guests who need approval. */
@@ -91,29 +95,37 @@ export default function PayForm({
   admitHref = null,
   lightShowHref = null,
   isEventTicket = false,
-  parentPayHref = null,
+  shareHref = null,
+  savedTicketChoice = null,
+  savedGuest = null,
   doublePrice = null,
   doubleMemo = null,
   accountPrompt = null,
 }: Props) {
+  const router = useRouter();
   const singleRemaining = Math.round((stated - paid) * 100) / 100;
   const closed =
     bill.status === "cancelled" ||
     bill.status === "paid" ||
     singleRemaining < MIN_DONATION_DOLLARS;
-  const [ticketChoice, setTicketChoice] = useState<"single" | "double">("single");
+  const offersDouble = doublePrice != null && !closed;
+  const [ticketChoice, setTicketChoice] = useState<"single" | "double">(
+    offersDouble && savedTicketChoice === "double" ? "double" : "single"
+  );
   const [attendeeName, setAttendeeName] = useState(studentNamePrefill ?? bill.studentName ?? "");
   const [attendeeConfirmed, setAttendeeConfirmed] = useState(false);
-  const [guest, setGuest] = useState(EMPTY_GUEST);
-  const offersDouble = doublePrice != null && !closed;
+  const [guest, setGuest] = useState<GuestDraft>(savedGuest ?? EMPTY_GUEST);
   const isDouble = offersDouble && ticketChoice === "double";
   const remaining = isDouble ? doublePrice! : singleRemaining;
   const needsApprovalEmail = isDouble && guest.outsideSchool;
+  const draftTimer = useRef<number | null>(null);
 
-  const initialPayer = personNameFromParts({ fullName: bill.payerName ?? "" });
   const initialStudent = personNameFromParts({
     fullName: studentNamePrefill ?? bill.studentName ?? "",
   });
+  const savedPayer = personNameFromParts({ fullName: bill.payerName ?? "" });
+  const initialPayer =
+    savedPayer.firstName && savedPayer.lastName ? savedPayer : initialStudent;
   const [payerFirstName, setPayerFirstName] = useState(initialPayer.firstName);
   const [payerLastName, setPayerLastName] = useState(initialPayer.lastName);
   const [payerEmail, setPayerEmail] = useState(bill.payerEmail ?? "");
@@ -124,7 +136,36 @@ export default function PayForm({
   const [paymentMethod, setPaymentMethod] =
     useState<CheckoutPaymentMethod>("card");
   const [loading, setLoading] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function saveDraft(choice: "single" | "double", nextGuest: GuestDraft) {
+    if (!isEventTicket || closed) return;
+    await fetch("/api/public/checkout-draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        billId: bill.id,
+        token: bill.token,
+        ticketChoice: choice,
+        guest: nextGuest,
+      }),
+    }).catch(() => undefined);
+  }
+
+  function queueDraft(choice: "single" | "double", nextGuest: GuestDraft) {
+    if (!isEventTicket || closed || !offersDouble) return;
+    if (draftTimer.current) window.clearTimeout(draftTimer.current);
+    draftTimer.current = window.setTimeout(() => {
+      void saveDraft(choice, nextGuest);
+    }, 400);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (draftTimer.current) window.clearTimeout(draftTimer.current);
+    };
+  }, []);
 
   const feeMode: FeePaymentMode = payerCoversEpf
     ? "donor_covered"
@@ -195,6 +236,9 @@ export default function PayForm({
     }
     setLoading(true);
     try {
+      if (isEventTicket && offersDouble) {
+        await saveDraft(isDouble ? "double" : "single", guest);
+      }
       const res = await fetch("/api/create-program-checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -239,6 +283,33 @@ export default function PayForm({
       if (stripeErr) setError(stripeErr.message ?? "Checkout failed.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function sharePaymentLink() {
+    if (!shareHref) return;
+    setError(null);
+    if (isDouble) {
+      const attendee = parseAttendingStudentName(attendeeName);
+      const parsedGuest = parseGuestDetails(guest);
+      const problem = !attendee.ok
+        ? attendee.error
+        : !parsedGuest.ok
+          ? parsedGuest.error
+          : null;
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+    setSharing(true);
+    try {
+      if (isEventTicket && offersDouble) {
+        await saveDraft(isDouble ? "double" : "single", guest);
+      }
+      router.push(shareHref);
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -301,6 +372,7 @@ export default function PayForm({
                     onChange={() => {
                       setTicketChoice(value);
                       setError(null);
+                      queueDraft(value, guest);
                     }}
                   />
                   {label}
@@ -312,6 +384,91 @@ export default function PayForm({
               </label>
             ))}
           </fieldset>
+        ) : null}
+
+        {!closed && isDouble ? (
+          <div className="space-y-4 rounded-xl border bg-white p-5">
+            <div>
+              <Label htmlFor="attendeeName">Attending student&apos;s first and last name</Label>
+              <Input
+                id="attendeeName"
+                className="mt-1"
+                required
+                maxLength={120}
+                value={attendeeName}
+                onChange={(e) => {
+                  setAttendeeName(e.target.value);
+                  setAttendeeConfirmed(false);
+                }}
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Paying for someone else? Enter the name of the student who will attend.
+              </p>
+              <label className="mt-2 flex items-start gap-2 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4"
+                  checked={attendeeConfirmed}
+                  onChange={(e) => setAttendeeConfirmed(e.target.checked)}
+                />
+                I confirm this is the student attending the event.
+              </label>
+            </div>
+            <div className="space-y-3 border-t pt-4">
+              <GuestDetailsFields
+                idPrefix="guest"
+                value={guest}
+                onChange={(next) => {
+                  setGuest(next);
+                  queueDraft("double", next);
+                }}
+                outsideHint="The organizer must approve guests from another school. The guest pass stays locked until then."
+              />
+              {needsApprovalEmail && doubleMemo ? <ApprovalMemo memo={doubleMemo} /> : null}
+            </div>
+          </div>
+        ) : !closed && collectStudentName ? (
+          <div className="rounded-xl border bg-white p-5">
+            <Label>
+              {studentNameLocked
+                ? "Participant name"
+                : "Payment is for (optional)"}
+            </Label>
+            <div className="mt-1 grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="studentFirstName">First name</Label>
+                <Input
+                  id="studentFirstName"
+                  value={studentFirstName}
+                  onChange={(e) => setStudentFirstName(e.target.value)}
+                  className="mt-1"
+                  readOnly={studentNameLocked}
+                  aria-readonly={studentNameLocked || undefined}
+                />
+              </div>
+              <div>
+                <Label htmlFor="studentLastName">Last name</Label>
+                <Input
+                  id="studentLastName"
+                  value={studentLastName}
+                  onChange={(e) => setStudentLastName(e.target.value)}
+                  className="mt-1"
+                  readOnly={studentNameLocked}
+                  aria-readonly={studentNameLocked || undefined}
+                />
+              </div>
+            </div>
+            {studentNameLocked ? (
+              <p className="mt-1 text-xs text-slate-500">
+                Prefilled from this participant&apos;s pay link.
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">
+                Optional. Who this payment is on behalf of (helps the
+                organizer match payments).
+              </p>
+            )}
+          </div>
         ) : null}
 
         <ul aria-label="Order summary" className="divide-y rounded-xl border bg-white text-sm">
@@ -356,6 +513,18 @@ export default function PayForm({
           )}
         </ul>
 
+        {!closed && shareHref ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            disabled={sharing}
+            onClick={() => void sharePaymentLink()}
+          >
+            {sharing ? "Opening share page…" : "Share Payment Link"}
+          </Button>
+        ) : null}
+
         {closed ? (
           <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
             <p>
@@ -385,89 +554,13 @@ export default function PayForm({
           </div>
         ) : (
           <div className="space-y-4 rounded-xl border bg-white p-5">
-            {isDouble ? (
-              <>
-                <div>
-                  <Label htmlFor="attendeeName">Attending student&apos;s first and last name</Label>
-                  <Input
-                    id="attendeeName"
-                    className="mt-1"
-                    required
-                    maxLength={120}
-                    value={attendeeName}
-                    onChange={(e) => {
-                      setAttendeeName(e.target.value);
-                      setAttendeeConfirmed(false);
-                    }}
-                  />
-                  <p className="mt-1 text-xs text-slate-500">
-                    Paying for someone else? Enter the name of the student who will attend.
-                  </p>
-                  <label className="mt-2 flex items-start gap-2 text-sm text-slate-800">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-4 w-4"
-                      checked={attendeeConfirmed}
-                      onChange={(e) => setAttendeeConfirmed(e.target.checked)}
-                    />
-                    I confirm this is the student attending the event.
-                  </label>
-                </div>
-                <div className="space-y-3 border-t pt-4">
-                  <GuestDetailsFields
-                    idPrefix="guest"
-                    value={guest}
-                    onChange={setGuest}
-                    outsideHint="The organizer must approve guests from another school. The guest pass stays locked until then."
-                  />
-                  {needsApprovalEmail && doubleMemo ? <ApprovalMemo memo={doubleMemo} /> : null}
-                </div>
-              </>
-            ) : collectStudentName ? (
-              <div>
-                <Label>
-                  {studentNameLocked
-                    ? "Participant name"
-                    : "Payment is for (optional)"}
-                </Label>
-                <div className="mt-1 grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <Label htmlFor="studentFirstName">First name</Label>
-                    <Input
-                      id="studentFirstName"
-                      value={studentFirstName}
-                      onChange={(e) => setStudentFirstName(e.target.value)}
-                      className="mt-1"
-                      readOnly={studentNameLocked}
-                      aria-readonly={studentNameLocked || undefined}
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="studentLastName">Last name</Label>
-                    <Input
-                      id="studentLastName"
-                      value={studentLastName}
-                      onChange={(e) => setStudentLastName(e.target.value)}
-                      className="mt-1"
-                      readOnly={studentNameLocked}
-                      aria-readonly={studentNameLocked || undefined}
-                    />
-                  </div>
-                </div>
-                {studentNameLocked ? (
-                  <p className="mt-1 text-xs text-slate-500">
-                    Prefilled from this participant&apos;s pay link.
-                  </p>
-                ) : (
-                  <p className="mt-1 text-xs text-slate-500">
-                    Optional. Who this payment is on behalf of (helps the
-                    organizer match payments).
-                  </p>
-                )}
-              </div>
-            ) : null}
             <div>
-              <Label>Your name</Label>
+              <Label>Payer name</Label>
+              {initialStudent.firstName || initialStudent.lastName ? (
+                <p className="mt-1 text-xs text-slate-500">
+                  Prefilled with the participant name. Change it if a parent or guardian is paying.
+                </p>
+              ) : null}
               <div className="mt-1 grid gap-3 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="payerFirstName">First name</Label>
@@ -560,13 +653,6 @@ export default function PayForm({
                   ? `Pay for ticket — $${breakdown.totalCharged.toFixed(2)}`
                   : `Continue — pay $${breakdown.totalCharged.toFixed(2)}`}
             </Button>
-            {isEventTicket && parentPayHref ? (
-              <p className="text-center text-sm">
-                <Link href={parentPayHref} className="text-hh-primary underline">
-                  Have a parent/guardian pay
-                </Link>
-              </p>
-            ) : null}
           </div>
         )}
 

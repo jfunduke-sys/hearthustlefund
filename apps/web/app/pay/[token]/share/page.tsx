@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { loadTicketEventInfo } from "@/lib/ticket-event-info";
 import { loadPassesForBills } from "@/lib/event-passes";
+import { doubleOfferForBill } from "@/lib/event-pass-ops";
+import { checkoutDraftFromBill } from "@/lib/checkout-draft";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { saveTicketPrompt } from "@/components/save-ticket-prompt";
 import PayLinkShareClient from "./share-client";
@@ -33,7 +35,7 @@ export default async function PayLinkSharePage({
   const { data: bill } = await admin
     .from("program_bills")
     .select(
-      "id, title, student_name, payment_account_id, payment_campaign_id, unique_link_token, status, kind"
+      "id, title, student_name, payment_account_id, payment_campaign_id, unique_link_token, status, kind, checkout_ticket_choice, checkout_guest_first_name, checkout_guest_last_name, checkout_guest_outside, checkout_guest_school"
     )
     .eq("unique_link_token", token)
     .maybeSingle();
@@ -83,10 +85,21 @@ export default async function PayLinkSharePage({
     .from("program_bill_lines")
     .select("quantity, unit_amount")
     .eq("bill_id", bill.id);
-  const amountDue = (lines ?? []).reduce(
+  const singleAmount = (lines ?? []).reduce(
     (s, l) => s + Number(l.quantity) * Number(l.unit_amount),
     0
   );
+  const draft = checkoutDraftFromBill(bill);
+  const offeredDouble = isEventTicket ? await doubleOfferForBill(bill) : null;
+  const doublePrice =
+    draft.ticketChoice === "double" ? offeredDouble : null;
+  const amountDue = doublePrice ?? singleAmount;
+  const ticketChoiceLabel =
+    offeredDouble == null
+      ? null
+      : doublePrice != null
+        ? "Double ticket"
+        : "Single ticket";
 
   const base =
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
@@ -132,6 +145,7 @@ export default async function PayLinkSharePage({
       admitCode={ticket ? formatAdmitCodeDisplay(ticket.admitCode) : null}
       ticketStatus={ticket?.status ?? null}
       isEventTicket={isEventTicket}
+      ticketChoiceLabel={ticketChoiceLabel}
       payHref={`/pay/${encodeURIComponent(token)}`}
       accountPrompt={ticket ? await saveTicketPrompt(token) : null}
     />

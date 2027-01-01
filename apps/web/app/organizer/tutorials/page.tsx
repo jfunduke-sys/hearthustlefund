@@ -165,9 +165,11 @@ export default async function OrganizerTutorialsPage() {
                 Campaign at the top of the campaign page, then Save Changes.
               </li>
               <li>
-                Watch who has paid on the campaign page. Participants and
-                payers enter first and last name. Search those lists by first
-                or last name. Download CSV if you need a spreadsheet.
+                Watch who has paid on the campaign page. The participant name
+                is saved when they join. Payer name is prefilled with that
+                participant name and can be changed if a parent or guardian
+                is paying. Search those lists by first or last name. Download
+                CSV if you need a spreadsheet.
               </li>
               <li>
                 When collection is finished, click Close Campaign. Closed
@@ -250,7 +252,8 @@ export default async function OrganizerTutorialsPage() {
                 Optional for paid events: turn on Allow double ticket purchases
                 and enter the full price for the pair. Buyers see both prices
                 when they enter the code, then choose Single or Double at
-                checkout. Each person gets their own pass. Review guests from
+                checkout. Guest details stay with that ticket if the payment
+                link is shared. Each person gets their own pass. Review guests from
                 another school under Pending Guest Approvals on the event
                 page.
               </li>
@@ -288,12 +291,14 @@ export default async function OrganizerTutorialsPage() {
                 website email is optional and the ticket is not emailed.
               </li>
               <li>
-                Every paid ticket requires an email at checkout. The buyer
-                gets a ticket receipt with the admit code and a link. After
-                paying, they can create a free account to keep the ticket in
-                My Events on the website or in the app. If a buyer loses
-                their ticket, click Resend ticket or have door staff look
-                them up by name or email.
+                Every paid ticket requires an email at checkout. Payer name is
+                prefilled with the participant name and can be changed if a
+                parent or guardian is paying. Share Payment Link is under the
+                total. The buyer gets a ticket receipt with the admit code and
+                a link. After paying, they can create a free account to keep
+                the ticket in My Events on the website or in the app. If a
+                buyer loses their ticket, click Resend ticket or have door
+                staff look them up by name or email.
               </li>
               <li>
                 Open Ticket Holders to see everyone with a purchased, free, or

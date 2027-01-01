@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { loadTicketEventInfo } from "@/lib/ticket-event-info";
 import { loadEventPassSettings, loadPublicPassesForBill } from "@/lib/event-passes";
 import { billHasSettledDoubleOrder, doubleOfferForBill } from "@/lib/event-pass-ops";
+import { checkoutDraftFromBill } from "@/lib/checkout-draft";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markProgramBillViewed } from "@/app/actions/program-bills";
 import PayForm from "./pay-form";
@@ -146,6 +147,7 @@ export default async function PayPage({
   const lightShow = bill.payment_campaign_id
     ? await publicLightShowStateForCampaign(bill.payment_campaign_id as string)
     : null;
+  const draft = checkoutDraftFromBill(bill);
 
   return (
     <PayForm
@@ -185,8 +187,10 @@ export default async function PayPage({
       doublePrice={doublePrice}
       doubleMemo={doublePrice != null && bill.payment_campaign_id ? (await loadEventPassSettings(bill.payment_campaign_id as string)).doubleMemo : null}
       accountPrompt={ticket && (bill.status === "paid" || stated === 0) ? await saveTicketPrompt(params.token) : null}
-      parentPayHref={
-        isEventTicket
+      savedTicketChoice={doublePrice != null ? draft.ticketChoice : null}
+      savedGuest={doublePrice != null ? draft.guest : null}
+      shareHref={
+        bill.status !== "paid" && bill.status !== "cancelled"
           ? `/pay/${encodeURIComponent(params.token)}/share`
           : null
       }

@@ -20,6 +20,7 @@ import { checkInEventTicket, issueEventTicketForPaidBill, loadEventTicketByBillI
 import { recordProgramPaymentFromCheckoutSession } from "./record-program-payment-from-checkout";
 import { markProgramPaymentRefunded } from "./mark-program-payment-refunded";
 import { POST as checkout } from "../app/api/create-program-checkout/route";
+import { POST as saveDraft } from "../app/api/public/checkout-draft/route";
 import { POST as orgPasses } from "../app/api/org/event-passes/route";
 import * as studentApi from "../app/api/student-pass/route";
 import { POST as signup } from "../app/api/public/payment-participant-signup/route";
@@ -157,6 +158,38 @@ test("single checkout and issuance are unchanged", async () => {
   const result = await scan(rows[0]!);
   assert.equal(result.result, "admitted");
   assert.equal(result.pass, undefined);
+});
+
+test("shared checkout keeps the double choice and guest details", async () => {
+  await enable({ double: 35 });
+  const bill = makeBill();
+  const saved = await saveDraft(post("/api/public/checkout-draft", {
+    billId: bill.id,
+    token: bill.unique_link_token,
+    ticketChoice: "double",
+    guest: { firstName: "Jamie", lastName: "Lee", outsideSchool: true, school: "Central High" },
+  }));
+  assert.equal(saved.status, 200);
+  assert.equal(bill.checkout_ticket_choice, "double");
+  assert.equal(bill.checkout_guest_first_name, "Jamie");
+  assert.equal(bill.checkout_guest_school, "Central High");
+
+  const switched = await saveDraft(post("/api/public/checkout-draft", {
+    billId: bill.id,
+    token: bill.unique_link_token,
+    ticketChoice: "single",
+    guest: { firstName: "Jamie", lastName: "Lee", outsideSchool: true, school: "Central High" },
+  }));
+  assert.equal(switched.status, 200);
+  assert.equal(bill.checkout_ticket_choice, "single");
+  assert.equal(bill.checkout_guest_first_name, "Jamie");
+
+  const wrong = await saveDraft(post("/api/public/checkout-draft", {
+    billId: bill.id,
+    token: "not-the-token",
+    ticketChoice: "double",
+  }));
+  assert.equal(wrong.status, 400);
 });
 
 test("double checkout takes one server-priced charge with one fee", async () => {

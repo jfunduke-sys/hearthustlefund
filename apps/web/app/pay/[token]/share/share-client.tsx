@@ -19,6 +19,7 @@ export default function PayLinkShareClient({
   admitCode = null,
   ticketStatus = null,
   isEventTicket = false,
+  ticketChoiceLabel = null,
   payHref = null,
   accountPrompt = null,
 }: {
@@ -34,6 +35,7 @@ export default function PayLinkShareClient({
   admitCode?: string | null;
   ticketStatus?: string | null;
   isEventTicket?: boolean;
+  ticketChoiceLabel?: string | null;
   payHref?: string | null;
   accountPrompt?: React.ReactNode;
 }) {
@@ -122,6 +124,9 @@ export default function PayLinkShareClient({
         <p className="text-lg font-semibold tabular-nums text-hh-dark">
           {amountDue === 0 ? "Free ticket" : `Amount due: $${amountDue.toFixed(2)}`}
         </p>
+        {ticketChoiceLabel ? (
+          <p className="text-sm text-slate-600">{ticketChoiceLabel}</p>
+        ) : null}
         <p className="text-sm text-slate-600">
           {showAdmit
             ? "This admit code works once. Door staff can scan the QR with a camera or barcode scanner."
