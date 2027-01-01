@@ -85,6 +85,17 @@ export async function uploadParticipantAvatar(
   return data.profile;
 }
 
+export async function removeParticipantAvatar(
+  accessToken: string
+): Promise<ParticipantProfile> {
+  const data = await authedJson<{ profile: ParticipantProfile }>(
+    accessToken,
+    "/api/mobile/participant-account/avatar",
+    { method: "DELETE" }
+  );
+  return data.profile;
+}
+
 export async function updateParticipantCredentials(
   accessToken: string,
   input: {

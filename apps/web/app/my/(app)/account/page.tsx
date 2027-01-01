@@ -98,10 +98,17 @@ export default function MyAccountPage() {
     });
 
   const upload = (file: File) =>
-    run("profile", async () => {
+    run("photo", async () => {
       const r = await myApi<ProfileResponse>(`${API}/avatar`, "POST", { imageBase64: await squareJpeg(file), contentType: "image/jpeg" });
       setProfile(r.profile);
       return "Photo updated.";
+    });
+
+  const removePhoto = () =>
+    run("photo", async () => {
+      const r = await myApi<ProfileResponse>(`${API}/avatar`, "DELETE");
+      setProfile(r.profile);
+      return "Photo removed.";
     });
 
   const remove = () =>
@@ -124,7 +131,7 @@ export default function MyAccountPage() {
       </div>
 
       <form className={card} onSubmit={(e) => { e.preventDefault(); void saveProfile(); }}>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           {profile.avatarUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={profile.avatarUrl} alt="Profile photo" className="h-16 w-16 rounded-full object-cover" />
@@ -138,14 +145,20 @@ export default function MyAccountPage() {
             <input type="file" accept="image/*" className="sr-only" disabled={busy}
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
           </label>
+          {profile.avatarUrl ? (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void removePhoto()}>
+              Remove photo
+            </Button>
+          ) : null}
         </div>
+        {note("photo")}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="acct-first" label="First name" required maxLength={80} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
           <Field id="acct-last" label="Last name" required maxLength={80} value={lastName} onChange={(e) => setLastName(e.target.value)} />
         </div>
         <ToggleSwitch id="acct-copies" label="Email copies" description={EMAIL_COPIES_DESCRIPTION} checked={copies} onCheckedChange={setCopies} />
-        {note("profile")}
         <Button type="submit" disabled={busy}>Save Account Info</Button>
+        {note("profile")}
       </form>
 
       <form className={card} onSubmit={(e) => { e.preventDefault(); void saveCredentials(); }}>
@@ -163,11 +176,11 @@ export default function MyAccountPage() {
             </div>
           </div>
         ) : null}
-        {note("credentials")}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button type="submit" variant="secondary" disabled={busy}>{codeId ? "Confirm New Email" : "Update Email or Password"}</Button>
           <button type="button" disabled={busy} onClick={() => void remove()} className="text-sm font-medium text-red-700 underline">Delete Account</button>
         </div>
+        {note("credentials")}
       </form>
     </>
   );

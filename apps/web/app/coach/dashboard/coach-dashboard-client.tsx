@@ -15,6 +15,7 @@ import {
   getCampaignWindowPhase,
   getDefaultDonorPageAboutText,
 } from "@heart-and-hustle/shared";
+import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard";
 import CoachParticipantCard from "./coach-participant-card";
 import CoachGroupsSetup, {
   type CoachGroupRow,
@@ -219,6 +220,10 @@ export default function CoachDashboardClient({
   );
   const [groupsOffConfirmOpen, setGroupsOffConfirmOpen] = useState(false);
   const [groupsMsg, setGroupsMsg] = useState<string | null>(null);
+  const [groupNamesDirty, setGroupNamesDirty] = useState(false);
+  const donorPageDirty =
+    donorPageEditOpen &&
+    donorPageAbout !== (fundraiser.donor_page_about ?? "");
 
   useEffect(() => {
     setDonorPageAbout(fundraiser.donor_page_about ?? "");
@@ -399,6 +404,7 @@ More tips will show inside the app once you're in. Thanks!`;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-100 to-slate-50">
+      <UnsavedChangesGuard dirty={donorPageDirty || groupNamesDirty} />
       <header className="border-b border-white/10 bg-gradient-to-r from-hh-dark via-[#252540] to-hh-dark text-white shadow-lg shadow-hh-dark/20">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6">
           <div>
@@ -603,7 +609,6 @@ More tips will show inside the app once you're in. Thanks!`;
                           setDonorAboutStatus(
                             "Saved. Donation pages will show this text."
                           );
-                          setDonorPageEditOpen(false);
                           router.refresh();
                         } catch (e: unknown) {
                           setDonorAboutStatus(
@@ -628,6 +633,11 @@ More tips will show inside the app once you're in. Thanks!`;
                     Cancel
                   </Button>
                 </div>
+                {donorAboutStatus ? (
+                  <p className="text-sm text-slate-700" role="status">
+                    {donorAboutStatus}
+                  </p>
+                ) : null}
               </>
             ) : (
               <>
@@ -657,7 +667,7 @@ More tips will show inside the app once you're in. Thanks!`;
                 </Button>
               </>
             )}
-            {donorAboutStatus ? (
+            {!donorPageEditOpen && donorAboutStatus ? (
               <p className="text-sm text-slate-700" role="status">
                 {donorAboutStatus}
               </p>
@@ -833,6 +843,7 @@ More tips will show inside the app once you're in. Thanks!`;
                     full_name: a.full_name,
                     user_id: a.user_id,
                   }))}
+                  onNamesDirtyChange={setGroupNamesDirty}
                 />
               </div>
             ) : null}

@@ -28,6 +28,7 @@ import {
 import {
   deleteParticipantAccount,
   fetchParticipantProfile,
+  removeParticipantAvatar,
   saveParticipantProfile,
   updateParticipantCredentials,
   uploadParticipantAvatar,
@@ -52,9 +53,11 @@ export default function AccountInfoScreen() {
   const [faceIdAvailable, setFaceIdAvailable] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [noticeAt, setNoticeAt] = useState<"photo" | "profile" | "cred" | "load" | "delete" | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
+    setNoticeAt("load");
     const {
       data: { session },
     } = await supabase.auth.getSession();
@@ -98,6 +101,7 @@ export default function AccountInfoScreen() {
     setSaving(true);
     setError(null);
     setMessage(null);
+    setNoticeAt("profile");
     try {
       if (!firstName.trim() || !lastName.trim()) {
         throw new Error("Enter your first and last name.");
@@ -121,6 +125,7 @@ export default function AccountInfoScreen() {
     setSaving(true);
     setError(null);
     setMessage(null);
+    setNoticeAt("cred");
     try {
       if (!currentPassword) {
         throw new Error("Enter your current password.");
@@ -171,6 +176,7 @@ export default function AccountInfoScreen() {
   async function pickPhoto(fromCamera: boolean) {
     setError(null);
     setMessage(null);
+    setNoticeAt("photo");
     const permission = fromCamera
       ? await ImagePicker.requestCameraPermissionsAsync()
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -215,6 +221,35 @@ export default function AccountInfoScreen() {
     }
   }
 
+  function confirmRemovePhoto() {
+    Alert.alert("Remove photo?", "Your profile photo will be removed.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            setSaving(true);
+            setError(null);
+            setMessage(null);
+            setNoticeAt("photo");
+            try {
+              const next = await removeParticipantAvatar(await token());
+              setProfile(next);
+              setMessage("Photo removed.");
+            } catch (e: unknown) {
+              setError(
+                e instanceof Error ? e.message : "Could not remove that photo."
+              );
+            } finally {
+              setSaving(false);
+            }
+          })();
+        },
+      },
+    ]);
+  }
+
   async function toggleFaceId(next: boolean) {
     setError(null);
     if (next) {
@@ -240,6 +275,7 @@ export default function AccountInfoScreen() {
             void (async () => {
               setSaving(true);
               setError(null);
+              setNoticeAt("delete");
               try {
                 if (!currentPassword) {
                   throw new Error(
@@ -295,6 +331,17 @@ export default function AccountInfoScreen() {
             <Pressable style={styles.smallBtn} onPress={() => void pickPhoto(true)}>
               <Text style={styles.smallBtnText}>Take photo</Text>
             </Pressable>
+            {profile?.avatarUrl ? (
+              <Pressable style={styles.smallBtn} onPress={confirmRemovePhoto}>
+                <Text style={styles.smallBtnText}>Remove photo</Text>
+              </Pressable>
+            ) : null}
+            {noticeAt === "photo" && message ? (
+              <Text style={styles.ok}>{message}</Text>
+            ) : null}
+            {noticeAt === "photo" && error ? (
+              <Text style={styles.err}>{error}</Text>
+            ) : null}
           </View>
         </View>
 
@@ -335,6 +382,12 @@ export default function AccountInfoScreen() {
         >
           <Text style={styles.btnText}>Save Account Info</Text>
         </Pressable>
+        {noticeAt === "profile" && message ? (
+          <Text style={styles.ok}>{message}</Text>
+        ) : null}
+        {noticeAt === "profile" && error ? (
+          <Text style={styles.err}>{error}</Text>
+        ) : null}
 
         <Text style={styles.section}>Email and password</Text>
         <Text style={styles.label}>Email</Text>
@@ -376,13 +429,23 @@ export default function AccountInfoScreen() {
         >
           <Text style={styles.btnText}>{codeId ? "Confirm New Email" : "Update Email or Password"}</Text>
         </Pressable>
+        {noticeAt === "cred" && message ? (
+          <Text style={styles.ok}>{message}</Text>
+        ) : null}
+        {noticeAt === "cred" && error ? (
+          <Text style={styles.err}>{error}</Text>
+        ) : null}
 
-        {message ? <Text style={styles.ok}>{message}</Text> : null}
-        {error ? <Text style={styles.err}>{error}</Text> : null}
+        {noticeAt === "load" && error ? (
+          <Text style={styles.err}>{error}</Text>
+        ) : null}
 
         <Pressable style={styles.deleteBtn} onPress={confirmDelete}>
           <Text style={styles.deleteText}>Delete Account</Text>
         </Pressable>
+        {noticeAt === "delete" && error ? (
+          <Text style={styles.err}>{error}</Text>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

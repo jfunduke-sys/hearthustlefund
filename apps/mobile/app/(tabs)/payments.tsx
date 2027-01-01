@@ -242,7 +242,7 @@ export default function PaymentsTab() {
               onPress={() => void Linking.openURL(m.payUrl!)}
             >
               <Text style={styles.btnText}>
-                {m.paid ? "View Receipt / Pay Page" : "Open Pay Page"}
+                {m.paid ? "View Receipt / Pay Page" : "Make Payment"}
               </Text>
             </Pressable>
           ) : null}

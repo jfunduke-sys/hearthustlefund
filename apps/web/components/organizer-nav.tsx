@@ -11,6 +11,7 @@ import {
   recordOrganizerStep,
   showsOrganizerNav,
 } from "@/lib/organizer-nav";
+import { confirmUnsavedLeave } from "@/lib/unsaved-changes";
 
 const KEY = "hh-organizer-trail";
 const SECTION_EVENT = "hh-organizer-section";
@@ -77,6 +78,7 @@ function Bar({ path, search }: { path: string; search: string }) {
           <button
             type="button"
             onClick={() => {
+              if (!confirmUnsavedLeave()) return;
               // Replace the trail so a fallback destination starts fresh.
               if (trail[trail.length - 2] !== back) writeTrail([back]);
               router.push(back);

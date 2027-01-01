@@ -343,7 +343,7 @@ export default function EventsTab() {
                       style={styles.btnPrimary}
                       onPress={() => void Linking.openURL(m.payUrl!)}
                     >
-                      <Text style={styles.btnText}>Open Pay Page</Text>
+                      <Text style={styles.btnText}>Make Payment</Text>
                     </Pressable>
                   ) : null}
                 </View>

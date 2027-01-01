@@ -79,3 +79,27 @@ export async function POST(request: Request) {
   });
   return NextResponse.json({ profile });
 }
+
+export async function DELETE(request: Request) {
+  const auth = await userFromBearer(request);
+  if ("error" in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  const admin = createAdminClient();
+  const { data: files } = await admin.storage
+    .from("participant-avatars")
+    .list(auth.user.id);
+  if (files?.length) {
+    await admin.storage
+      .from("participant-avatars")
+      .remove(files.map((f) => `${auth.user.id}/${f.name}`));
+  }
+  await upsertParticipantProfile(auth.user.id, { avatarUrl: null });
+  const profile = await loadParticipantProfile({
+    id: auth.user.id,
+    email: auth.user.email,
+    user_metadata: auth.user.user_metadata as Record<string, unknown>,
+  });
+  return NextResponse.json({ profile });
+}

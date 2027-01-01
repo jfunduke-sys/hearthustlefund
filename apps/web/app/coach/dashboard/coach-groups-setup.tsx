@@ -52,6 +52,7 @@ type Props = {
   athletes: Pick<Athlete, "id" | "full_name" | "user_id">[];
   /** When true, mutations use SuperAdmin campaign-support server actions. */
   useCampaignSupportActions?: boolean;
+  onNamesDirtyChange?: (dirty: boolean) => void;
 };
 
 export default function CoachGroupsSetup({
@@ -61,6 +62,7 @@ export default function CoachGroupsSetup({
   managerUserIdByGroupId,
   athletes,
   useCampaignSupportActions = false,
+  onNamesDirtyChange,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -70,6 +72,7 @@ export default function CoachGroupsSetup({
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState<Record<string, string>>({});
+  const [savedGroupId, setSavedGroupId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   async function refreshParticipantList() {
@@ -94,6 +97,14 @@ export default function CoachGroupsSetup({
       return next;
     });
   }, [groups]);
+
+  const namesDirty = groups.some(
+    (g) => (nameDraft[g.id] ?? g.name).trim() !== g.name
+  );
+  useEffect(() => {
+    onNamesDirtyChange?.(namesDirty);
+    return () => onNamesDirtyChange?.(false);
+  }, [namesDirty, onNamesDirtyChange]);
 
   const sortedGroups = useMemo(
     () => [...groups].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
@@ -262,9 +273,10 @@ export default function CoachGroupsSetup({
                     <Input
                       className="h-10 max-w-xs text-base"
                       value={nameDraft[g.id] ?? g.name}
-                      onChange={(e) =>
-                        setNameDraft((d) => ({ ...d, [g.id]: e.target.value }))
-                      }
+                      onChange={(e) => {
+                        setSavedGroupId(null);
+                        setNameDraft((d) => ({ ...d, [g.id]: e.target.value }));
+                      }}
                       disabled={pending}
                     />
                     <Button
@@ -290,6 +302,7 @@ export default function CoachGroupsSetup({
                                 name: nm,
                               });
                             }
+                            setSavedGroupId(g.id);
                             router.refresh();
                           } catch (e: unknown) {
                             setMsg(
@@ -302,6 +315,11 @@ export default function CoachGroupsSetup({
                       Save name
                     </Button>
                   </div>
+                  {savedGroupId === g.id ? (
+                    <p className="text-sm text-emerald-700" role="status">
+                      Group name saved.
+                    </p>
+                  ) : null}
                 </div>
                 <div className="min-w-[12rem] space-y-2 sm:min-w-[14rem]">
                   <Label className="text-sm font-medium text-hh-dark">Group manager</Label>

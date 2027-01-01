@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SALES_TAX_ORG_ACKNOWLEDGMENT, verifiedEmailSettingCopy } from "@heart-and-hustle/shared";
 import { createPaymentCampaign } from "@/app/actions/payment-campaigns";
 import { MIN_DONATION_DOLLARS } from "@/lib/brand";
+import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,10 +43,33 @@ export default function CampaignCreateForm({
   const verifiedOn = requireVerified ?? Number(maxTickets) > 0;
   const [lightShowEnabled, setLightShowEnabled] = useState(false);
   const [passDraft, setPassDraft] = useState(() => eventPassDraft());
+  const [created, setCreated] = useState(false);
   const isEvent = kind === "event";
+  const dirty =
+    !created &&
+    (
+    Boolean(
+      title.trim() ||
+        activityName.trim() ||
+        desc.trim() ||
+        amountDue.trim() ||
+        startDate ||
+        endDate ||
+        eventDate ||
+        eventStartTime ||
+        eventFinishTime ||
+        coEmails.trim() ||
+        maxTickets.trim() ||
+        freeEvent ||
+        lightShowEnabled ||
+        requireVerified !== null
+    ) ||
+      (isEvent &&
+        JSON.stringify(passDraft) !== JSON.stringify(eventPassDraft())));
 
   return (
     <div className="min-h-screen bg-slate-50">
+      <UnsavedChangesGuard dirty={dirty} />
       <header className="bg-hh-dark text-white">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-6">
           <div>
@@ -336,6 +360,7 @@ export default function CampaignCreateForm({
                     lightShowEnabled: isEvent && lightShowEnabled,
                     passSettings: isEvent ? eventPassSettingsFromDraft(passDraft, due) : null,
                   });
+                  setCreated(true);
                   router.replace(`/org/payments/c/${encodeURIComponent(res.id)}?created=1`);
                   router.refresh();
                 } catch (e) {

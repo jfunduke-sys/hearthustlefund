@@ -14,6 +14,8 @@ import {
   getDefaultDonorPageAboutText,
   normalizeFundraiserSetupCode,
 } from "@heart-and-hustle/shared";
+import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard";
+import { confirmUnsavedLeave } from "@/lib/unsaved-changes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -142,6 +144,7 @@ export default function NewFundraiserClient({ initialCode }: Props) {
   const [endDate, setEndDate] = useState("");
   const [donorPageAbout, setDonorPageAbout] = useState("");
   const [logoFile, setLogoFile] = useState<File | null>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [usesCampaignGroupsFromIntake, setUsesCampaignGroupsFromIntake] =
     useState(false);
@@ -335,8 +338,24 @@ export default function NewFundraiserClient({ initialCode }: Props) {
     }
   }
 
+  const fundraiserDirty =
+    !doneInfo &&
+    step === 2 &&
+    Boolean(
+      schoolName.trim() ||
+        teamName.trim() ||
+        participantCount.trim() ||
+        totalGoal.trim() ||
+        perAthlete.trim() ||
+        startDate ||
+        endDate ||
+        donorPageAbout.trim() ||
+        logoFile
+    );
+
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-10">
+      <UnsavedChangesGuard dirty={fundraiserDirty} />
       <div className="mx-auto max-w-lg">
         <Card className="border-hh-dark/10">
           <CardHeader>
@@ -645,10 +664,27 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                   <Label htmlFor="logo">School/Team Logo Upload</Label>
                   <Input
                     id="logo"
+                    ref={logoInputRef}
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/gif"
                     onChange={(e) => setLogoFile(e.target.files?.[0] ?? null)}
                   />
+                  {logoFile ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm text-slate-700">{logoFile.name}</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setLogoFile(null);
+                          if (logoInputRef.current) logoInputRef.current.value = "";
+                        }}
+                      >
+                        Remove logo
+                      </Button>
+                    </div>
+                  ) : null}
                   <p className="text-xs text-slate-500">Optional.</p>
                 </div>
                 {formError ? (
@@ -658,7 +694,10 @@ export default function NewFundraiserClient({ initialCode }: Props) {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setStep(1)}
+                    onClick={() => {
+                      if (!confirmUnsavedLeave()) return;
+                      setStep(1);
+                    }}
                   >
                     Back
                   </Button>

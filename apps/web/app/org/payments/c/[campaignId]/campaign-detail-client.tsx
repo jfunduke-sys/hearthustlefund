@@ -4,6 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useOrganizerDetailSection } from "@/components/organizer-nav";
+import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard";
+import { confirmUnsavedLeave } from "@/lib/unsaved-changes";
 import {
   formatAdmitCodeDisplay,
   formatEventSchedule,
@@ -201,7 +203,7 @@ export default function CampaignDetailClient({
   const justCreated = searchParams.get("created") === "1";
   const [noteAt, setNoteAt] = useState("top");
   const [qrOpen, setQrOpen] = useState(justCreated);
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [editSavedMsg, setEditSavedMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -400,9 +402,30 @@ export default function CampaignDetailClient({
     : campaign.status;
   const archived = campaignIsArchived(campaign.status, campaign.netBalance);
   const editLabel = isEvent ? "Edit Event" : "Edit Payment Campaign";
+  const savedPassDraft = JSON.stringify(
+    eventPassDraft(passDashboard?.settings)
+  );
+  const editDirty =
+    editing &&
+    (editTitle !== campaign.title ||
+      editActivityName !== (campaign.activityName ?? "") ||
+      editDesc !== (campaign.description ?? "") ||
+      editStartDate !== (campaign.startDate ?? "") ||
+      editEndDate !== (campaign.endDate ?? "") ||
+      editAmountDue !==
+        (campaign.amountDue != null ? String(campaign.amountDue) : "") ||
+      editFreeEvent !==
+        (campaign.kind === "event" && (campaign.amountDue ?? 0) === 0) ||
+      editMaxTickets !==
+        (campaign.maxTickets != null ? String(campaign.maxTickets) : "") ||
+      editVerified !== (campaign.requireVerifiedEmail ?? null) ||
+      editEventDate !== (campaign.eventDate ?? "") ||
+      editEventStartTime !== (campaign.eventStartTime ?? "").slice(0, 5) ||
+      editEventFinishTime !== (campaign.eventFinishTime ?? "").slice(0, 5) ||
+      (isEvent && JSON.stringify(editPasses) !== savedPassDraft));
 
   function openEditor() {
-    setSavedNotice(null);
+    setEditSavedMsg(null);
     setLogoErr(null);
     setLogoMsg(null);
     setErr(null);
@@ -417,7 +440,9 @@ export default function CampaignDetailClient({
   }
 
   function closeEditor() {
+    if (!confirmUnsavedLeave()) return;
     setErr(null);
+    setEditSavedMsg(null);
     window.history.replaceState(null, "", window.location.pathname);
     window.scrollTo(0, 0);
   }
@@ -437,7 +462,6 @@ export default function CampaignDetailClient({
   /** Runs an action and shows its result in the section it came from. */
   function runIn(where: string, fn: () => Promise<string>) {
     setNoteAt(where);
-    setSavedNotice(null);
     setErr(null);
     setMsg(null);
     start(async () => {
@@ -652,6 +676,7 @@ export default function CampaignDetailClient({
         </div>
       </header>
 
+      <UnsavedChangesGuard dirty={editDirty} />
       {editing ? (
         <main className="mx-auto max-w-3xl px-4 py-8">
             <section aria-label={editLabel} className="rounded-xl border bg-white p-5 sm:p-6">
@@ -873,9 +898,10 @@ export default function CampaignDetailClient({
                           : null,
                         passSettings: isEvent ? eventPassSettingsFromDraft(editPasses, amountDue) : null,
                       });
-                      closeEditor();
                       router.refresh();
-                      setSavedNotice(isEvent ? "Event updated." : "Payment campaign updated.");
+                      setEditSavedMsg(
+                        isEvent ? "Event updated." : "Payment campaign updated."
+                      );
                       return "";
                     })
                   }
@@ -886,6 +912,11 @@ export default function CampaignDetailClient({
                   Cancel
                 </Button>
                 </div>
+                {editSavedMsg ? (
+                  <p className="text-sm text-emerald-700" role="status">
+                    {editSavedMsg}
+                  </p>
+                ) : null}
               </div>
             </section>
             <section className="rounded-xl border bg-white p-5 sm:p-6">
@@ -1192,11 +1223,6 @@ export default function CampaignDetailClient({
           </div>
 
           {note("top")}
-          {savedNotice ? (
-            <p className="mt-4 text-sm text-emerald-700" role="status">
-              {savedNotice}
-            </p>
-          ) : null}
         </section>
 
         {passDashboard && (passDashboard.settings.doubleEnabled || hasDouble) ? (
